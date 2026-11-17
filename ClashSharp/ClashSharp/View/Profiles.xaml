@@ -53,24 +53,24 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <FontIcon Glyph="&#xE896;" Style="{StaticResource ClashCardIconStyle}" Margin="2,0,2,0" AutomationProperties.AccessibilityView="Raw" />
             <TextBlock Grid.Column="1" Text="{Binding ImportSubscriptionText}" Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
-            <Grid Grid.Row="1" Grid.Column="1" ColumnSpacing="8">
+            <TextBox x:Name="SubscriptionImportUrl" Grid.Row="1" Grid.Column="1" PlaceholderText="{Binding ImportUrlPlaceholderText}" Text="{Binding SubscriptionUri, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanImport}"
+                     AutomationProperties.Name="{Binding ImportSubscriptionText}" />
+            <Grid Grid.Row="2" Grid.Column="1" ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="2*" />
-                    <ColumnDefinition Width="1*" MinWidth="120" />
+                    <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBox x:Name="SubscriptionImportUrl" PlaceholderText="{Binding ImportUrlPlaceholderText}" Text="{Binding SubscriptionUri, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanImport}"
-                         AutomationProperties.Name="{Binding ImportSubscriptionText}" />
-                <TextBox x:Name="SubscriptionImportName" Grid.Column="1" PlaceholderText="{Binding ImportNameText}" Text="{Binding SubscriptionName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanImport}"
+                <TextBox x:Name="SubscriptionImportName" PlaceholderText="{Binding ImportNameText}" Text="{Binding SubscriptionName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanImport}"
                          AutomationProperties.Name="{Binding ImportNameText}" />
-                <Button x:Name="ImportSubscriptionButton" Grid.Column="2" Content="{Binding ImportActionText}" MinWidth="96" Style="{StaticResource AccentButtonStyle}" IsEnabled="{Binding CanImport}" Click="ImportSubscriptionButton_Click" />
+                <Button x:Name="ImportSubscriptionButton" Grid.Column="1" Content="{Binding ImportActionText}" MinWidth="96" Style="{StaticResource AccentButtonStyle}" IsEnabled="{Binding CanImport}" Click="ImportSubscriptionButton_Click" />
             </Grid>
-            <StackPanel Grid.Row="2" Grid.Column="1" Spacing="6" Visibility="{Binding IsImporting, Converter={StaticResource BooleanToVisibilityConverter}}">
-                <ProgressBar IsIndeterminate="{Binding IsImporting}" />
-                <TextBlock Text="{Binding ImportProgressText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+            <StackPanel Grid.Row="3" Grid.Column="1" Spacing="6" Visibility="{Binding IsImporting, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <ProgressBar IsIndeterminate="{Binding IsImporting}" AutomationProperties.Name="{Binding ImportProgressText}" />
+                <TextBlock Text="{Binding ImportProgressText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
         </Grid>
 
@@ -110,10 +110,14 @@
 
         <InfoBar Grid.Row="4" Margin="0,8,0,0" IsOpen="{Binding HasStatusText, Mode=OneWay}" IsClosable="False"
                  Severity="{Binding StatusSeverity, Converter={StaticResource PageStatusSeverityConverter}}" Message="{Binding StatusText}"
+                 AutomationProperties.LiveSetting="Polite"
                  Visibility="{Binding HasStatusText, Converter={StaticResource BooleanToVisibilityConverter}}">
             <InfoBar.ActionButton>
                 <Button Content="{Binding SetActiveProfileText}" Click="SetActiveProfileButton_Click" Visibility="{Binding CanUseImportedProfile, Converter={StaticResource BooleanToVisibilityConverter}}" />
             </InfoBar.ActionButton>
+            <InfoBar.Content>
+                <Button Content="{Binding RetryImportText}" Click="ImportSubscriptionButton_Click" IsEnabled="{Binding CanImport}" Visibility="{Binding CanRetrySubscriptionImport, Converter={StaticResource BooleanToVisibilityConverter}}" />
+            </InfoBar.Content>
         </InfoBar>
         <ListView Grid.Row="5" Margin="0,8,0,0" x:Name="ProfilesList" Style="{StaticResource ClashDataListStyle}" VerticalAlignment="Top"
                   IsDoubleTapEnabled="True" DoubleTapped="ProfilesList_DoubleTapped" KeyDown="ProfilesList_KeyDown" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile, Mode=TwoWay}" SelectionMode="Single">
@@ -145,16 +149,10 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="2">
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding NameDisplay}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding NameDisplay}" Style="{ThemeResource BodyStrongTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                <Border Grid.Column="1" HorizontalAlignment="Left" Style="{StaticResource ClashAccentBadgeStyle}" Visibility="{Binding IsActive, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                    <TextBlock Text="{Binding ActiveLabelDisplay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
-                                </Border>
-                            </Grid>
+                            <TextBlock Text="{Binding NameDisplay}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding NameDisplay}" Style="{ThemeResource BodyStrongTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                            <Border HorizontalAlignment="Left" VerticalAlignment="Top" Style="{StaticResource ClashAccentBadgeStyle}" Visibility="{Binding IsActive, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBlock Text="{Binding ActiveLabelDisplay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                            </Border>
                             <TextBlock Text="{Binding SourceNameDisplay}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding SourceNameDisplay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
 

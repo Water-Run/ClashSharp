@@ -10,6 +10,17 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Subscription.Check.Progress"] = "正在检查订阅链接…",
+            ["Subscription.Error.ProxyAuthentication"] = "系统代理要求身份验证。请在代理软件中完成配置后重试。",
+            ["Subscription.Import.Retry"] = "重试导入",
+            ["Links.Import.Success.Format"] = "已导入“{0}”：{1} 个节点，{2} 条规则。可在配置页设为当前。",
+            ["Subscription.Error.LocalProxy"] = "本地系统代理无法连接，直连也未成功。请恢复代理或检查网络后重试。",
+            ["Subscription.Error.AccessDenied"] = "订阅服务器拒绝访问。请检查链接、授权及订阅有效期。",
+            ["Subscription.Error.LinkExpired"] = "订阅链接已失效或不存在。请从订阅提供方获取新链接。",
+            ["Subscription.Error.RateLimited"] = "订阅请求过于频繁。请稍后重试。",
+            ["Subscription.Error.SecureConnection"] = "无法建立安全连接。请检查系统时间或联系订阅提供方。",
+            ["Subscription.Error.Network"] = "无法连接订阅服务器。请检查网络和订阅地址后重试。",
+            ["Subscription.Error.Import"] = "订阅导入未完成。请确认链接提供 Clash / Mihomo 配置后重试。",
             ["WindowsDiagnostic.Network.Unknown"] = "无法核验代理运行状态，未修改环境变量。",
             ["WindowsDiagnostic.Network.Inactive"] = "请先启动代理内核，再设置代理环境变量。",
             ["WindowsDiagnostic.Network.Transparent"] = "透明代理已启用，无需设置本地 HTTP 代理环境变量。请在目标程序中测试网络。",

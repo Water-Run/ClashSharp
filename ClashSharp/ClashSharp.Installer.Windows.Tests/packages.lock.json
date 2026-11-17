@@ -108,14 +108,14 @@
       "clashsharp.installer.presentation": {
         "type": "Project",
         "dependencies": {
-          "ClashSharp.Installer.Core": "[1.0.0, )"
+          "ClashSharp.Installer.Core": "[1.0.1, )"
         }
       },
       "clashsharp.installer.windows": {
         "type": "Project",
         "dependencies": {
-          "ClashSharp.Core": "[1.0.0, )",
-          "ClashSharp.Installer.Core": "[1.0.0, )"
+          "ClashSharp.Core": "[1.0.1, )",
+          "ClashSharp.Installer.Core": "[1.0.1, )"
         }
       }
     }

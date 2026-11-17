@@ -2570,7 +2570,8 @@ public sealed class AppResourcePackagingTests
 
         Assert.Contains("MaxSubscriptionDownloadBytes", source, StringComparison.Ordinal);
         Assert.Contains("ReadSubscriptionConfigurationAsync", source, StringComparison.Ordinal);
-        Assert.Contains("HttpCompletionOption.ResponseHeadersRead", source, StringComparison.Ordinal);
+        string transport = File.ReadAllText(FindSourceFile("ClashSharp", "ClashSharp", "Service", "SubscriptionHttpTransport.cs"));
+        Assert.Contains("HttpCompletionOption.ResponseHeadersRead", transport, StringComparison.Ordinal);
         Assert.DoesNotContain("HttpClient.GetStringAsync(new Uri(link.Uri)", source, StringComparison.Ordinal);
     }
 

@@ -1,0 +1,76 @@
+using System.Net.Http;
+using ClashSharp.ApplicationModel.Presentation;
+using ClashSharp.Model;
+using ClashSharp.ViewModel;
+
+namespace ClashSharp.Tests.Unit.ViewModel;
+
+public sealed partial class ProfileAndLinkLifecycleViewModelTests
+{
+    [Fact]
+    public async Task ProfileImportRetainsFailedInputAndRetryMakesTheImportedProfileAvailableWithoutActivatingIt()
+    {
+        ProfileSubscriptionLink link = CreateLink("subscription-retained");
+        ConfigurationProfile builtIn = CreateProfile("builtin-direct", true);
+        ConfigurationProfile imported = CreateProfile(link.Id, false) with { NodeCount = 109, RuleCount = 150 };
+        FakeProfileManagementCatalog profiles = new() { Profiles = [builtIn] };
+        TaskCompletionSource<ProfileImportResult> pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        FakeSubscriptionLinkCatalog links = new() { Links = [link], ImportSubscription = (_, _) => pending.Task };
+        MutablePageLocalization localization = new() { Language = AppLanguage.SimplifiedChinese };
+        ProfilesViewModel page = new(localization.GetString, profiles, new RecordingPageLog(), () => builtIn.Id,
+            new TestApplicationErrorSink(), new ModelDisplayMapper(static text => text), links)
+        { SubscriptionName = "保留名称", SubscriptionUri = link.Uri };
+        Task first = page.ImportSubscriptionAsync(CancellationToken.None);
+        Assert.True(page.IsImporting);
+        Assert.False(page.CanImport);
+        pending.SetException(new SubscriptionProxyUnavailableException(new HttpRequestException("private proxy"), new HttpRequestException("private direct")));
+        await first;
+        Assert.Equal(("保留名称", link.Uri), (page.SubscriptionName, page.SubscriptionUri));
+        Assert.Equal(localization.GetString("Subscription.Error.LocalProxy"), page.StatusText);
+        Assert.True(page.CanRetrySubscriptionImport);
+        Assert.False(page.CanUseImportedProfile);
+
+        using CancellationTokenSource retryLifetime = new();
+        links.ImportSubscription = (_, token) =>
+        {
+            Assert.Equal(retryLifetime.Token, token);
+            profiles.Profiles = [builtIn, imported];
+            return Task.FromResult(new ProfileImportResult(imported.Id, imported.Name, "fixture.yaml", 109, 150, "Imported"));
+        };
+        await page.ImportSubscriptionAsync(retryLifetime.Token);
+        Assert.Equal(2, links.ImportCallCount);
+        Assert.Single(links.Links);
+        Assert.Equal(("", ""), (page.SubscriptionName, page.SubscriptionUri));
+        Assert.Equal(imported.Id, page.SelectedProfile!.Model.Id);
+        Assert.True(page.CanUseImportedProfile);
+        Assert.False(page.CanRetrySubscriptionImport);
+        Assert.Equal(PageStatusSeverity.Success, page.StatusSeverity);
+        Assert.Contains("109", page.StatusText, StringComparison.Ordinal);
+        Assert.Contains("150", page.StatusText, StringComparison.Ordinal);
+        Assert.True(profiles.Profiles[0].IsActive);
+        Assert.False(profiles.Profiles[1].IsActive);
+    }
+
+    [Fact]
+    public async Task CancellingAProfileSubscriptionImportRetainsTheDraftWithoutShowingAnErrorOrRetry()
+    {
+        ProfileSubscriptionLink link = CreateLink("pending");
+        FakeSubscriptionLinkCatalog links = new()
+        {
+            Links = [link],
+            ImportSubscription = async (_, token) => { await Task.Delay(Timeout.Infinite, token); return default; },
+        };
+        ProfilesViewModel page = new(static key => key, new FakeProfileManagementCatalog(), new RecordingPageLog(),
+            static () => "builtin-direct", new TestApplicationErrorSink(), new ModelDisplayMapper(static text => text), links)
+        { SubscriptionUri = link.Uri, SubscriptionName = "Draft" };
+        using CancellationTokenSource lifetime = new();
+        Task import = page.ImportSubscriptionAsync(lifetime.Token);
+        lifetime.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => import);
+        Assert.True(page.CanImport);
+        Assert.False(page.IsImporting);
+        Assert.False(page.HasStatusText);
+        Assert.False(page.CanRetrySubscriptionImport);
+        Assert.Equal(("Draft", link.Uri), (page.SubscriptionName, page.SubscriptionUri));
+    }
+}

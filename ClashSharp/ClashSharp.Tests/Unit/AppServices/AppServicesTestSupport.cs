@@ -416,8 +416,11 @@ internal sealed class CatalogLogFake : IProfileCatalogLog
 /// <summary>A catalog service wired to fakes inside a scratch directory.</summary>
 internal sealed class CatalogHarness : IAsyncDisposable
 {
-    public CatalogHarness(TimeSpan? downloadTimeout = null, Func<string, string>? getString = null)
+    private readonly SubscriptionHttpTransport? _transport;
+
+    public CatalogHarness(TimeSpan? downloadTimeout = null, Func<string, string>? getString = null, SubscriptionHttpTransport? transport = null)
     {
+        _transport = transport;
         Directory = new ScratchDirectory("catalog");
         Sources = new CatalogSourceStore();
         Settings = new CatalogSettingsFake();
@@ -455,7 +458,8 @@ internal sealed class CatalogHarness : IAsyncDisposable
             Log,
             getString ?? (static key => key),
             UncoordinatedProfileCatalogMutationCoordinator.Instance,
-            downloadTimeout);
+            downloadTimeout,
+            _transport);
 
     /// <summary>Retires the current service and opens a fresh one over the same files (a process restart).</summary>
     public async Task ReopenAsync(TimeSpan? downloadTimeout = null)

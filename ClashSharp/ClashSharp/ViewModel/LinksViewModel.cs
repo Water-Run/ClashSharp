@@ -18,7 +18,7 @@ namespace ClashSharp.ViewModel;
 /// Thread safety: Not thread-safe; intended for UI-thread binding and command execution.
 /// Side effects: Commands can add, check, import subscription links, and write logs.
 /// </remarks>
-internal sealed class LinksViewModel : ObservableObject, ILocalizedPresentation
+internal sealed partial class LinksViewModel : ObservableObject, ILocalizedPresentation
 {
     /// <summary>Refreshes current page text without reloading data or changing user choices.</summary>
     public void RefreshLocalization()
@@ -32,6 +32,8 @@ internal sealed class LinksViewModel : ObservableObject, ILocalizedPresentation
         OnPropertyChanged(nameof(DeleteLinkText));
         OnPropertyChanged(nameof(EmptyStateText));
         OnPropertyChanged(nameof(EmptyStateTitleText));
+        OnPropertyChanged(nameof(ImportProgressText));
+        OnPropertyChanged(nameof(RetryImportText));
         if (_statusTextFactory is not null) { StatusText = _statusTextFactory(); }
         foreach (ProfileSubscriptionLinkDisplay row in SubscriptionLinks) { row.RefreshLocalization(_getString); }
     }
@@ -157,6 +159,7 @@ internal sealed class LinksViewModel : ObservableObject, ILocalizedPresentation
 
     private void SetStatus(string key, PageStatusSeverity severity)
     {
+        SetRetryImport(null);
         StatusSeverity = severity;
         _statusTextFactory = () => _getString(key);
         StatusText = _statusTextFactory();
@@ -252,6 +255,9 @@ internal sealed class LinksViewModel : ObservableObject, ILocalizedPresentation
         _statusTextFactory = null;
         StatusText = string.Empty;
         StatusSeverity = PageStatusSeverity.Informational;
+        SetRetryImport(null);
+        ImportNameDraft = string.Empty;
+        ImportUriDraft = string.Empty;
         return LoadAsync(cancellationToken);
     }
 
@@ -267,6 +273,10 @@ internal sealed class LinksViewModel : ObservableObject, ILocalizedPresentation
         string uri,
         CancellationToken cancellationToken)
     {
+        if (IsImporting) { return; }
+        ImportNameDraft = name;
+        ImportUriDraft = uri;
+        BeginImport();
         try
         {
             var imported = await SubscriptionImportWorkflow.ImportAsync(_profiles, name, uri, cancellationToken);
@@ -276,7 +286,9 @@ internal sealed class LinksViewModel : ObservableObject, ILocalizedPresentation
             await LoadAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             SelectedLink = SubscriptionLinks.FirstOrDefault(row => row.Model.Id == link.Id);
-            SetStatus("Links.Status.Updated", PageStatusSeverity.Success);
+            ShowImportSuccess(imported.Profile);
+            ImportNameDraft = string.Empty;
+            ImportUriDraft = string.Empty;
         }
         catch (Exception exception) when (
             exception is ArgumentException
@@ -291,8 +303,20 @@ internal sealed class LinksViewModel : ObservableObject, ILocalizedPresentation
         {
             cancellationToken.ThrowIfCancellationRequested();
             _log.Append("Warning", "Links", "Subscription link could not be added.", exception.Message);
-            SetStatus("Links.Status.AddFailed", PageStatusSeverity.Error);
+            await LoadAsync(cancellationToken);
+            if (Uri.TryCreate(uri.Trim(), UriKind.Absolute, out Uri? parsed) && parsed.Scheme is "http" or "https")
+            {
+                SelectedLink = SubscriptionLinks.FirstOrDefault(row => ProfileSubscriptionLink.HasSameUri(row.Model.Uri, parsed.AbsoluteUri));
+                SetImportFailure(exception, token => AddSubscriptionLinkAsync(name, uri, token));
+            }
+            else { SetStatus("Links.Status.AddFailed", PageStatusSeverity.Error); }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            ClearImportFeedback();
+            throw;
+        }
+        finally { IsImporting = false; }
     }
 
     /// <summary>Checks the selected subscription link.</summary>
@@ -304,6 +328,7 @@ internal sealed class LinksViewModel : ObservableObject, ILocalizedPresentation
     /// </remarks>
     public async Task CheckSelectedLinkAsync(CancellationToken cancellationToken)
     {
+        if (IsImporting) { return; }
         if (SelectedLink is not ProfileSubscriptionLinkDisplay selectedLink || !IsCurrentLink(selectedLink))
         {
             _log.Append("Info", "Links", "No subscription link selected.", null);
@@ -311,11 +336,14 @@ internal sealed class LinksViewModel : ObservableObject, ILocalizedPresentation
         }
 
         ProfileSubscriptionLink link = selectedLink.Model;
+        BeginImport("Subscription.Check.Progress");
         try
         {
             string status = await _profiles.CheckSubscriptionLinkAsync(link, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             _log.Append("Info", "Links", $"Subscription link check completed: {status}.", link.Name);
+            await LoadAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             StatusSeverity = PageStatusSeverity.Success;
             // Provider replies remain verbatim; only application-owned resource messages are retranslated.
             _statusTextFactory = null;
@@ -334,10 +362,15 @@ internal sealed class LinksViewModel : ObservableObject, ILocalizedPresentation
         {
             cancellationToken.ThrowIfCancellationRequested();
             _log.Append("Warning", "Links", "Subscription link check failed.", exception.Message);
-            SetStatus("Links.Status.CheckFailed", PageStatusSeverity.Error);
+            await LoadAsync(cancellationToken);
+            SetImportFailure(exception);
         }
-
-        await LoadAsync(cancellationToken);
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            ClearImportFeedback();
+            throw;
+        }
+        finally { IsImporting = false; }
     }
 
     /// <summary>Imports the selected subscription link as a profile.</summary>
@@ -349,6 +382,7 @@ internal sealed class LinksViewModel : ObservableObject, ILocalizedPresentation
     /// </remarks>
     public async Task UpdateSelectedLinkAsync(CancellationToken cancellationToken)
     {
+        if (IsImporting) { return; }
         if (SelectedLink is not ProfileSubscriptionLinkDisplay selectedLink || !IsCurrentLink(selectedLink))
         {
             _log.Append("Info", "Links", "No subscription link selected.", null);
@@ -356,12 +390,15 @@ internal sealed class LinksViewModel : ObservableObject, ILocalizedPresentation
         }
 
         ProfileSubscriptionLink link = selectedLink.Model;
+        BeginImport();
         try
         {
             ProfileImportResult result = await _profiles.ImportSubscriptionLinkAsync(link, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             _log.Append("Info", "Links", $"Subscription profile imported: {result.ProfileName}.", result.ConfigPath);
-            SetStatus("Links.Status.Updated", PageStatusSeverity.Success);
+            await LoadAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            ShowImportSuccess(result);
         }
         catch (Exception exception) when (
             exception is ArgumentException
@@ -376,10 +413,15 @@ internal sealed class LinksViewModel : ObservableObject, ILocalizedPresentation
         {
             cancellationToken.ThrowIfCancellationRequested();
             _log.Append("Warning", "Links", "Subscription profile import failed.", exception.Message);
-            SetStatus("Links.Status.UpdateFailed", PageStatusSeverity.Error);
+            await LoadAsync(cancellationToken);
+            SetImportFailure(exception, token => AddSubscriptionLinkAsync(link.Name, link.Uri, token));
         }
-
-        await LoadAsync(cancellationToken);
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            ClearImportFeedback();
+            throw;
+        }
+        finally { IsImporting = false; }
     }
 
     /// <summary>Edits one subscription link and refreshes visible rows.</summary>

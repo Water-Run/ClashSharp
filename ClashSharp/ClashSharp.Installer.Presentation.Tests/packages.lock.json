@@ -105,7 +105,7 @@
       "clashsharp.installer.presentation": {
         "type": "Project",
         "dependencies": {
-          "ClashSharp.Installer.Core": "[1.0.0, )"
+          "ClashSharp.Installer.Core": "[1.0.1, )"
         }
       }
     }

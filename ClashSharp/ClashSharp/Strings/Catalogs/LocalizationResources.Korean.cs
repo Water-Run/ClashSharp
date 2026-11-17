@@ -10,6 +10,17 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Subscription.Check.Progress"] = "구독 링크 확인 중…",
+            ["Subscription.Error.ProxyAuthentication"] = "시스템 프록시에 인증이 필요합니다. 프록시 앱에서 설정한 후 다시 시도하세요.",
+            ["Subscription.Import.Retry"] = "가져오기 재시도",
+            ["Links.Import.Success.Format"] = "“{0}” 가져옴: 노드 {1}개, 규칙 {2}개. 프로필 페이지에서 현재 프로필로 설정하세요.",
+            ["Subscription.Error.LocalProxy"] = "로컬 시스템 프록시에 연결할 수 없으며 직접 연결도 실패했습니다. 프록시나 네트워크를 확인한 후 다시 시도하세요.",
+            ["Subscription.Error.AccessDenied"] = "구독 서버가 접근을 거부했습니다. 링크, 권한 및 구독 만료일을 확인하세요.",
+            ["Subscription.Error.LinkExpired"] = "구독 링크가 만료되었거나 존재하지 않습니다. 제공업체에서 새 링크를 받으세요.",
+            ["Subscription.Error.RateLimited"] = "구독 요청이 너무 많습니다. 나중에 다시 시도하세요.",
+            ["Subscription.Error.SecureConnection"] = "보안 연결을 설정할 수 없습니다. 시스템 시간을 확인하거나 구독 제공업체에 문의하세요.",
+            ["Subscription.Error.Network"] = "구독 서버에 연결할 수 없습니다. 네트워크와 구독 주소를 확인한 후 다시 시도하세요.",
+            ["Subscription.Error.Import"] = "구독을 가져오지 못했습니다. 링크가 Clash / Mihomo 설정을 제공하는지 확인하세요.",
             ["WindowsDiagnostic.Network.Unknown"] = "실행 중인 프록시를 확인할 수 없어 환경 변수를 변경하지 않았습니다.",
             ["WindowsDiagnostic.Network.Inactive"] = "프록시 환경 변수를 설정하기 전에 코어를 시작하세요.",
             ["WindowsDiagnostic.Network.Transparent"] = "투명 프록시가 활성화되어 로컬 HTTP 프록시 변수가 필요하지 않습니다. 대상 프로그램에서 연결을 확인하세요.",

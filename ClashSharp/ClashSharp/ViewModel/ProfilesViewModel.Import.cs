@@ -15,6 +15,7 @@ internal sealed partial class ProfilesViewModel
     private string _subscriptionUri = string.Empty;
     private string _subscriptionName = string.Empty;
     private bool _isImporting;
+    private bool _canRetrySubscriptionImport;
     private string? _lastImportedProfileId;
 
     /// <summary>Gets the command for downloading and importing a subscription in one operation.</summary>
@@ -28,7 +29,7 @@ internal sealed partial class ProfilesViewModel
     /// <summary>Gets whether another import may start.</summary>
     public bool CanImport => !IsImporting;
     /// <summary>Gets whether the imported, currently selected profile can be explicitly activated.</summary>
-    public bool CanUseImportedProfile => CanActivateSelectedProfile && _lastImportedProfileId is not null
+    public bool CanUseImportedProfile => StatusSeverity == PageStatusSeverity.Success && CanActivateSelectedProfile && _lastImportedProfileId is not null
         && SelectedProfile?.Model.Id == _lastImportedProfileId && _getActiveProfileId() != _lastImportedProfileId;
     /// <summary>Gets the subscription input title.</summary>
     public string ImportSubscriptionText => _getString("Profiles.Import.Subscription");
@@ -40,6 +41,12 @@ internal sealed partial class ProfilesViewModel
     public string ImportActionText => _getString("Command.Import");
     /// <summary>Gets the in-progress import label.</summary>
     public string ImportProgressText => _getString("Profiles.Import.Progress");
+    public string RetryImportText => _getString("Subscription.Import.Retry");
+    public bool CanRetrySubscriptionImport
+    {
+        get => _canRetrySubscriptionImport;
+        private set => SetProperty(ref _canRetrySubscriptionImport, value);
+    }
 
     private void InitializeImport(ISubscriptionLinkCatalog? subscriptions)
     {
@@ -72,7 +79,10 @@ internal sealed partial class ProfilesViewModel
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
             _log.Append("Warning", "Profiles", "Subscription import failed.", exception.GetType().Name);
-            SetFailure("Profiles.Status.ImportFailed", exception);
+            StatusSeverity = PageStatusSeverity.Error;
+            _statusTextFactory = SubscriptionFailureText.Create(exception, _getString, "Subscription.Error.Import");
+            StatusText = _statusTextFactory();
+            CanRetrySubscriptionImport = true;
         }
         finally { IsImporting = false; }
     }
@@ -92,7 +102,7 @@ internal sealed partial class ProfilesViewModel
     private void RefreshImportLocalization()
     {
         foreach (string name in new[] { nameof(ImportSubscriptionText), nameof(ImportNameText), nameof(ImportUrlPlaceholderText),
-            nameof(ImportActionText), nameof(ImportProgressText) }) { OnPropertyChanged(name); }
+            nameof(ImportActionText), nameof(ImportProgressText), nameof(RetryImportText) }) { OnPropertyChanged(name); }
     }
 
     /// <summary>Explains a rejected file drop without opening or modifying the dropped content.</summary>

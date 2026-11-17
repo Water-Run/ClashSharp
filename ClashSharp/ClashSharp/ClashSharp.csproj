@@ -113,6 +113,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ClashSharp.Tests" />
+    <InternalsVisibleTo Include="ClashSharp.DialogProbe" />
   </ItemGroup>
 
   <ItemGroup>

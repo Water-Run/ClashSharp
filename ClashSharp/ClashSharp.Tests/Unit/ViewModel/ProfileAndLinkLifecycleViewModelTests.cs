@@ -732,6 +732,7 @@ public sealed partial class ProfileAndLinkLifecycleViewModelTests
 
         public int GetLinksCallCount { get; private set; }
         public int ImportCallCount { get; private set; }
+        public Func<ProfileSubscriptionLink, CancellationToken, Task<ProfileImportResult>>? ImportSubscription { get; set; }
 
         public Func<string, string, CancellationToken, Task<ProfileSubscriptionLink>> AddSubscriptionLink { get; set; } =
             static (_, _, _) => throw new NotSupportedException();
@@ -779,7 +780,7 @@ public sealed partial class ProfileAndLinkLifecycleViewModelTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             ImportCallCount++;
-            return Task.FromResult(CreateImportResult(link.Id));
+            return ImportSubscription?.Invoke(link, cancellationToken) ?? Task.FromResult(CreateImportResult(link.Id));
         }
     }
 

@@ -10,6 +10,17 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Subscription.Check.Progress"] = "Abonnementlink wird geprüft…",
+            ["Subscription.Error.ProxyAuthentication"] = "Der Systemproxy verlangt eine Anmeldung. Den Proxy in der Proxy-Anwendung konfigurieren und erneut versuchen.",
+            ["Subscription.Import.Retry"] = "Import wiederholen",
+            ["Links.Import.Success.Format"] = "„{0}“ importiert: {1} Knoten und {2} Regeln. Auf der Profilseite als aktuell festlegen.",
+            ["Subscription.Error.LocalProxy"] = "Der lokale Systemproxy ist nicht erreichbar; auch die direkte Verbindung ist fehlgeschlagen. Proxy oder Netzwerk prüfen und erneut versuchen.",
+            ["Subscription.Error.AccessDenied"] = "Der Abonnementserver hat den Zugriff verweigert. Link, Berechtigung und Ablaufdatum prüfen.",
+            ["Subscription.Error.LinkExpired"] = "Der Abonnementlink ist abgelaufen oder existiert nicht. Einen neuen Link beim Anbieter anfordern.",
+            ["Subscription.Error.RateLimited"] = "Zu viele Abonnementanfragen. Später erneut versuchen.",
+            ["Subscription.Error.SecureConnection"] = "Keine sichere Verbindung möglich. Systemzeit prüfen oder den Abonnementanbieter kontaktieren.",
+            ["Subscription.Error.Network"] = "Der Abonnementserver ist nicht erreichbar. Netzwerk und Adresse prüfen und erneut versuchen.",
+            ["Subscription.Error.Import"] = "Das Abonnement konnte nicht importiert werden. Prüfen, ob der Link eine Clash- / Mihomo-Konfiguration liefert.",
             ["WindowsDiagnostic.Network.Unknown"] = "Der aktive Proxy konnte nicht bestätigt werden. Umgebungsvariablen wurden nicht geändert.",
             ["WindowsDiagnostic.Network.Inactive"] = "Starten Sie den Proxy-Kern, bevor Sie Proxy-Umgebungsvariablen setzen.",
             ["WindowsDiagnostic.Network.Transparent"] = "Der transparente Proxy ist aktiv; lokale HTTP-Proxyvariablen sind unnötig. Testen Sie die Verbindung im Zielprogramm.",

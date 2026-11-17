@@ -10,6 +10,17 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Subscription.Check.Progress"] = "Checking subscription link…",
+            ["Subscription.Error.ProxyAuthentication"] = "The system proxy requires authentication. Configure it in your proxy application, then retry.",
+            ["Subscription.Import.Retry"] = "Retry import",
+            ["Links.Import.Success.Format"] = "Imported “{0}”: {1} nodes and {2} rules. Set it as current on the Profiles page.",
+            ["Subscription.Error.LocalProxy"] = "The local system proxy is unavailable and a direct connection also failed. Restore the proxy or check your network, then retry.",
+            ["Subscription.Error.AccessDenied"] = "The subscription server denied access. Check the link, authorization and subscription expiry.",
+            ["Subscription.Error.LinkExpired"] = "The subscription link has expired or does not exist. Obtain a new link from your provider.",
+            ["Subscription.Error.RateLimited"] = "Too many subscription requests. Please retry later.",
+            ["Subscription.Error.SecureConnection"] = "Could not establish a secure connection. Check your system clock or contact your subscription provider.",
+            ["Subscription.Error.Network"] = "Could not connect to the subscription server. Check your network and subscription address, then retry.",
+            ["Subscription.Error.Import"] = "The subscription could not be imported. Confirm the link provides a Clash / Mihomo configuration, then retry.",
             ["WindowsDiagnostic.Network.Unknown"] = "Proxy runtime could not be verified. Environment variables were not changed.",
             ["WindowsDiagnostic.Network.Inactive"] = "Start the proxy core before configuring proxy environment variables.",
             ["WindowsDiagnostic.Network.Transparent"] = "Transparent proxy is active; local HTTP proxy variables are unnecessary. Test connectivity in the target program.",

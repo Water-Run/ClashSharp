@@ -187,8 +187,8 @@ public sealed partial class ProfileCatalogService : IProfileCatalog, IAsyncDispo
 
     private static readonly TimeSpan MaximumSubscriptionRetryDelay = TimeSpan.FromHours(6);
 
-    /// <summary>Shared HTTP client used for subscription checks and downloads.</summary>
-    private static readonly HttpClient HttpClient = CreateHttpClient();
+    /// <summary>Shared HTTP connections with request-scoped recovery from a refused loopback proxy.</summary>
+    private readonly SubscriptionHttpTransport _subscriptionTransport;
 
     /// <summary>Shared serializer settings for human-readable catalog persistence.</summary>
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -207,7 +207,8 @@ public sealed partial class ProfileCatalogService : IProfileCatalog, IAsyncDispo
         IProfileCatalogLog log,
         Func<string, string> getString,
         IProfileCatalogMutationCoordinator mutationCoordinator,
-        TimeSpan? subscriptionDownloadTimeout = null)
+        TimeSpan? subscriptionDownloadTimeout = null,
+        SubscriptionHttpTransport? subscriptionTransport = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(catalogPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(historyRoot);
@@ -223,6 +224,7 @@ public sealed partial class ProfileCatalogService : IProfileCatalog, IAsyncDispo
         _mutationCoordinator = mutationCoordinator
             ?? throw new ArgumentNullException(nameof(mutationCoordinator));
         _subscriptionDownloadTimeout = subscriptionDownloadTimeout ?? TimeSpan.FromSeconds(30);
+        _subscriptionTransport = subscriptionTransport ?? SubscriptionHttpTransport.Shared;
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_subscriptionDownloadTimeout, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(
             _subscriptionDownloadTimeout, TimeSpan.FromMilliseconds(uint.MaxValue - 1));
@@ -1610,34 +1612,23 @@ public sealed partial class ProfileCatalogService : IProfileCatalog, IAsyncDispo
         }
     }
 
-    /// <summary>Creates the shared HTTP client used for subscription operations.</summary>
-    /// <returns>Configured HTTP client instance.</returns>
-    private static HttpClient CreateHttpClient()
-    {
-        return new HttpClient
-        {
-            Timeout = TimeSpan.FromSeconds(30),
-        };
-    }
-
     /// <summary>Sends a HEAD request and falls back to GET when the server does not support HEAD.</summary>
     /// <param name="request">HEAD request to send. Must not be null.</param>
     /// <param name="cancellationToken">Cancels the HTTP request.</param>
     /// <returns>HTTP response owned by the caller.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="request"/> is null.</exception>
-    private static async Task<HttpResponseMessage> SendWithGetFallbackAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendWithGetFallbackAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        HttpResponseMessage response = await HttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        HttpResponseMessage response = await _subscriptionTransport.SendAsync(request.Method, request.RequestUri!, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode is not (HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented))
         {
             return response;
         }
 
         response.Dispose();
-        using HttpRequestMessage fallbackRequest = new(HttpMethod.Get, request.RequestUri);
-        return await HttpClient.SendAsync(fallbackRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        return await _subscriptionTransport.SendAsync(HttpMethod.Get, request.RequestUri!, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Bounds response headers and streamed content by one deadline and a hard byte limit.</summary>
@@ -1650,11 +1641,7 @@ public sealed partial class ProfileCatalogService : IProfileCatalog, IAsyncDispo
         using CancellationTokenSource download = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         download.CancelAfter(_subscriptionDownloadTimeout);
         CancellationToken downloadToken = download.Token;
-        using HttpRequestMessage request = new(HttpMethod.Get, uri);
-        using HttpResponseMessage response = await HttpClient.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            downloadToken).ConfigureAwait(false);
+        using HttpResponseMessage response = await _subscriptionTransport.SendAsync(HttpMethod.Get, uri, downloadToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
         if (response.Content.Headers.ContentLength is long contentLength

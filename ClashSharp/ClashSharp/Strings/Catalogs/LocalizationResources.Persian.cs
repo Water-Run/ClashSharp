@@ -10,6 +10,17 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Subscription.Check.Progress"] = "در حال بررسی پیوند اشتراک…",
+            ["Subscription.Error.ProxyAuthentication"] = "پروکسی سیستم به احراز هویت نیاز دارد. آن را در برنامهٔ پروکسی تنظیم و دوباره تلاش کنید.",
+            ["Subscription.Import.Retry"] = "تلاش دوباره برای ورود",
+            ["Links.Import.Success.Format"] = "«{0}» وارد شد: {1} گره و {2} قانون. آن را در صفحهٔ پروفایل‌ها جاری کنید.",
+            ["Subscription.Error.LocalProxy"] = "پروکسی محلی سیستم در دسترس نیست و اتصال مستقیم هم ناموفق بود. پروکسی یا شبکه را بررسی و دوباره تلاش کنید.",
+            ["Subscription.Error.AccessDenied"] = "سرور اشتراک دسترسی را رد کرد. پیوند، مجوز و تاریخ انقضای اشتراک را بررسی کنید.",
+            ["Subscription.Error.LinkExpired"] = "پیوند اشتراک منقضی شده یا وجود ندارد. از ارائه‌دهنده پیوند تازه بگیرید.",
+            ["Subscription.Error.RateLimited"] = "درخواست‌های اشتراک بیش از حد است. بعداً دوباره تلاش کنید.",
+            ["Subscription.Error.SecureConnection"] = "اتصال امن برقرار نشد. ساعت سیستم را بررسی کنید یا با ارائه‌دهندهٔ اشتراک تماس بگیرید.",
+            ["Subscription.Error.Network"] = "اتصال به سرور اشتراک ممکن نشد. شبکه و نشانی اشتراک را بررسی و دوباره تلاش کنید.",
+            ["Subscription.Error.Import"] = "اشتراک وارد نشد. مطمئن شوید پیوند، پیکربندی Clash / Mihomo ارائه می‌دهد.",
             ["WindowsDiagnostic.Network.Unknown"] = "وضعیت اجرای پراکسی تأیید نشد. متغیرهای محیطی تغییر نکردند.",
             ["WindowsDiagnostic.Network.Inactive"] = "پیش از تنظیم متغیرهای پراکسی، هسته را اجرا کنید.",
             ["WindowsDiagnostic.Network.Transparent"] = "پراکسی شفاف فعال است و متغیرهای پراکسی HTTP محلی لازم نیستند. اتصال را در برنامهٔ مقصد بررسی کنید.",

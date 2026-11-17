@@ -87,12 +87,13 @@ public sealed partial class Links : Page
             TextBox nameBox = new()
             {
                 Header = _getString("Links.Dialog.Name"),
-                Text = _getString("Links.Dialog.DefaultName"),
+                Text = string.IsNullOrWhiteSpace(_viewModel.ImportNameDraft) ? _getString("Links.Dialog.DefaultName") : _viewModel.ImportNameDraft,
             };
             TextBox uriBox = new()
             {
                 Header = _getString("Links.Dialog.Uri"),
                 PlaceholderText = "https://example.com/subscription.yaml",
+                Text = _viewModel.ImportUriDraft,
             };
             StackPanel content = new()
             {
@@ -146,6 +147,11 @@ public sealed partial class Links : Page
             cancellationToken => _viewModel.UpdateLinkCommand.ExecuteObservedAsync(
                 null,
                 cancellationToken));
+    }
+
+    private async void RetryImportButton_Click(object sender, RoutedEventArgs e)
+    {
+        await RunPageOperationAsync(_viewModel.RetryImportAsync);
     }
 
     private async void EditLinkButton_Click(object sender, RoutedEventArgs e)

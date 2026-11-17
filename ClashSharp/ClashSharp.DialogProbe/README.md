@@ -7,6 +7,7 @@ product or installer payload.
 Build on the pinned Windows SDK/.NET environment:
 
 ```powershell
+dotnet build ClashSharp/ClashSharp/ClashSharp.csproj -c Release -p:Platform=x64
 dotnet build ClashSharp/ClashSharp.DialogProbe/ClashSharp.DialogProbe.csproj `
     -c Release -p:Platform=x64 -o artifacts/dialog-native-probe
 ./ClashSharp/SandboxTest/Run-DialogProbe.ps1 `
@@ -22,3 +23,20 @@ propagates cancellation and presentation changes, and leaves no owned window aft
 owner shutdown. It uses application APIs and never injects keyboard or mouse input.
 Results, executable/assembly hashes, and owned-process cleanup receipts are stored under
 `artifacts/validation/dialog-probes/`.
+
+The import-page checks use the compiled production ViewModels and authored page markup,
+an isolated catalog, and the application's resource dictionary. They render progress,
+failure with retained input and retry, and success at 520, 720 and 1000 DIP, plus a dark
+theme result. Page event handlers are stripped when loading the markup; these checks do
+not exercise the installed executable, file pickers, page code-behind or service activation.
+The ordinary page-operation tests cover command lifetime and cancellation separately.
+`ProductAssemblyPath` can point to an explicitly built product assembly; the default is
+the normal Release x64 output. A plain assembly reference avoids merging two executable
+PRI resource maps. The metadata forwarder is limited to this test executable.
+
+An explicitly authorized local check can additionally set `CLASHSHARP_VALIDATION_CATALOG_PATH`,
+`CLASHSHARP_VALIDATION_CORE_PATH` and `CLASHSHARP_VALIDATION_ASSETS_PATH`. It reads the selected
+catalog without changing it, recovers through a deliberately refused loopback proxy, applies
+the production runtime overlay and invokes the real native validator in a disposable directory.
+Its report contains counts and assembly hashes, never a live URL, YAML or native exception text.
+This optional live-provider check is not required or represented as executed in CI.

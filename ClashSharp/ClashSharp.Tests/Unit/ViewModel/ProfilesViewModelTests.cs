@@ -154,7 +154,7 @@ public sealed class ProfilesViewModelTests
 
         await viewModel.AddSubscriptionLinkAsync("Example", "https://example.com/profile.yaml", CancellationToken.None);
         Assert.Same(Assert.Single(viewModel.SubscriptionLinks), viewModel.SelectedLink);
-        Assert.Equal("Links.Status.Updated", viewModel.StatusText);
+        Assert.Equal("Links.Import.Success.Format", viewModel.StatusText);
         Assert.Equal(PageStatusSeverity.Success, viewModel.StatusSeverity);
         await viewModel.LoadAsync(CancellationToken.None);
         Assert.Same(Assert.Single(viewModel.SubscriptionLinks), viewModel.SelectedLink);

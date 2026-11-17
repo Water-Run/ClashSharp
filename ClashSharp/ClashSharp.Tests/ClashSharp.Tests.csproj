@@ -58,6 +58,7 @@
     <Compile Include="..\ClashSharp\Model\ConfigurationProfile.cs" Link="Model\ConfigurationProfile.cs" />
     <Compile Include="..\ClashSharp\Model\ProfileIdentifiers.cs" Link="Model\ProfileIdentifiers.cs" />
     <Compile Include="..\ClashSharp\Model\ProfileImportResult.cs" Link="Model\ProfileImportResult.cs" />
+    <Compile Include="..\ClashSharp\Model\SubscriptionProxyUnavailableException.cs" Link="Model\SubscriptionProxyUnavailableException.cs" />
     <Compile Include="..\ClashSharp\Model\ProfileValidationException.cs" Link="Model\ProfileValidationException.cs" />
     <Compile Include="..\ClashSharp\Model\ProfileSubscriptionLink.cs" Link="Model\ProfileSubscriptionLink.cs" />
     <Compile Include="..\ClashSharp\Model\SubscriptionUsage.cs" Link="Model\SubscriptionUsage.cs" />
@@ -193,6 +194,7 @@
     <Compile Include="..\ClashSharp\Service\ProfileCatalogMutationCoordinator.cs" Link="Service\ProfileCatalogMutationCoordinator.cs" />
     <Compile Include="..\ClashSharp\Service\ProfileCatalogMutationCanceledException.cs" Link="Service\ProfileCatalogMutationCanceledException.cs" />
     <Compile Include="..\ClashSharp\Service\ProfileCatalogService.cs" Link="Service\ProfileCatalogService.cs" />
+    <Compile Include="..\ClashSharp\Service\SubscriptionHttpTransport.cs" Link="Service\SubscriptionHttpTransport.cs" />
     <Compile Include="..\ClashSharp\Service\SubscriptionProfileName.cs" Link="Service\SubscriptionProfileName.cs" />
     <Compile Include="..\ClashSharp\Service\ProfileCatalogService.Agent.cs" Link="Service\ProfileCatalogService.Agent.cs" />
     <Compile Include="..\ClashSharp\Service\ProfileCatalogService.HistoryPreview.cs" Link="Service\ProfileCatalogService.HistoryPreview.cs" />
@@ -334,8 +336,10 @@
     <Compile Include="..\ClashSharp\ViewModel\ActiveConnectionDisplayRow.cs" Link="ViewModel\ActiveConnectionDisplayRow.cs" />
     <Compile Include="..\ClashSharp\ViewModel\ProfilesViewModel.cs" Link="ViewModel\ProfilesViewModel.cs" />
     <Compile Include="..\ClashSharp\ViewModel\ProfilesViewModel.Import.cs" Link="ViewModel\ProfilesViewModel.Import.cs" />
+    <Compile Include="..\ClashSharp\ViewModel\SubscriptionFailureText.cs" Link="ViewModel\SubscriptionFailureText.cs" />
     <Compile Include="..\ClashSharp\ViewModel\SubscriptionImportWorkflow.cs" Link="ViewModel\SubscriptionImportWorkflow.cs" />
     <Compile Include="..\ClashSharp\ViewModel\LinksViewModel.cs" Link="ViewModel\LinksViewModel.cs" />
+    <Compile Include="..\ClashSharp\ViewModel\LinksViewModel.Import.cs" Link="ViewModel\LinksViewModel.Import.cs" />
     <Compile Include="..\ClashSharp\ViewModel\LogsViewModel.cs" Link="ViewModel\LogsViewModel.cs" />
     <Compile Include="..\ClashSharp\ViewModel\LogRecordDisplay.cs" Link="ViewModel\LogRecordDisplay.cs" />
     <Compile Include="..\ClashSharp\ViewModel\IPageLog.cs" Link="ViewModel\IPageLog.cs" />

@@ -200,11 +200,15 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
     public PageStatusSeverity StatusSeverity
     {
         get => _statusSeverity;
-        private set => SetProperty(ref _statusSeverity, value);
+        private set
+        {
+            if (SetProperty(ref _statusSeverity, value)) { OnPropertyChanged(nameof(CanUseImportedProfile)); }
+        }
     }
 
     private void ClearStatus()
     {
+        CanRetrySubscriptionImport = false;
         _statusTextFactory = null;
         StatusText = string.Empty;
         StatusSeverity = PageStatusSeverity.Informational;

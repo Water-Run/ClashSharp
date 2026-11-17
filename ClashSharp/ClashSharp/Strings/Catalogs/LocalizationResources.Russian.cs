@@ -10,6 +10,17 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Subscription.Check.Progress"] = "Проверка ссылки подписки…",
+            ["Subscription.Error.ProxyAuthentication"] = "Системный прокси требует авторизации. Настройте его в приложении прокси и повторите попытку.",
+            ["Subscription.Import.Retry"] = "Повторить импорт",
+            ["Links.Import.Success.Format"] = "Импортировано «{0}»: узлов — {1}, правил — {2}. Выберите профиль текущим на странице профилей.",
+            ["Subscription.Error.LocalProxy"] = "Локальный системный прокси недоступен, прямое подключение также не удалось. Восстановите прокси или проверьте сеть и повторите попытку.",
+            ["Subscription.Error.AccessDenied"] = "Сервер подписки отказал в доступе. Проверьте ссылку, разрешения и срок действия подписки.",
+            ["Subscription.Error.LinkExpired"] = "Ссылка подписки истекла или не существует. Получите новую ссылку у провайдера.",
+            ["Subscription.Error.RateLimited"] = "Слишком много запросов подписки. Повторите попытку позже.",
+            ["Subscription.Error.SecureConnection"] = "Не удалось установить безопасное соединение. Проверьте системное время или обратитесь к провайдеру подписки.",
+            ["Subscription.Error.Network"] = "Не удалось подключиться к серверу подписки. Проверьте сеть и адрес подписки.",
+            ["Subscription.Error.Import"] = "Не удалось импортировать подписку. Убедитесь, что ссылка возвращает конфигурацию Clash / Mihomo.",
             ["WindowsDiagnostic.Network.Unknown"] = "Не удалось проверить работающий прокси. Переменные среды не изменены.",
             ["WindowsDiagnostic.Network.Inactive"] = "Запустите ядро прокси перед настройкой переменных среды.",
             ["WindowsDiagnostic.Network.Transparent"] = "Прозрачный прокси работает; переменные локального HTTP-прокси не нужны. Проверьте сеть в целевой программе.",

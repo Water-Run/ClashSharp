@@ -10,6 +10,17 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Subscription.Check.Progress"] = "Vérification du lien d’abonnement…",
+            ["Subscription.Error.ProxyAuthentication"] = "Le proxy système exige une authentification. Configurez-le dans votre application proxy, puis réessayez.",
+            ["Subscription.Import.Retry"] = "Réessayer l’import",
+            ["Links.Import.Success.Format"] = "« {0} » importé : {1} nœuds et {2} règles. Activez-le depuis la page Profils.",
+            ["Subscription.Error.LocalProxy"] = "Le proxy système local est indisponible et la connexion directe a aussi échoué. Rétablissez le proxy ou vérifiez le réseau, puis réessayez.",
+            ["Subscription.Error.AccessDenied"] = "Le serveur d’abonnement refuse l’accès. Vérifiez le lien, l’autorisation et la date d’expiration.",
+            ["Subscription.Error.LinkExpired"] = "Le lien d’abonnement a expiré ou n’existe pas. Demandez un nouveau lien au fournisseur.",
+            ["Subscription.Error.RateLimited"] = "Trop de demandes d’abonnement. Réessayez plus tard.",
+            ["Subscription.Error.SecureConnection"] = "Impossible d’établir une connexion sécurisée. Vérifiez l’heure système ou contactez le fournisseur.",
+            ["Subscription.Error.Network"] = "Impossible de joindre le serveur d’abonnement. Vérifiez le réseau et l’adresse, puis réessayez.",
+            ["Subscription.Error.Import"] = "L’abonnement n’a pas pu être importé. Vérifiez que le lien fournit une configuration Clash / Mihomo.",
             ["WindowsDiagnostic.Network.Unknown"] = "Impossible de vérifier le proxy actif. Les variables d’environnement n’ont pas été modifiées.",
             ["WindowsDiagnostic.Network.Inactive"] = "Démarrez le moteur avant de configurer les variables de proxy.",
             ["WindowsDiagnostic.Network.Transparent"] = "Le proxy transparent est actif ; les variables de proxy HTTP local sont inutiles. Testez la connexion dans le programme cible.",

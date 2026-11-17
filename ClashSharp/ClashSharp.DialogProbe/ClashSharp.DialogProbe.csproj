@@ -17,10 +17,19 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>ClashSharp.DialogProbe</RootNamespace>
     <ApplicationManifest>..\ClashSharp\app.manifest</ApplicationManifest>
+    <ProductAssemblyPath Condition="'$(ProductAssemblyPath)' == ''">$(MSBuildThisFileDirectory)..\ClashSharp\bin\$(Platform)\$(Configuration)\$(TargetFramework)\win-x64\ClashSharp.dll</ProductAssemblyPath>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.6.5" />
     <ProjectReference Include="..\ClashSharp.Application\ClashSharp.Application.csproj" />
+    <ProjectReference Include="..\ClashSharp\ClashSharp.csproj" Aliases="Product" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="OutputPath;OutDir">
+      <ReferenceOutputAssembly Condition="'$(DesignTimeBuild)' == 'true'">true</ReferenceOutputAssembly>
+    </ProjectReference>
+    <!-- Read only the compiled product types: merging another executable's PRI would collide with this probe's App.xaml. -->
+    <Reference Include="ClashSharp" Aliases="Product" HintPath="$(ProductAssemblyPath)" Condition="'$(DesignTimeBuild)' != 'true'" />
+    <Content Include="..\ClashSharp\App.xaml" Link="ImportUi\App.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\ClashSharp\View\Profiles.xaml" Link="ImportUi\Profiles.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\ClashSharp\View\Links.xaml" Link="ImportUi\Links.xaml" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="..\ClashSharp\Presentation\Dialogs\DialogPresentationGate.cs" Link="Dialogs\DialogPresentationGate.cs" />
     <Compile Include="..\ClashSharp\Presentation\Dialogs\DialogRootPresentationBinding.cs" Link="Dialogs\DialogRootPresentationBinding.cs" />
     <Compile Include="..\ClashSharp\Presentation\Dialogs\WindowDialogCoordinator.cs" Link="Dialogs\WindowDialogCoordinator.cs" />

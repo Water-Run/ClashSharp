@@ -1,0 +1,68 @@
+using System;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
+using ClashSharp.ApplicationModel.Diagnostics;
+using ClashSharp.Model;
+
+namespace ClashSharp.Service;
+
+/// <summary>Owns subscription HTTP clients without changing the Windows proxy configuration.</summary>
+internal sealed class SubscriptionHttpTransport : IDisposable
+{
+    internal static SubscriptionHttpTransport Shared { get; } = CreateDefault();
+
+    private readonly HttpClient _systemClient;
+    private readonly HttpClient _directClient;
+    private readonly IWebProxy _systemProxy;
+
+    internal SubscriptionHttpTransport(HttpMessageHandler systemHandler, HttpMessageHandler directHandler, IWebProxy systemProxy)
+    {
+        _systemClient = new(systemHandler) { Timeout = TimeSpan.FromSeconds(30) };
+        _directClient = new(directHandler) { Timeout = TimeSpan.FromSeconds(30) };
+        _systemProxy = systemProxy ?? throw new ArgumentNullException(nameof(systemProxy));
+    }
+
+    private static SubscriptionHttpTransport CreateDefault()
+    {
+        IWebProxy proxy = HttpClient.DefaultProxy;
+        return new(new HttpClientHandler { Proxy = proxy }, new HttpClientHandler { UseProxy = false }, proxy);
+    }
+
+    /// <summary>Returns streamed response ownership to the caller; every attempt uses a fresh request.</summary>
+    internal async Task<HttpResponseMessage> SendAsync(HttpMethod method, Uri uri, CancellationToken cancellationToken)
+    {
+        using HttpRequestMessage request = new(method, uri);
+        try
+        {
+            return await _systemClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException proxyFailure) when (!cancellationToken.IsCancellationRequested
+            && !ExceptionGraphClassifier.IsProcessFatal(proxyFailure)
+            && proxyFailure.GetBaseException() is SocketException { SocketErrorCode: SocketError.ConnectionRefused }
+            && !_systemProxy.IsBypassed(uri) && _systemProxy.GetProxy(uri) is { IsLoopback: true } endpoint && endpoint != uri)
+        {
+            // Only recover from a refused loopback proxy. HTTP errors, TLS failures, remote proxies and
+            // cancellation keep their original behavior. The caller's deadline spans both attempts and body reads.
+            cancellationToken.ThrowIfCancellationRequested();
+            using HttpRequestMessage directRequest = new(method, uri);
+            try
+            {
+                return await _directClient.SendAsync(directRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            }
+            catch (HttpRequestException directFailure) when (!cancellationToken.IsCancellationRequested
+                && !ExceptionGraphClassifier.IsProcessFatal(directFailure))
+            {
+                throw new SubscriptionProxyUnavailableException(proxyFailure, directFailure);
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        _systemClient.Dispose();
+        _directClient.Dispose();
+    }
+}
