@@ -83,3 +83,33 @@
   这些是冻结程序集与隔离探针证据，不是已安装新版的现场验收。
 - 早期 UI 记录只证明当时已有断言；标签挤压由人工看图发现后才加入尺寸守卫，不能把早期
   `passed` 追认为标签可见性通过。
+
+### 最终本机验证与成品
+
+- `final-symbols/main-final-symbols.trx`：**7,247 通过、0 失败、0 跳过**。Installer Core
+  **4,291**、Presentation **402** 通过；三份实际 TRX 经独立验证器复核，共 **11,940／0／0**，
+  摘要见 `verified-final-evidence.json`。Windows 适配层的全部原生证书/权限用例未在用户宿主重跑。
+- 完整带符号输入的最终覆盖率门槛全部成立：Service 81.1%、ViewModel 87.2%、AppHost 68.9%、
+  Model 93.8%、MihomoService 83.4%、RecoveryWatchdog 76.0%、Core 94.8%、Application 90.8%、
+  Infrastructure 88.8%、MCP 93.8%。最终附件及门槛输出见 `final-symbols/` 和 `coverage-final-valid.txt`。
+- 中间一次测试复编引用了发布后的无 PDB 组件，导致覆盖率只采到部分模块；验证器判失败，
+  没有将该附件算作通过。随后停止打包并行干扰，完整重建 PDB 后以 `--no-build` 串行重新采集，
+  最终完整附件通过。保留那次不完整附件，避免拿总体覆盖率百分数代替逐模块完整性。
+- 修复产品提交 `d2a9d215e6c1c2509ebe1d1d252a0bc2d4d1dfa3`，包内 FileVersion 1.0.1.0、
+  ProductVersion `1.0.1+d2a9d215e6c1c2509ebe1d1d252a0bc2d4d1dfa3`。实际 MSIX 的元数据中存在
+  新传输、诊断和反馈类型，未包含 DialogProbe；内核摘要保持
+  `0383110f95afa295829f8a91ba92168e9421c2e38accdf0fbb8db9df99b27573`。
+- `PinnedSelfSignedRelease` 成品沿用原长期证书 `59ED7BC900A39027FBEBCEE33D6AF3AC2A954773`。
+  Setup 的 Authenticode 状态为 Valid，带 DigiCert SHA-256 时间戳；实际交付副本的只读入口
+  返回 passed、1.0.1.0、4 个载荷文件和 7 个机器文件条目。
+- 交付：`artifacts/deliverables/20261117-subscription-import-1.0.1/ClashSharp-1.0.1.zip`，
+  **471,669,561 字节**，SHA-256
+  `a3167094d7a3af43a77f2027ca073e438095a643f944d09601c816680f745bd7`。
+  归档 10 个文件逐项核对长度和解压字节摘要，清单为 `delivery.json`。Setup SHA-256 为
+  `c4722488ed8f901a33ded173236973615b396d8a665264a9d4b922aa8c8f4159`。
+- 升级前的正式包 LocalState 已复制到当前用户 LocalAppData 下的私有备份目录，30 文件、
+  83,017,359 字节，逐项摘要相符；45 个目录/文件的权限回读确认仅当前用户、SYSTEM 和管理员。
+  没有做整份备份的恢复演练，回执为 `upgrade-backup-summary.json`。
+- 截至上述验证，系统正式注册仍为 1.0.0.0。**没有把安装包就绪称为已升级或现场验收通过。**
+  新版本安装、真实界面导入/选用和进程重启后的保留检查须在允许升级后另记；远端 CI 未运行，
+  本机代码及门禁已提交，但没有推送或发布 GitHub Release。
