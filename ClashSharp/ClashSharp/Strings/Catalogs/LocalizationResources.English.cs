@@ -10,6 +10,8 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Subscription.Error.Changed"] = "The saved subscription was changed or deleted. Check the current link before importing again.",
+            ["Subscription.Error.Encoding"] = "The subscription returned content that could not be read as UTF-8. Check that the link provides a UTF-8 Clash / Mihomo configuration.",
             ["Subscription.Check.Progress"] = "Checking subscription link…",
             ["Subscription.Error.ProxyAuthentication"] = "The system proxy requires authentication. Configure it in your proxy application, then retry.",
             ["Subscription.Import.Retry"] = "Retry import",

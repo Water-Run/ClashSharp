@@ -208,7 +208,7 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
 
     private void ClearStatus()
     {
-        CanRetrySubscriptionImport = false;
+        SetSubscriptionRetry(null);
         _statusTextFactory = null;
         StatusText = string.Empty;
         StatusSeverity = PageStatusSeverity.Informational;
@@ -354,6 +354,9 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
         SelectedProfile = null;
         _profilesRows.Clear();
         _lastFallbackProfileId = null;
+        _lastImportedProfileId = null;
+        SubscriptionName = string.Empty;
+        SubscriptionUri = string.Empty;
         ClearStatus();
         return LoadAsync(cancellationToken);
     }

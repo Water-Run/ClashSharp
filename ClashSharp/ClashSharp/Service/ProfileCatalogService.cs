@@ -1180,8 +1180,7 @@ public sealed partial class ProfileCatalogService : IProfileCatalog, IAsyncDispo
     }
 
     private static bool MatchesSubscriptionSnapshot(ProfileCatalogDocument document, ProfileSubscriptionLink link) =>
-        document.Links.Any(current => current.Id == link.Id && current.Revision == link.Revision
-            && StringComparer.Ordinal.Equals(current.Uri, link.Uri));
+        document.Links.Any(link.HasSameDefinition);
 
     /// <summary>Imports a local mihomo-compatible configuration file into the profile catalog.</summary>
     /// <param name="filePath">Absolute local configuration file path. Must not be null or whitespace.</param>
@@ -1824,8 +1823,7 @@ public sealed partial class ProfileCatalogService : IProfileCatalog, IAsyncDispo
                 throw new InvalidOperationException("The subscription link was deleted before the operation started.");
             }
 
-            if (currentLink.Revision != expectedLink.Revision
-                || !StringComparer.Ordinal.Equals(currentLink.Uri, expectedLink.Uri))
+            if (!currentLink.HasSameDefinition(expectedLink))
             {
                 throw new InvalidOperationException("The subscription link definition changed before the operation started.");
             }
@@ -1851,8 +1849,7 @@ public sealed partial class ProfileCatalogService : IProfileCatalog, IAsyncDispo
                     && StringComparer.Ordinal.Equals(value.Id, expectedLink.Id));
             if (current is not { } currentLink
                 || !currentLink.IsEnabled
-                || currentLink.Revision != expectedLink.Revision
-                || !StringComparer.Ordinal.Equals(currentLink.Uri, expectedLink.Uri))
+                || !currentLink.HasSameDefinition(expectedLink))
             {
                 return false;
             }

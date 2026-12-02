@@ -1,13 +1,124 @@
 using System.Net;
 using System.Net.Http;
+using System.Text;
 using ClashSharp.ApplicationModel.Presentation;
 using ClashSharp.Model;
+using ClashSharp.Presentation.Adapters;
+using ClashSharp.Tests.Unit.AppServices;
 using ClashSharp.ViewModel;
 
 namespace ClashSharp.Tests.Unit.ViewModel;
 
 public sealed partial class ProfileAndLinkLifecycleViewModelTests
 {
+    [Fact]
+    public async Task InvalidUtf8FromProviderOffersARetryThatImportsTheCorrectedResponse()
+    {
+        await using CatalogHarness harness = new();
+        await using LoopbackHttpServer server = new((context, _) => Reply.BytesAsync(context, 200, [0xff, 0xfe]));
+        using CancellationTokenSource lifetime = new(TimeSpan.FromSeconds(30));
+        RecordingPageLog log = new();
+        TestApplicationErrorSink sink = new();
+        LinksViewModel page = CreateLinksViewModel(new SubscriptionLinkCatalogAdapter(harness.Service), log, sink);
+        string uri = server.Url("/private-token");
+
+        await page.AddLinkCommand.ExecuteObservedAsync(("Draft", uri), lifetime.Token);
+
+        Assert.Empty(sink.Errors);
+        Assert.Equal("Subscription.Error.Encoding", page.StatusText);
+        Assert.True(page.CanRetryImport);
+        Assert.Equal(uri, page.ImportUriDraft);
+        ProfileSubscriptionLink saved = Assert.Single(harness.Service.GetSubscriptionLinks());
+        Assert.Equal(saved.Id, page.SelectedLink!.Model.Id);
+        Assert.Empty(harness.HistoryFiles());
+
+        const string profile = "proxies: []\nproxy-groups: []\nrules: [MATCH,DIRECT]\n";
+        server.Handler = (context, _) => Reply.TextAsync(context, 200, profile);
+        await page.RetryImportAsync(lifetime.Token);
+
+        Assert.Equal(PageStatusSeverity.Success, page.StatusSeverity);
+        Assert.Equal(string.Empty, page.ImportUriDraft);
+        Assert.False(page.CanRetryImport);
+        Assert.Equal(saved.Id, Assert.Single(harness.Service.GetSubscriptionLinks()).Id);
+        Assert.Equal(profile, harness.Sources.Get("subscription-" + saved.Id));
+        Assert.Single(harness.HistoryFiles());
+        Assert.Equal(2, server.Requests.Count);
+        Assert.DoesNotContain(log.Entries, entry => (entry.Message + entry.Detail).Contains("private-token", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("delete", false)]
+    [InlineData("edit", false)]
+    [InlineData("replace", false)]
+    [InlineData("delete", true)]
+    [InlineData("edit", true)]
+    [InlineData("replace", true)]
+    public async Task RetryAfterAnExternalChangeCannotRestoreOrImportADifferentLink(string change, bool refreshPage)
+    {
+        await using CatalogHarness harness = new();
+        await using LoopbackHttpServer server = new((context, _) => Reply.TextAsync(context, 503, "unavailable"));
+        using CancellationTokenSource lifetime = new(TimeSpan.FromSeconds(30));
+        CancellationToken token = lifetime.Token;
+        ProfileSubscriptionLink original = await harness.Service.AddSubscriptionLinkAsync("Original", server.Url(), token);
+        LinksViewModel page = CreateLinksViewModel(new SubscriptionLinkCatalogAdapter(harness.Service), new RecordingPageLog());
+        await page.LoadAsync(token);
+        page.SelectedLink = Assert.Single(page.SubscriptionLinks);
+        await page.UpdateSelectedLinkAsync(token);
+        Assert.True(page.CanRetryImport);
+
+        if (change == "edit")
+        {
+            Assert.True(await harness.Service.TryUpdateSubscriptionLinkAsync(original.Id, "Edited", server.Url("/new"), true, 24, token));
+        }
+        else
+        {
+            Assert.True(await harness.Service.TryDeleteSubscriptionLinkAsync(original.Id, token));
+            if (change == "replace")
+            {
+                await harness.Service.AddSubscriptionLinkAsync("Replacement", original.Uri, token);
+            }
+        }
+        var before = harness.Service.GetSubscriptionLinks().ToArray();
+        if (refreshPage)
+        {
+            await page.LoadAsync(token);
+            Assert.False(page.CanRetryImport);
+        }
+        await page.RetryImportAsync(token);
+
+        Assert.False(page.CanRetryImport);
+        Assert.Equal("Subscription.Error.Changed", page.StatusText);
+        Assert.Equal(before, harness.Service.GetSubscriptionLinks().ToArray());
+        Assert.Single(server.Requests);
+        Assert.Empty(harness.HistoryFiles());
+    }
+
+    [Fact]
+    public async Task RetryCanStillSaveADraftWhenTheFirstSaveFailed()
+    {
+        ProfileSubscriptionLink link = CreateLink("draft");
+        FakeSubscriptionLinkCatalog catalog = new()
+        {
+            AddSubscriptionLink = (_, _, _) => throw new IOException("save failed")
+        };
+        LinksViewModel page = CreateLinksViewModel(catalog, new RecordingPageLog());
+        await page.AddSubscriptionLinkAsync(link.Name, link.Uri, CancellationToken.None);
+        Assert.True(page.CanRetryImport);
+        Assert.Equal(0, catalog.ImportCallCount);
+        catalog.AddSubscriptionLink = (name, uri, _) =>
+        {
+            Assert.Equal((link.Name, link.Uri), (name, uri));
+            catalog.Links = [link];
+            return Task.FromResult(link);
+        };
+
+        await page.RetryImportAsync(CancellationToken.None);
+
+        Assert.False(page.CanRetryImport);
+        Assert.Equal(1, catalog.ImportCallCount);
+        Assert.Equal(link.Id, page.SelectedLink!.Model.Id);
+    }
+
     [Fact]
     public async Task SubscriptionFailureShowsSavedRowAndRetainsDraftWhileRetryReusesTheLinkAndPageToken()
     {
@@ -107,6 +218,7 @@ public sealed partial class ProfileAndLinkLifecycleViewModelTests
             new HttpRequestException("private", null, HttpStatusCode.TooManyRequests),
             new HttpRequestException("private", null, HttpStatusCode.ProxyAuthenticationRequired),
             new HttpRequestException(HttpRequestError.SecureConnectionError, "private"),
+            new InvalidDataException("private", new DecoderFallbackException("private")),
             new SubscriptionProxyUnavailableException(new HttpRequestException("private"), new HttpRequestException("private")),
             new TaskCanceledException("private"),
         })

@@ -67,7 +67,7 @@ public sealed partial class ProbeApplication
                 Require(badge is not null && badge.ActualWidth >= 40 && badge.ActualHeight <= 36, "current-profile-badge-clipped-or-stretched");
             }
             catalog.Pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            Task retry = profiles.ImportSubscriptionAsync(CancellationToken.None);
+            Task retry = profiles.RetrySubscriptionImportAsync(CancellationToken.None);
             catalog.Pending.SetResult(new("subscription-fixture", "示例订阅", "fixture.yaml", 109, 150, "Imported"));
             await retry;
             await CapturePageAsync(page, output, "profiles-success");

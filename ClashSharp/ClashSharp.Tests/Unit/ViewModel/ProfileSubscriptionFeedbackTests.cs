@@ -37,7 +37,7 @@ public sealed partial class ProfileAndLinkLifecycleViewModelTests
             profiles.Profiles = [builtIn, imported];
             return Task.FromResult(new ProfileImportResult(imported.Id, imported.Name, "fixture.yaml", 109, 150, "Imported"));
         };
-        await page.ImportSubscriptionAsync(retryLifetime.Token);
+        await page.RetrySubscriptionImportAsync(retryLifetime.Token);
         Assert.Equal(2, links.ImportCallCount);
         Assert.Single(links.Links);
         Assert.Equal(("", ""), (page.SubscriptionName, page.SubscriptionUri));
@@ -49,6 +49,32 @@ public sealed partial class ProfileAndLinkLifecycleViewModelTests
         Assert.Contains("150", page.StatusText, StringComparison.Ordinal);
         Assert.True(profiles.Profiles[0].IsActive);
         Assert.False(profiles.Profiles[1].IsActive);
+    }
+
+    [Fact]
+    public async Task ProfileRetryRejectsAReplacedLinkAndAllowsANewExplicitImport()
+    {
+        ProfileSubscriptionLink original = CreateLink("original");
+        FakeSubscriptionLinkCatalog links = new()
+        {
+            Links = [original],
+            ImportSubscription = (_, _) => throw new HttpRequestException("unavailable")
+        };
+        ProfilesViewModel page = new(static key => key, new FakeProfileManagementCatalog(), new RecordingPageLog(),
+            static () => "builtin-direct", new TestApplicationErrorSink(), new ModelDisplayMapper(static text => text), links)
+        { SubscriptionUri = original.Uri };
+        await page.ImportSubscriptionAsync(CancellationToken.None);
+        ProfileSubscriptionLink replacement = original with { Id = "replacement" };
+        links.Links = [replacement];
+        links.ImportSubscription = (link, _) => Task.FromResult(CreateImportResult(link.Id));
+        await page.RetrySubscriptionImportAsync(CancellationToken.None);
+        Assert.Equal("Subscription.Error.Changed", page.StatusText);
+        Assert.False(page.CanRetrySubscriptionImport);
+        Assert.Equal(1, links.ImportCallCount);
+
+        await page.ImportSubscriptionAsync(CancellationToken.None);
+        Assert.Equal(2, links.ImportCallCount);
+        Assert.Equal(PageStatusSeverity.Success, page.StatusSeverity);
     }
 
     [Fact]

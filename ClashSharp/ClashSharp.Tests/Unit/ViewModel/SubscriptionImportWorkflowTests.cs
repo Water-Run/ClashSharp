@@ -10,7 +10,7 @@ public sealed class SubscriptionImportWorkflowTests
     public async Task NewUrlIsDownloadedImmediatelyAndCanUseAnOptionalName()
     {
         Catalog catalog = new();
-        var result = await SubscriptionImportWorkflow.ImportAsync(catalog, "", " https://example.com/sub.yaml ", CancellationToken.None);
+        var result = await new SubscriptionImportWorkflow("", " https://example.com/sub.yaml ").ImportAsync(catalog, CancellationToken.None);
         Assert.Equal("example.com", result.Link.Name);
         Assert.Equal(string.Empty, catalog.LastAddedName);
         Assert.True(result.Link.UseProviderName);
@@ -23,8 +23,8 @@ public sealed class SubscriptionImportWorkflowTests
     public async Task RetryingTheSameUrlReusesItsLinkInsteadOfCreatingDuplicates()
     {
         Catalog catalog = new();
-        await SubscriptionImportWorkflow.ImportAsync(catalog, "First", "https://example.com/sub.yaml", CancellationToken.None);
-        await SubscriptionImportWorkflow.ImportAsync(catalog, "Second", "https://EXAMPLE.com/sub.yaml", CancellationToken.None);
+        await new SubscriptionImportWorkflow("First", "https://example.com/sub.yaml").ImportAsync(catalog, CancellationToken.None);
+        await new SubscriptionImportWorkflow("Second", "https://EXAMPLE.com/sub.yaml").ImportAsync(catalog, CancellationToken.None);
         Assert.Single(catalog.Links);
         Assert.Equal(2, catalog.ImportCount);
     }
@@ -36,8 +36,8 @@ public sealed class SubscriptionImportWorkflowTests
     public async Task DistinctRequestAddressesKeepSeparateSubscriptions(string first, string second)
     {
         Catalog catalog = new();
-        await SubscriptionImportWorkflow.ImportAsync(catalog, "First", first, CancellationToken.None);
-        await SubscriptionImportWorkflow.ImportAsync(catalog, "Second", second, CancellationToken.None);
+        await new SubscriptionImportWorkflow("First", first).ImportAsync(catalog, CancellationToken.None);
+        await new SubscriptionImportWorkflow("Second", second).ImportAsync(catalog, CancellationToken.None);
         Assert.Equal(2, catalog.Links.Count);
         Assert.Equal(2, catalog.ImportCount);
     }
@@ -46,11 +46,11 @@ public sealed class SubscriptionImportWorkflowTests
     public async Task FailedDownloadKeepsTheLinkForRetry()
     {
         Catalog catalog = new() { FailDownload = true };
-        await Assert.ThrowsAsync<HttpRequestException>(() => SubscriptionImportWorkflow.ImportAsync(catalog,
-            "Example", "https://example.com/sub.yaml", CancellationToken.None));
+        SubscriptionImportWorkflow import = new("Example", "https://example.com/sub.yaml");
+        await Assert.ThrowsAsync<HttpRequestException>(() => import.ImportAsync(catalog, CancellationToken.None));
         Assert.Single(catalog.Links);
         catalog.FailDownload = false;
-        await SubscriptionImportWorkflow.ImportAsync(catalog, "Example", "https://example.com/sub.yaml", CancellationToken.None);
+        await import.ImportAsync(catalog, CancellationToken.None);
         Assert.Single(catalog.Links);
         Assert.Equal(2, catalog.ImportCount);
     }
@@ -62,7 +62,8 @@ public sealed class SubscriptionImportWorkflowTests
     public async Task InvalidInputDoesNotPersistOrDownload(string input)
     {
         Catalog catalog = new();
-        await Assert.ThrowsAsync<ArgumentException>(() => SubscriptionImportWorkflow.ImportAsync(catalog, "Name", input, CancellationToken.None));
+        SubscriptionImportWorkflow import = new("Name", input);
+        await Assert.ThrowsAsync<ArgumentException>(() => import.ImportAsync(catalog, CancellationToken.None));
         Assert.Empty(catalog.Links);
         Assert.Equal(0, catalog.ImportCount);
     }
@@ -72,8 +73,8 @@ public sealed class SubscriptionImportWorkflowTests
     {
         using CancellationTokenSource lifetime = new();
         Catalog catalog = new() { OnAdded = lifetime.Cancel };
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SubscriptionImportWorkflow.ImportAsync(catalog,
-            "Example", "https://example.com/sub.yaml", lifetime.Token));
+        SubscriptionImportWorkflow import = new("Example", "https://example.com/sub.yaml");
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => import.ImportAsync(catalog, lifetime.Token));
         Assert.Single(catalog.Links);
         Assert.Equal(0, catalog.ImportCount);
     }

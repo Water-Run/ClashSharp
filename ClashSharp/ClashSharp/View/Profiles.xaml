@@ -116,7 +116,7 @@
                 <Button Content="{Binding SetActiveProfileText}" Click="SetActiveProfileButton_Click" Visibility="{Binding CanUseImportedProfile, Converter={StaticResource BooleanToVisibilityConverter}}" />
             </InfoBar.ActionButton>
             <InfoBar.Content>
-                <Button Content="{Binding RetryImportText}" Click="ImportSubscriptionButton_Click" IsEnabled="{Binding CanImport}" Visibility="{Binding CanRetrySubscriptionImport, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                <Button Content="{Binding RetryImportText}" Click="RetrySubscriptionButton_Click" IsEnabled="{Binding CanImport}" Visibility="{Binding CanRetrySubscriptionImport, Converter={StaticResource BooleanToVisibilityConverter}}" />
             </InfoBar.Content>
         </InfoBar>
         <ListView Grid.Row="5" Margin="0,8,0,0" x:Name="ProfilesList" Style="{StaticResource ClashDataListStyle}" VerticalAlignment="Top"

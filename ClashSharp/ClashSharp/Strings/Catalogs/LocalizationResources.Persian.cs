@@ -10,6 +10,8 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Subscription.Error.Changed"] = "اشتراک ذخیره‌شده تغییر کرده یا حذف شده است. پیش از وارد کردن دوباره، پیوند فعلی را بررسی کنید.",
+            ["Subscription.Error.Encoding"] = "محتوای دریافتی از اشتراک با کدگذاری UTF-8 قابل خواندن نیست. بررسی کنید که پیوند، پیکربندی Clash / Mihomo را با کدگذاری UTF-8 ارائه دهد.",
             ["Subscription.Check.Progress"] = "در حال بررسی پیوند اشتراک…",
             ["Subscription.Error.ProxyAuthentication"] = "پروکسی سیستم به احراز هویت نیاز دارد. آن را در برنامهٔ پروکسی تنظیم و دوباره تلاش کنید.",
             ["Subscription.Import.Retry"] = "تلاش دوباره برای ورود",

@@ -73,7 +73,7 @@
       "clashsharp.application": {
         "type": "Project",
         "dependencies": {
-          "ClashSharp.Core": "[1.0.1, )",
+          "ClashSharp.Core": "[1.0.0, )",
           "Microsoft.Extensions.DependencyInjection": "[10.0.0, )"
         }
       },

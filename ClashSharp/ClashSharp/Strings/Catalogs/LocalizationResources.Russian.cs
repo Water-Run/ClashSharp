@@ -10,6 +10,8 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Subscription.Error.Changed"] = "Сохранённая подписка изменена или удалена. Проверьте текущую ссылку перед повторным импортом.",
+            ["Subscription.Error.Encoding"] = "Не удалось прочитать содержимое подписки в кодировке UTF-8. Убедитесь, что по ссылке доступна конфигурация Clash / Mihomo в кодировке UTF-8.",
             ["Subscription.Check.Progress"] = "Проверка ссылки подписки…",
             ["Subscription.Error.ProxyAuthentication"] = "Системный прокси требует авторизации. Настройте его в приложении прокси и повторите попытку.",
             ["Subscription.Import.Retry"] = "Повторить импорт",

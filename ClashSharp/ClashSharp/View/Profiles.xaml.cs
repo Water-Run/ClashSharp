@@ -117,6 +117,11 @@ public sealed partial class Profiles : Page
         await RunPageOperationAsync(token => _viewModel.ImportSubscriptionCommand.ExecuteObservedAsync(null, token));
     }
 
+    private async void RetrySubscriptionButton_Click(object sender, RoutedEventArgs e)
+    {
+        await RunPageOperationAsync(_viewModel.RetrySubscriptionImportAsync);
+    }
+
     private void Page_DragOver(object sender, DragEventArgs e)
     {
         e.AcceptedOperation = _viewModel.CanImport && e.DataView.Contains(StandardDataFormats.StorageItems)

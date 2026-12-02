@@ -663,10 +663,10 @@
       "clashsharp": {
         "type": "Project",
         "dependencies": {
-          "ClashSharp.Application": "[1.0.1, )",
-          "ClashSharp.Core": "[1.0.1, )",
-          "ClashSharp.Infrastructure": "[1.0.1, )",
-          "ClashSharp.Infrastructure.Mcp": "[1.0.1, )",
+          "ClashSharp.Application": "[1.0.0, )",
+          "ClashSharp.Core": "[1.0.0, )",
+          "ClashSharp.Infrastructure": "[1.0.0, )",
+          "ClashSharp.Infrastructure.Mcp": "[1.0.0, )",
           "Microsoft.Data.Sqlite": "[10.0.0, )",
           "Microsoft.Windows.SDK.BuildTools": "[10.0.28000.1721, )",
           "Microsoft.WindowsAppSDK": "[2.6.5, )",
@@ -678,7 +678,7 @@
       "clashsharp.application": {
         "type": "Project",
         "dependencies": {
-          "ClashSharp.Core": "[1.0.1, )",
+          "ClashSharp.Core": "[1.0.0, )",
           "Microsoft.Extensions.DependencyInjection": "[10.0.0, )"
         }
       },
@@ -688,8 +688,8 @@
       "clashsharp.infrastructure": {
         "type": "Project",
         "dependencies": {
-          "ClashSharp.Application": "[1.0.1, )",
-          "ClashSharp.Core": "[1.0.1, )",
+          "ClashSharp.Application": "[1.0.0, )",
+          "ClashSharp.Core": "[1.0.0, )",
           "Microsoft.Data.Sqlite": "[10.0.0, )",
           "SQLitePCLRaw.bundle_e_sqlite3": "[3.0.5, )"
         }
@@ -697,8 +697,8 @@
       "clashsharp.infrastructure.mcp": {
         "type": "Project",
         "dependencies": {
-          "ClashSharp.Application": "[1.0.1, )",
-          "ClashSharp.Core": "[1.0.1, )",
+          "ClashSharp.Application": "[1.0.0, )",
+          "ClashSharp.Core": "[1.0.0, )",
           "ModelContextProtocol.AspNetCore": "[2.2.0, )",
           "System.Security.Cryptography.ProtectedData": "[10.0.0, )"
         }
@@ -709,8 +709,8 @@
       "clashsharp.mihomoservice": {
         "type": "Project",
         "dependencies": {
-          "ClashSharp.Core": "[1.0.1, )",
-          "ClashSharp.Infrastructure": "[1.0.1, )",
+          "ClashSharp.Core": "[1.0.0, )",
+          "ClashSharp.Infrastructure": "[1.0.0, )",
           "Microsoft.Extensions.Hosting.WindowsServices": "[10.0.0, )",
           "System.IO.FileSystem.AccessControl": "[5.0.0, )",
           "YamlDotNet": "[18.1.0, )"

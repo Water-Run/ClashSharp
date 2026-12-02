@@ -10,6 +10,8 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Subscription.Error.Changed"] = "Das gespeicherte Abonnement wurde geändert oder gelöscht. Prüfen Sie den aktuellen Link, bevor Sie es erneut importieren.",
+            ["Subscription.Error.Encoding"] = "Der Inhalt des Abonnements lässt sich nicht als UTF-8 lesen. Prüfen Sie, ob der Link eine UTF-8-kodierte Clash- oder Mihomo-Konfiguration liefert.",
             ["Subscription.Check.Progress"] = "Abonnementlink wird geprüft…",
             ["Subscription.Error.ProxyAuthentication"] = "Der Systemproxy verlangt eine Anmeldung. Den Proxy in der Proxy-Anwendung konfigurieren und erneut versuchen.",
             ["Subscription.Import.Retry"] = "Import wiederholen",

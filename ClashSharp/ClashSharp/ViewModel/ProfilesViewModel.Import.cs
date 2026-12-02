@@ -15,15 +15,23 @@ internal sealed partial class ProfilesViewModel
     private string _subscriptionUri = string.Empty;
     private string _subscriptionName = string.Empty;
     private bool _isImporting;
-    private bool _canRetrySubscriptionImport;
+    private SubscriptionImportWorkflow? _retrySubscriptionImport;
     private string? _lastImportedProfileId;
 
     /// <summary>Gets the command for downloading and importing a subscription in one operation.</summary>
     public AsyncRelayCommand ImportSubscriptionCommand { get; private set; } = null!;
     /// <summary>Gets or sets the subscription URL draft, retained when importing fails.</summary>
-    public string SubscriptionUri { get => _subscriptionUri; set => SetProperty(ref _subscriptionUri, value); }
+    public string SubscriptionUri
+    {
+        get => _subscriptionUri;
+        set { if (SetProperty(ref _subscriptionUri, value)) { SetSubscriptionRetry(null); } }
+    }
     /// <summary>Gets or sets the optional display name draft.</summary>
-    public string SubscriptionName { get => _subscriptionName; set => SetProperty(ref _subscriptionName, value); }
+    public string SubscriptionName
+    {
+        get => _subscriptionName;
+        set { if (SetProperty(ref _subscriptionName, value)) { SetSubscriptionRetry(null); } }
+    }
     /// <summary>Gets whether a subscription import owns the current operation.</summary>
     public bool IsImporting { get => _isImporting; private set { if (SetProperty(ref _isImporting, value)) { OnPropertyChanged(nameof(CanImport)); } } }
     /// <summary>Gets whether another import may start.</summary>
@@ -42,10 +50,11 @@ internal sealed partial class ProfilesViewModel
     /// <summary>Gets the in-progress import label.</summary>
     public string ImportProgressText => _getString("Profiles.Import.Progress");
     public string RetryImportText => _getString("Subscription.Import.Retry");
-    public bool CanRetrySubscriptionImport
+    public bool CanRetrySubscriptionImport => _retrySubscriptionImport is not null;
+
+    private void SetSubscriptionRetry(SubscriptionImportWorkflow? retry)
     {
-        get => _canRetrySubscriptionImport;
-        private set => SetProperty(ref _canRetrySubscriptionImport, value);
+        SetProperty(ref _retrySubscriptionImport, retry, nameof(CanRetrySubscriptionImport));
     }
 
     private void InitializeImport(ISubscriptionLinkCatalog? subscriptions)
@@ -56,9 +65,17 @@ internal sealed partial class ProfilesViewModel
 
     /// <summary>Imports the entered URL without changing the active profile or proxy mode.</summary>
     /// <param name="cancellationToken">Cancels downloading, validation and page refresh.</param>
-    public async Task ImportSubscriptionAsync(CancellationToken cancellationToken)
+    public Task ImportSubscriptionAsync(CancellationToken cancellationToken) =>
+        RunSubscriptionImportAsync(new SubscriptionImportWorkflow(SubscriptionName, SubscriptionUri), cancellationToken);
+
+    /// <summary>Retries the failed draft or saved link while it still belongs to this page.</summary>
+    public Task RetrySubscriptionImportAsync(CancellationToken cancellationToken) => _retrySubscriptionImport is { } retry
+        ? RunSubscriptionImportAsync(retry, cancellationToken) : Task.CompletedTask;
+
+    private async Task RunSubscriptionImportAsync(SubscriptionImportWorkflow import, CancellationToken cancellationToken)
     {
         if (IsImporting || _subscriptions is null) { return; }
+        cancellationToken.ThrowIfCancellationRequested();
         ClearStatus();
         if (!Uri.TryCreate(SubscriptionUri.Trim(), UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https"))
         {
@@ -68,7 +85,12 @@ internal sealed partial class ProfilesViewModel
         IsImporting = true;
         try
         {
-            var imported = await SubscriptionImportWorkflow.ImportAsync(_subscriptions, SubscriptionName, SubscriptionUri, cancellationToken);
+            if (import.SavedLink is { } saved && !_subscriptions.GetSubscriptionLinks().Any(saved.HasSameDefinition))
+            {
+                SetStatus("Subscription.Error.Changed", PageStatusSeverity.Error);
+                return;
+            }
+            var imported = await import.ImportAsync(_subscriptions, cancellationToken);
             await LoadAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             ShowImportResult(imported.Profile);
@@ -78,11 +100,12 @@ internal sealed partial class ProfilesViewModel
         catch (Exception exception) when (!ExceptionGraphClassifier.IsProcessFatal(exception)
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             _log.Append("Warning", "Profiles", "Subscription import failed.", exception.GetType().Name);
             StatusSeverity = PageStatusSeverity.Error;
             _statusTextFactory = SubscriptionFailureText.Create(exception, _getString, "Subscription.Error.Import");
             StatusText = _statusTextFactory();
-            CanRetrySubscriptionImport = true;
+            SetSubscriptionRetry(import);
         }
         finally { IsImporting = false; }
     }

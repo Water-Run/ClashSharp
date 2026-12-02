@@ -10,6 +10,8 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Subscription.Error.Changed"] = "已保存的订阅已被修改或删除。请核对当前链接后重新导入。",
+            ["Subscription.Error.Encoding"] = "订阅返回的内容无法按 UTF-8 读取。请确认链接提供 UTF-8 编码的 Clash / Mihomo 配置。",
             ["Subscription.Check.Progress"] = "正在检查订阅链接…",
             ["Subscription.Error.ProxyAuthentication"] = "系统代理要求身份验证。请在代理软件中完成配置后重试。",
             ["Subscription.Import.Retry"] = "重试导入",

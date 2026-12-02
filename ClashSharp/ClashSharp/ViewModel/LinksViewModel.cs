@@ -235,7 +235,9 @@ internal sealed partial class LinksViewModel : ObservableObject, ILocalizedPrese
     /// <summary>Loads subscription links without blocking the UI thread.</summary>
     /// <param name="cancellationToken">Cancels this page-load attempt.</param>
     /// <returns>A task that completes after the snapshot is applied or the failure is reported.</returns>
-    public Task LoadAsync(CancellationToken cancellationToken)
+    public Task LoadAsync(CancellationToken cancellationToken) => TryLoadLinksAsync(cancellationToken);
+
+    private Task<bool> TryLoadLinksAsync(CancellationToken cancellationToken)
     {
         int revision = _dataRevision;
         return ViewModelLoadExecutor.ExecuteAsync(
@@ -268,55 +270,15 @@ internal sealed partial class LinksViewModel : ObservableObject, ILocalizedPrese
     /// <param name="uri">Subscription URI. Must not be null.</param>
     /// <param name="cancellationToken">Cancels persistence and the following reload.</param>
     /// <returns>A task that completes after add handling finishes.</returns>
-    public async Task AddSubscriptionLinkAsync(
+    public Task AddSubscriptionLinkAsync(
         string name,
         string uri,
         CancellationToken cancellationToken)
     {
-        if (IsImporting) { return; }
+        if (IsImporting) { return Task.CompletedTask; }
         ImportNameDraft = name;
         ImportUriDraft = uri;
-        BeginImport();
-        try
-        {
-            var imported = await SubscriptionImportWorkflow.ImportAsync(_profiles, name, uri, cancellationToken);
-            ProfileSubscriptionLink link = imported.Link;
-            cancellationToken.ThrowIfCancellationRequested();
-            _log.Append("Info", "Links", $"Subscription link added: {link.Name}.", link.Uri);
-            await LoadAsync(cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            SelectedLink = SubscriptionLinks.FirstOrDefault(row => row.Model.Id == link.Id);
-            ShowImportSuccess(imported.Profile);
-            ImportNameDraft = string.Empty;
-            ImportUriDraft = string.Empty;
-        }
-        catch (Exception exception) when (
-            exception is ArgumentException
-                or HttpRequestException
-                or IOException
-                or UnauthorizedAccessException
-                or SecurityException
-                or InvalidOperationException
-                or OperationCanceledException
-            && !ExceptionGraphClassifier.IsProcessFatal(exception)
-            && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            _log.Append("Warning", "Links", "Subscription link could not be added.", exception.Message);
-            await LoadAsync(cancellationToken);
-            if (Uri.TryCreate(uri.Trim(), UriKind.Absolute, out Uri? parsed) && parsed.Scheme is "http" or "https")
-            {
-                SelectedLink = SubscriptionLinks.FirstOrDefault(row => ProfileSubscriptionLink.HasSameUri(row.Model.Uri, parsed.AbsoluteUri));
-                SetImportFailure(exception, token => AddSubscriptionLinkAsync(name, uri, token));
-            }
-            else { SetStatus("Links.Status.AddFailed", PageStatusSeverity.Error); }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            ClearImportFeedback();
-            throw;
-        }
-        finally { IsImporting = false; }
+        return ImportLinkAsync(new SubscriptionImportWorkflow(name, uri), cancellationToken);
     }
 
     /// <summary>Checks the selected subscription link.</summary>
@@ -341,7 +303,7 @@ internal sealed partial class LinksViewModel : ObservableObject, ILocalizedPrese
         {
             string status = await _profiles.CheckSubscriptionLinkAsync(link, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            _log.Append("Info", "Links", $"Subscription link check completed: {status}.", link.Name);
+            _log.Append("Info", "Links", "Subscription link check completed.", link.Id);
             await LoadAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             StatusSeverity = PageStatusSeverity.Success;
@@ -361,8 +323,9 @@ internal sealed partial class LinksViewModel : ObservableObject, ILocalizedPrese
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            _log.Append("Warning", "Links", "Subscription link check failed.", exception.Message);
+            _log.Append("Warning", "Links", "Subscription link check failed.", exception.GetType().Name);
             await LoadAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             SetImportFailure(exception);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -380,48 +343,16 @@ internal sealed partial class LinksViewModel : ObservableObject, ILocalizedPrese
     /// Cancellation semantics: Passed through to the profile catalog service.
     /// Thread / reentrancy: UI callers should use <see cref="UpdateLinkCommand"/>.
     /// </remarks>
-    public async Task UpdateSelectedLinkAsync(CancellationToken cancellationToken)
+    public Task UpdateSelectedLinkAsync(CancellationToken cancellationToken)
     {
-        if (IsImporting) { return; }
+        if (IsImporting) { return Task.CompletedTask; }
         if (SelectedLink is not ProfileSubscriptionLinkDisplay selectedLink || !IsCurrentLink(selectedLink))
         {
             _log.Append("Info", "Links", "No subscription link selected.", null);
-            return;
+            return Task.CompletedTask;
         }
 
-        ProfileSubscriptionLink link = selectedLink.Model;
-        BeginImport();
-        try
-        {
-            ProfileImportResult result = await _profiles.ImportSubscriptionLinkAsync(link, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            _log.Append("Info", "Links", $"Subscription profile imported: {result.ProfileName}.", result.ConfigPath);
-            await LoadAsync(cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            ShowImportSuccess(result);
-        }
-        catch (Exception exception) when (
-            exception is ArgumentException
-                or HttpRequestException
-                or OperationCanceledException
-                or InvalidOperationException
-                or IOException
-                or UnauthorizedAccessException
-                or SecurityException
-            && !ExceptionGraphClassifier.IsProcessFatal(exception)
-            && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            _log.Append("Warning", "Links", "Subscription profile import failed.", exception.Message);
-            await LoadAsync(cancellationToken);
-            SetImportFailure(exception, token => AddSubscriptionLinkAsync(link.Name, link.Uri, token));
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            ClearImportFeedback();
-            throw;
-        }
-        finally { IsImporting = false; }
+        return ImportLinkAsync(new SubscriptionImportWorkflow(selectedLink.Model), cancellationToken);
     }
 
     /// <summary>Edits one subscription link and refreshes visible rows.</summary>
@@ -550,5 +481,9 @@ internal sealed partial class LinksViewModel : ObservableObject, ILocalizedPrese
             row.Model.Id,
             selectedLinkId,
             StringComparison.Ordinal));
+        if (_retryImport?.SavedLink is { } saved && !links.Any(saved.HasSameDefinition))
+        {
+            SetStatus("Subscription.Error.Changed", PageStatusSeverity.Error);
+        }
     }
 }

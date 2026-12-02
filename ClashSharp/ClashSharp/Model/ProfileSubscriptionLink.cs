@@ -30,6 +30,10 @@ public readonly record struct ProfileSubscriptionLink(
     SubscriptionUsage? Usage = null,
     bool? UseProviderName = null)
 {
+    /// <summary>Checks the saved identity and editable revision, ignoring status and provider metadata.</summary>
+    internal bool HasSameDefinition(ProfileSubscriptionLink other) =>
+        Id == other.Id && Revision == other.Revision && Uri == other.Uri;
+
     /// <summary>Compares canonical HTTP request addresses, retaining user information and path/query case.</summary>
     /// <param name="first">First saved or entered address.</param>
     /// <param name="second">Second saved or entered address.</param>

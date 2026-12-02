@@ -71,7 +71,7 @@
       "clashsharp.application": {
         "type": "Project",
         "dependencies": {
-          "ClashSharp.Core": "[1.0.1, )",
+          "ClashSharp.Core": "[1.0.0, )",
           "Microsoft.Extensions.DependencyInjection": "[10.0.0, )"
         }
       },
@@ -81,8 +81,8 @@
       "clashsharp.infrastructure": {
         "type": "Project",
         "dependencies": {
-          "ClashSharp.Application": "[1.0.1, )",
-          "ClashSharp.Core": "[1.0.1, )",
+          "ClashSharp.Application": "[1.0.0, )",
+          "ClashSharp.Core": "[1.0.0, )",
           "Microsoft.Data.Sqlite": "[10.0.0, )",
           "SQLitePCLRaw.bundle_e_sqlite3": "[3.0.5, )"
         }

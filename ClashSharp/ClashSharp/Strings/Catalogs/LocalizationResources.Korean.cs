@@ -10,6 +10,8 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Subscription.Error.Changed"] = "저장된 구독이 변경되었거나 삭제되었습니다. 현재 링크를 확인한 후 다시 가져오세요.",
+            ["Subscription.Error.Encoding"] = "구독 응답을 UTF-8로 읽을 수 없습니다. 링크에서 UTF-8로 인코딩된 Clash / Mihomo 설정을 제공하는지 확인하세요.",
             ["Subscription.Check.Progress"] = "구독 링크 확인 중…",
             ["Subscription.Error.ProxyAuthentication"] = "시스템 프록시에 인증이 필요합니다. 프록시 앱에서 설정한 후 다시 시도하세요.",
             ["Subscription.Import.Retry"] = "가져오기 재시도",

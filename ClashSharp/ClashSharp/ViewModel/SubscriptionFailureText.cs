@@ -1,7 +1,9 @@
 using System;
 using System.Globalization;
+using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Text;
 using ClashSharp.Model;
 
 namespace ClashSharp.ViewModel;
@@ -26,6 +28,7 @@ internal static class SubscriptionFailureText
         }
         string messageKey = exception switch
         {
+            InvalidDataException { InnerException: DecoderFallbackException } => "Subscription.Error.Encoding",
             SubscriptionProxyUnavailableException => "Subscription.Error.LocalProxy",
             OperationCanceledException => "Profiles.Import.TimedOut",
             HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } => "Subscription.Error.SecureConnection",
