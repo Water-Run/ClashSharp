@@ -9,11 +9,14 @@ verifies every SHA-256 before promoting a file into the cache. Existing cache by
 Does not install anything or modify system networking. Run Prepare-GeoData.ps1 to stage the cache.
 .PARAMETER Destination
 Ordinary local cache directory. Defaults to the ignored release-inputs artifact directory.
+.PARAMETER StageGeoData
+Copies the verified cache to the application content directory before building or testing.
 #>
 [CmdletBinding()]
 param(
     [ValidateNotNullOrEmpty()]
-    [string] $Destination = (Join-Path $PSScriptRoot '..\artifacts\release-inputs\1.0.0')
+    [string] $Destination = (Join-Path $PSScriptRoot '..\artifacts\release-inputs\1.0.0'),
+    [switch] $StageGeoData
 )
 
 Set-StrictMode -Version Latest
@@ -107,3 +110,7 @@ try {
     $client.Dispose()
 }
 Write-Output "All four pinned GeoData inputs are ready in $root"
+if ($StageGeoData) {
+    $assets = foreach ($asset in $pins.geoData.files) { Join-Path $root $asset.name }
+    & (Join-Path $PSScriptRoot 'Prepare-GeoData.ps1') -AssetPath $assets
+}

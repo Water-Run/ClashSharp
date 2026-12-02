@@ -9,6 +9,69 @@ namespace ClashSharp.Tests.Unit.AppServices;
 public sealed class SubscriptionProxyRecoveryTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RedirectedRefusalUsesOnlyTheRedirectTargetsProxyPolicy(bool bypassTarget)
+    {
+        Uri original = new("https://origin.example/sub");
+        Uri target = new("https://destination.example/config");
+        WebProxy proxy = new("http://127.0.0.1:7890") { BypassList = bypassTarget ? [".*destination\\.example.*"] : [] };
+        HttpRequestException refused = new("fixture", new SocketException((int)SocketError.ConnectionRefused));
+        using Handler system = new((request, _) =>
+        {
+            if (request.RequestUri == original)
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = target } });
+            }
+            Assert.Equal(target, request.RequestUri);
+            throw refused;
+        });
+        using Handler direct = new((request, _) =>
+        {
+            Assert.Equal(target, request.RequestUri);
+            Assert.Equal(HttpMethod.Head, request.Method);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+        });
+        using SubscriptionHttpTransport transport = new(system, direct, proxy);
+        if (bypassTarget)
+        {
+            Assert.Same(refused, await Assert.ThrowsAsync<HttpRequestException>(() => transport.SendAsync(HttpMethod.Head, original, CancellationToken.None)));
+        }
+        else
+        {
+            using HttpResponseMessage response = await transport.SendAsync(HttpMethod.Head, original, CancellationToken.None);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+        Assert.Equal(2, system.Calls);
+        Assert.Equal(bypassTarget ? 0 : 1, direct.Calls);
+    }
+
+    [Fact]
+    public async Task DirectRecoveryRedirectReturnsToSystemRoutingAndRefusesHttpsDowngrade()
+    {
+        Uri start = new("https://example.com/start");
+        using Handler system = new((request, _) =>
+        {
+            if (request.RequestUri == start)
+            {
+                throw new HttpRequestException("fixture", new SocketException((int)SocketError.ConnectionRefused));
+            }
+            Assert.Equal(new Uri(start, "/next"), request.RequestUri);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("http://example.com/cleartext") } });
+        });
+        using Handler direct = new((request, _) =>
+        {
+            Assert.Equal(start, request.RequestUri);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.TemporaryRedirect) { Headers = { Location = new Uri("/next", UriKind.Relative) } });
+        });
+        using SubscriptionHttpTransport transport = new(system, direct, new WebProxy("http://127.0.0.1:7890"));
+        using HttpResponseMessage response = await transport.SendAsync(HttpMethod.Get, start, CancellationToken.None);
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Equal(2, system.Calls);
+        Assert.Equal(1, direct.Calls);
+    }
+
+    [Theory]
     [InlineData("http://127.0.0.1:7890", SocketError.ConnectionRefused, false, true)]
     [InlineData("http://proxy.example:7890", SocketError.ConnectionRefused, false, false)]
     [InlineData("http://127.0.0.1:7890", SocketError.TimedOut, false, false)]
@@ -38,6 +101,27 @@ public sealed class SubscriptionProxyRecoveryTests
         using SubscriptionHttpTransport transport = new(primary, direct, new WebProxy("http://127.0.0.1:7890"));
         using HttpResponseMessage response = await transport.SendAsync(HttpMethod.Get, new("https://example.com/sub"), CancellationToken.None);
         Assert.Equal(status, response.StatusCode);
+        Assert.Equal(0, direct.Calls);
+    }
+
+    [Fact]
+    public async Task LinkCheckDeadlineAlsoCancelsTheFallbackGet()
+    {
+        List<HttpMethod> methods = [];
+        using Handler system = new(async (request, token) =>
+        {
+            methods.Add(request.Method);
+            if (request.Method == HttpMethod.Get) { await Task.Delay(Timeout.Infinite, token); }
+            return new HttpResponseMessage(HttpStatusCode.MethodNotAllowed);
+        });
+        using Handler direct = new((_, _) => throw new InvalidOperationException("Unexpected direct request."));
+        using SubscriptionHttpTransport transport = new(system, direct, new WebProxy());
+        await using CatalogHarness harness = new(downloadTimeout: TimeSpan.FromMilliseconds(500), transport: transport);
+        using CancellationTokenSource caller = new(TimeSpan.FromSeconds(10));
+        ProfileSubscriptionLink link = await harness.Service.AddSubscriptionLinkAsync("Fixture", "https://example.com/sub", caller.Token);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => harness.Service.CheckSubscriptionLinkAsync(link, caller.Token));
+        Assert.False(caller.IsCancellationRequested);
+        Assert.Equal(new[] { HttpMethod.Head, HttpMethod.Get }, methods);
         Assert.Equal(0, direct.Calls);
     }
 

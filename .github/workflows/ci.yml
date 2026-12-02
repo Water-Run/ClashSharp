@@ -188,6 +188,11 @@ jobs:
           ./ClashSharp/SandboxTest/Test-SandboxReportContract.ps1
           ./ClashSharp/SandboxTest/Test-SandboxStartupEvidence.ps1
 
+      - name: Prepare verified GeoData for native integration tests
+        if: steps.scope.outputs.product != 'false'
+        shell: pwsh
+        run: ./Tools/Get-ReleaseInputs.ps1 -StageGeoData
+
       - name: Build Release
         if: steps.scope.outputs.product != 'false'
         run: dotnet build ClashSharp/ClashSharp.slnx -c Release -p:Platform=x64 --no-restore
@@ -346,11 +351,7 @@ jobs:
         if: steps.scope.outputs.product != 'false'
         shell: pwsh
         run: |
-          ./Tools/Get-ReleaseInputs.ps1
-          $inputRoot = Join-Path $PWD 'artifacts/release-inputs/1.0.0'
-          $assets = @('Country.mmdb', 'GeoIP.dat', 'GeoSite.dat', 'ASN.mmdb') |
-            ForEach-Object { Join-Path $inputRoot $_ }
-          ./Tools/Prepare-GeoData.ps1 -AssetPath $assets
+          ./Tools/Get-ReleaseInputs.ps1 -StageGeoData
           ./Tools/Get-MihomoSourceMaterials.ps1
 
       - name: Build complete development Installer payload

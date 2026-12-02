@@ -1,7 +1,7 @@
 Bundled component: mihomo core
 Bundled binary: Binaries/mihomo.exe
 Bundled version: Mihomo Meta v1.19.34-clashsharp-security windows amd64 with go1.27.4
-Bundled binary SHA256: 0383110f95afa295829f8a91ba92168e9421c2e38accdf0fbb8db9df99b27573
+Bundled binary SHA256: 267d911d2f665b0092da46559c4ffd284c3016b802e0df6f591c14733ff9bbd8
 
 Upstream project: MetaCubeX/mihomo
 Upstream release: https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.34

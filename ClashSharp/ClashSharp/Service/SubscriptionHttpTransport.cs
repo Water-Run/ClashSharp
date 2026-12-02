@@ -12,6 +12,7 @@ namespace ClashSharp.Service;
 /// <summary>Owns subscription HTTP clients without changing the Windows proxy configuration.</summary>
 internal sealed class SubscriptionHttpTransport : IDisposable
 {
+    private const int MaxRedirects = 50;
     internal static SubscriptionHttpTransport Shared { get; } = CreateDefault();
 
     private readonly HttpClient _systemClient;
@@ -20,8 +21,8 @@ internal sealed class SubscriptionHttpTransport : IDisposable
 
     internal SubscriptionHttpTransport(HttpMessageHandler systemHandler, HttpMessageHandler directHandler, IWebProxy systemProxy)
     {
-        _systemClient = new(systemHandler) { Timeout = TimeSpan.FromSeconds(30) };
-        _directClient = new(directHandler) { Timeout = TimeSpan.FromSeconds(30) };
+        _systemClient = CreateSingleHopClient(systemHandler);
+        _directClient = CreateSingleHopClient(directHandler);
         _systemProxy = systemProxy ?? throw new ArgumentNullException(nameof(systemProxy));
     }
 
@@ -31,8 +32,36 @@ internal sealed class SubscriptionHttpTransport : IDisposable
         return new(new HttpClientHandler { Proxy = proxy }, new HttpClientHandler { UseProxy = false }, proxy);
     }
 
-    /// <summary>Returns streamed response ownership to the caller; every attempt uses a fresh request.</summary>
+    private static HttpClient CreateSingleHopClient(HttpMessageHandler handler)
+    {
+        if (handler is HttpClientHandler http)
+        {
+            http.AllowAutoRedirect = false;
+        }
+        return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+    }
+
+    /// <summary>Routes each GET or HEAD redirect through system policy before considering recovery for that hop.</summary>
     internal async Task<HttpResponseMessage> SendAsync(HttpMethod method, Uri uri, CancellationToken cancellationToken)
+    {
+        for (int followed = 0; ; followed++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            HttpResponseMessage response = await SendSingleHopAsync(method, uri, cancellationToken).ConfigureAwait(false);
+            if (followed == MaxRedirects || response.StatusCode is not (HttpStatusCode.MultipleChoices
+                or HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
+                or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
+                || response.Headers.Location is not { } location || !Uri.TryCreate(uri, location, out Uri? next)
+                || next.Scheme is not ("http" or "https") || (uri.Scheme == "https" && next.Scheme != "https"))
+            {
+                return response;
+            }
+            response.Dispose();
+            uri = next;
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendSingleHopAsync(HttpMethod method, Uri uri, CancellationToken cancellationToken)
     {
         using HttpRequestMessage request = new(method, uri);
         try

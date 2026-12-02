@@ -106,6 +106,8 @@ foreach ($mutation in $mutations) {
 
 $workflow = [IO.File]::ReadAllText((Join-Path $RepositoryRoot '.github/workflows/release-preflight.yml'))
 Assert-ReleaseCondition ($workflow.Contains('workflow_dispatch:') -and -not ($workflow -match '(?m)^  (push|pull_request|schedule|workflow_run):')) 'Release preflight must be manually dispatched.'
+Assert-ReleaseCondition ($workflow -match '(?s)security_only:\s*description:[^\r\n]+\s+type: boolean\s+default: false' -and
+    $workflow.Contains('if: ${{ !inputs.security_only }}')) 'Security-only dispatch must be opt-in; the default preflight must check release protection.'
 Assert-ReleaseCondition (-not ($workflow -match '(?m)^\s+environment:')) 'Preflight must not implicitly create or enter an environment.'
 Assert-ReleaseCondition ($workflow.Contains('contents: read') -and $workflow.Contains('actions: read') -and
     -not ($workflow -match '(?m)^\s+(contents|actions|deployments|id-token): write')) 'Preflight cannot acquire publishing or signing permissions.'

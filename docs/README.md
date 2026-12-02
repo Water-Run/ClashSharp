@@ -1,6 +1,6 @@
 # ClashSharp 开发文档
 
-当前本地交付为 Clash# 1.0.0，产品提交 `147ad48a`，包含订阅重试修复。Setup、MSIX 签名及 ZIP 内容已核对，本包的干净环境安装验收待执行。下载文件在工作区的位置、SHA-256 和各测试组结果见[开发执行账本](reviews/1.0.0-execution-ledger.md)。
+当前 1.0.0 源码已将内置 Mihomo 的 `github.com/gobwas/ws` 更新至 1.5.0。产品提交 `147ad48a` 的历史签名 ZIP 含受 GO-2026-6940 影响的旧核心，应停止分发。源码迭代可用 `gh workflow run release-preflight.yml --ref main -f security_only=true` 独立扫描内核，完整发布预检仍检查发布环境。构建记录见[开发执行账本](reviews/1.0.0-execution-ledger.md)。
 
 | 入口 | 用途 |
 | --- | --- |

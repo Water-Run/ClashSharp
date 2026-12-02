@@ -1,8 +1,13 @@
 name: Release protection preflight
-run-name: Check release protection and Mihomo security
+run-name: ${{ inputs.security_only && 'Scan pinned Mihomo security' || 'Check release protection and Mihomo security' }}
 
 on:
   workflow_dispatch:
+    inputs:
+      security_only:
+        description: Scan the pinned core independently of release environment configuration
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -11,6 +16,7 @@ permissions:
 jobs:
   observe:
     name: Verify existing release environment
+    if: ${{ !inputs.security_only }}
     runs-on: windows-2025
     timeout-minutes: 5
     steps:

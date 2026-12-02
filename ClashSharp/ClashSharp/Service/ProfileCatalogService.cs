@@ -912,8 +912,10 @@ public sealed partial class ProfileCatalogService : IProfileCatalog, IAsyncDispo
                 {
                     ProfileSubscriptionLink current = ResolveCurrentSubscriptionLink(link, requireEnabled: false);
                     EnsureLinkHasHttpUri(current);
+                    using CancellationTokenSource check = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    check.CancelAfter(_subscriptionDownloadTimeout);
                     using HttpRequestMessage request = new(HttpMethod.Head, current.Uri);
-                    using HttpResponseMessage response = await SendWithGetFallbackAsync(request, token).ConfigureAwait(false);
+                    using HttpResponseMessage response = await SendWithGetFallbackAsync(request, check.Token).ConfigureAwait(false);
                     response.EnsureSuccessStatusCode();
                     return (Status: SubscriptionStatusText.CheckSucceeded((int)response.StatusCode), Usage: ReadSubscriptionUsage(response));
                 },

@@ -207,8 +207,9 @@ public sealed partial class ProductionDataGenerationTests
         using CancellationTokenSource cancellation = new();
         fixture.Validator.OnValidate = async token =>
         {
+            Task waitForRelease = release.Task.WaitAsync(token);
             entered.TrySetResult();
-            await release.Task.WaitAsync(token);
+            await waitForRelease;
             throw new IOException("validation failed");
         };
         ProfilePage page = new(new ProfileFacade(fixture.Manager));
