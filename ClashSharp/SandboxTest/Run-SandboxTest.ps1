@@ -72,8 +72,7 @@ try {
         [IO.File]::WriteAllText((Join-Path $runPath 'scenario.wsb'), $configuration, [Text.UTF8Encoding]::new($false))
         Write-Host "Prepared $name; run $($plan.runId). Evidence: $outputPath"
         if (-not $Launch) { continue }
-        $existing = Invoke-SandboxCli $cli @('list', '--raw') | ConvertFrom-Json
-        if (@($existing.WindowsSandboxEnvironments | Where-Object Id -eq $plan.sandboxId).Count -ne 0) {
+        if (Test-SandboxSessionPresent $cli $plan.sandboxId) {
             throw 'sandbox.id.already_owned'
         }
         $hostProxyBefore = Get-SandboxProxyFingerprint
@@ -96,10 +95,8 @@ try {
             $hostReceipt.guestReportAccepted = $true
         } finally {
             try {
-                $null = Invoke-SandboxCli $cli @('stop', '--id', $plan.sandboxId, '--raw')
-                $remaining = Invoke-SandboxCli $cli @('list', '--raw') | ConvertFrom-Json
-                $hostReceipt.sandboxAbsent = @($remaining.WindowsSandboxEnvironments |
-                    Where-Object Id -eq $plan.sandboxId).Count -eq 0
+                Close-SandboxOwnedSession $cli $plan.sandboxId
+                $hostReceipt.sandboxAbsent = $true
                 $currentContract = Get-ClashSharpDirectoryContract -LiteralPath $inputPath
                 Compare-ClashSharpDirectoryContract -Expected $inputContract -Actual $currentContract
                 $hostReceipt.inputsUnchanged = $true

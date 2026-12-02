@@ -282,4 +282,52 @@ try { & $guestPath -ExpectedPlanSha256 ('a' * 64) }
 catch { if ($_.Exception.Message -ceq 'sandbox.guest.required') { $hostRefused = $true } else { throw } }
 if (-not $hostRefused) { throw 'Guest script admitted host execution.' }
 $assertions++
+
+if ($PSVersionTable.PSVersion -ge [version]'7.4') {
+    $hostModule = Import-Module (Join-Path $PSScriptRoot 'SandboxHost.psm1') -Force -PassThru
+    $assertions += & $hostModule {
+        $owned = '11111111-1111-1111-1111-111111111111'
+        $foreign = '22222222-2222-2222-2222-222222222222'
+        $listed = @{ WindowsSandboxEnvironments = @(@{Id=$foreign}, @{Id=$owned}) } | ConvertTo-Json -Compress
+        $absent = @{ WindowsSandboxEnvironments = @(@{Id=$foreign}) } | ConvertTo-Json -Compress
+        $cases = @(
+            @{ replies=@($absent); calls='list'; error='' }
+            @{ replies=@($listed,'{}',$absent); calls='list,stop,list'; error='' }
+            @{ replies=@($listed,'stop-error',$absent); calls='list,stop,list'; error='' }
+            @{ replies=@($listed,'stop-error',$listed); calls='list,stop,list'; error='fixture.stop' }
+            @{ replies=@($listed,'{}',$listed); calls='list,stop,list'; error='sandbox.host.session_still_present' }
+            @{ replies=@('{"WindowsSandboxEnvironments":null}'); calls='list'; error='sandbox.cli.invalid_inventory' }
+        )
+        # Local fixture never resolves or launches a native executable.
+        function Invoke-SandboxCli {
+            <#
+            .SYNOPSIS
+                Replays recorded inventory and stop outcomes in the host module scope.
+            .DESCRIPTION
+                Checks the requested verb and target before consuming the next fixture response.
+            .PARAMETER Executable
+                Inert fixture label used in place of a native executable.
+            .PARAMETER Arguments
+                Exact arguments the cleanup operation would pass to the CLI.
+            #>
+            param($Executable, $Arguments)
+            if ($Executable -cne 'fixture-only') { throw 'fixture.executable' }
+            $calls.Add($Arguments[0])
+            if (($Arguments -join ' ') -cnotin @('list --raw', "stop --id $owned --raw")) { throw 'fixture.target' }
+            $reply = $queue.Dequeue()
+            if ($reply -ceq 'stop-error') { throw 'fixture.stop' }
+            return $reply
+        }
+        foreach ($case in $cases) {
+            $queue = [Collections.Generic.Queue[string]]::new([string[]]$case.replies)
+            $calls = [Collections.Generic.List[string]]::new()
+            $failure = ''
+            try { Close-SandboxOwnedSession 'fixture-only' $owned } catch { $failure = $_.Exception.Message }
+            if ($failure -cne $case.error -or ($calls -join ',') -cne $case.calls -or $queue.Count -ne 0) {
+                throw "Unexpected cleanup outcome: $failure ($($calls -join ','))."
+            }
+        }
+        return $cases.Count
+    }
+}
 Write-Host "Sandbox contracts passed: $assertions assertions; no package, certificate, service, or proxy mutations."

@@ -185,7 +185,7 @@ function Invoke-SandboxCli {
             $output = $stdout.GetAwaiter().GetResult()
             $null = $stderr.GetAwaiter().GetResult()
         }
-        if ($process.ExitCode -ne 0) { throw "sandbox.cli.exit_$($process.ExitCode)" }
+        if ($process.ExitCode -ne 0) { throw "sandbox.cli.$($Arguments[0]).exit_0x$($process.ExitCode.ToString('X8'))" }
         if (-not $NoCapture) { return $output }
     } finally {
         $cancellation.Cancel()
@@ -201,4 +201,46 @@ function Invoke-SandboxCli {
     }
 }
 
-Export-ModuleMember -Function New-SandboxCandidatePlan, New-SandboxConfiguration, Invoke-SandboxCli
+function Test-SandboxSessionPresent {
+    <#
+    .SYNOPSIS
+        Checks whether the Sandbox CLI currently lists a specific session.
+    .DESCRIPTION
+        Requires a valid inventory before treating an absent ID as evidence of cleanup.
+    .PARAMETER Executable
+        Resolved Sandbox CLI application path.
+    .PARAMETER SandboxId
+        Session identifier from the candidate plan.
+    #>
+    param([Parameter(Mandatory)][string]$Executable, [Parameter(Mandatory)][guid]$SandboxId)
+    $inventory = Invoke-SandboxCli $Executable @('list', '--raw') | ConvertFrom-Json
+    if ($inventory.WindowsSandboxEnvironments -isnot [array]) { throw 'sandbox.cli.invalid_inventory' }
+    $ids = foreach ($session in $inventory.WindowsSandboxEnvironments) { [guid]::Parse($session.Id) }
+    return $ids -contains $SandboxId
+}
+
+function Close-SandboxOwnedSession {
+    <#
+    .SYNOPSIS
+        Stops the runner's session if it exists and verifies its absence.
+    .DESCRIPTION
+        Startup can fail before creating a guest, or the guest can exit during cleanup.
+        A missing session needs no stop request. A failed stop still requires a fresh absence check.
+    .PARAMETER Executable
+        Resolved Sandbox CLI application path.
+    .PARAMETER SandboxId
+        Unique session identifier reserved by this run.
+    #>
+    param([Parameter(Mandatory)][string]$Executable, [Parameter(Mandatory)][guid]$SandboxId)
+    if (-not (Test-SandboxSessionPresent $Executable $SandboxId)) { return }
+    try {
+        $null = Invoke-SandboxCli $Executable @('stop', '--id', $SandboxId.ToString(), '--raw')
+    } catch {
+        if (Test-SandboxSessionPresent $Executable $SandboxId) { throw }
+        return
+    }
+    if (Test-SandboxSessionPresent $Executable $SandboxId) { throw 'sandbox.host.session_still_present' }
+}
+
+Export-ModuleMember -Function New-SandboxCandidatePlan, New-SandboxConfiguration, Invoke-SandboxCli,
+    Test-SandboxSessionPresent, Close-SandboxOwnedSession

@@ -83,8 +83,9 @@ tokens and exception type names. Raw log lines, exception messages and credentia
 - Guest errors include stable step/type/HRESULT codes; raw exception messages,
   proxy values, private configurations and machine environment dumps are not
   written to reports.
-- The host always stops its reserved Sandbox ID, checks the ID is absent,
-  compares input hashes, and verifies the host's proxy fingerprint. It does
+- The host checks the current session list and stops its reserved ID if present.
+  Once the ID is absent, it compares input hashes and verifies the host's
+  proxy fingerprint. It does
   not terminate other Sandbox sessions or proxy processes.
 - CLI calls have deadlines and drained cancellation. The desktop connection
   command does not redirect pipes that its surviving child can inherit.
