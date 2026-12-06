@@ -372,6 +372,117 @@ public sealed partial class ProxiesViewModelTests
         Assert.Empty(log.Entries);
     }
 
+    /// <summary>
+    /// Verifies a failed selection request republishes rows from a fresh runtime read, so the selector
+    /// shows what mihomo reports whether or not the request reached it before failing.
+    /// </summary>
+    [Theory]
+    [InlineData(false, "Node A")]
+    [InlineData(true, "Node B")]
+    public async Task SelectionRequestFailure_RebindsSelectorsToTheObservedRuntimeSelection(bool reachedRuntime, string observed)
+    {
+        FakeProxyRuntimeController runtime = new()
+        {
+            ProxyGroups =
+            [
+                new("Proxy", "Selector", "Node A", ["Node A", "Node B", "DIRECT"]),
+                new("Media", "Selector", "DIRECT", ["DIRECT", "Node A"]),
+            ],
+        };
+        FakeProxiesLog log = new();
+        ProxiesViewModel viewModel = new(new FakeProxiesLocalization(), new FakeProxyCatalog(),
+            new FakeProxyLatency(), runtime, log, new TestApplicationErrorSink(), new ModelDisplayMapper(static text => text));
+        await viewModel.RefreshRuntimeAsync(CancellationToken.None);
+        MihomoProxyGroupDisplay[] before = [.. viewModel.ProxyGroups];
+        int reads = runtime.RefreshCount;
+        runtime.AppliesSelection = reachedRuntime;
+        runtime.SelectFailure = new System.Net.Http.HttpRequestException("Controller timed out", new TimeoutException("response lost"));
+
+        await viewModel.SelectProxyAsync(runtime.ProxyGroups[0], "Node B", CancellationToken.None);
+
+        Assert.Equal(reads + 1, runtime.RefreshCount);
+        Assert.Equal([observed, "DIRECT"], viewModel.ProxyGroups.Select(row => row.CurrentSelection));
+        Assert.All(viewModel.ProxyGroups, row => Assert.DoesNotContain(row, before));
+        Assert.NotEqual("Selection applied", viewModel.RuntimeStatusText);
+        Assert.Equal("Warning", Assert.Single(log.Entries).Level);
+    }
+
+    /// <summary>
+    /// Verifies that when both the selection and the follow-up read fail, every selector is rebound to the
+    /// last observed selection instead of keeping the value the user picked.
+    /// </summary>
+    [Fact]
+    public async Task SelectionAndReadFailure_RestoresTheLastObservedSelection()
+    {
+        FakeProxyRuntimeController runtime = new();
+        FakeProxiesLog log = new();
+        ProxiesViewModel viewModel = new(new FakeProxiesLocalization(), new FakeProxyCatalog(),
+            new FakeProxyLatency(), runtime, log, new TestApplicationErrorSink(), new ModelDisplayMapper(static text => text));
+        await viewModel.RefreshRuntimeAsync(CancellationToken.None);
+        MihomoProxyGroupDisplay before = Assert.Single(viewModel.ProxyGroups);
+        MihomoProviderResourceDisplay[] providers = [.. viewModel.ProviderResources];
+        runtime.SelectFailure = new InvalidOperationException("controller rejected the request");
+        runtime.RefreshFailure = new System.Net.Http.HttpRequestException("controller unavailable");
+
+        await viewModel.SelectProxyAsync(runtime.ProxyGroups[0], "Node B", CancellationToken.None);
+
+        MihomoProxyGroupDisplay after = Assert.Single(viewModel.ProxyGroups);
+        Assert.NotSame(before, after);
+        Assert.Equal(before.Model, after.Model);
+        Assert.Equal("Node A", after.CurrentSelection);
+        Assert.Equal(providers, viewModel.ProviderResources);
+        Assert.NotEqual("Selection applied", viewModel.RuntimeStatusText);
+        Assert.Equal("Warning", Assert.Single(log.Entries).Level);
+    }
+
+    /// <summary>
+    /// Verifies switching back after an accepted selection whose refresh failed is a real request: the page
+    /// compares against the published selection, which must now be the accepted one.
+    /// </summary>
+    [Fact]
+    public async Task AcceptedSelectionWithFailedRead_AllowsSwitchingBackToThePreviousProxy()
+    {
+        FakeProxyRuntimeController runtime = new() { AppliesSelection = true };
+        ProxiesViewModel viewModel = new(new FakeProxiesLocalization(), new FakeProxyCatalog(),
+            new FakeProxyLatency(), runtime, new FakeProxiesLog(), new TestApplicationErrorSink(), new ModelDisplayMapper(static text => text));
+        await viewModel.RefreshRuntimeAsync(CancellationToken.None);
+        runtime.RefreshFailure = new System.Net.Http.HttpRequestException("controller unavailable");
+
+        await viewModel.SelectProxyAsync(runtime.ProxyGroups[0], "Node B", CancellationToken.None);
+
+        Assert.Equal("Node B", Assert.Single(viewModel.ProxyGroups).CurrentSelection);
+        runtime.RefreshFailure = null;
+        await viewModel.SelectProxyAsync(viewModel.ProxyGroups[0].Model, "Node A", CancellationToken.None);
+        Assert.Equal(("Proxy", "Node A"), runtime.LastSelection);
+        Assert.Equal("Node A", Assert.Single(viewModel.ProxyGroups).CurrentSelection);
+        Assert.Equal("Selection applied", viewModel.RuntimeStatusText);
+    }
+
+    /// <summary>Verifies page cancellation during a selection propagates without republishing rows or logging.</summary>
+    [Fact]
+    public async Task CanceledSelection_PropagatesWithoutRepublishingRows()
+    {
+        FakeProxyRuntimeController runtime = new();
+        FakeProxiesLog log = new();
+        ProxiesViewModel viewModel = new(new FakeProxiesLocalization(), new FakeProxyCatalog(),
+            new FakeProxyLatency(), runtime, log, new TestApplicationErrorSink(), new ModelDisplayMapper(static text => text));
+        await viewModel.RefreshRuntimeAsync(CancellationToken.None);
+        IReadOnlyList<MihomoProxyGroupDisplay> groups = viewModel.ProxyGroups;
+        using CancellationTokenSource cancellation = new();
+        runtime.SelectGate = async token =>
+        {
+            await cancellation.CancelAsync();
+            token.ThrowIfCancellationRequested();
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => viewModel.SelectProxyAsync(runtime.ProxyGroups[0], "Node B", cancellation.Token));
+
+        Assert.Same(groups, viewModel.ProxyGroups);
+        Assert.Equal("Runtime refreshed", viewModel.RuntimeStatusText);
+        Assert.Empty(log.Entries);
+    }
+
     /// <summary>Verifies selecting a strategy group node writes through the runtime controller and refreshes groups.</summary>
     [Fact]
     public async Task SelectProxyAsync_UpdatesRuntimeSelectionAndRefreshes()
@@ -442,7 +553,12 @@ public sealed partial class ProxiesViewModelTests
         Assert.NotEqual("Selection applied", viewModel.RuntimeStatusText);
         Assert.NotEqual("Provider updated", viewModel.RuntimeStatusText);
         Assert.Equal(runtime.ProviderResources, viewModel.ProviderResources.Select(row => row.Model));
-        Assert.Equal(runtime.ProxyGroups, viewModel.ProxyGroups.Select(row => row.Model));
+        // An accepted selection is the observed state even though the follow-up read failed; the
+        // other row fields are preserved rather than cleared.
+        IEnumerable<MihomoProxyGroup> expectedGroups = selectProxy
+            ? runtime.ProxyGroups.Select(group => group with { CurrentSelection = "Node B" })
+            : runtime.ProxyGroups;
+        Assert.Equal(expectedGroups, viewModel.ProxyGroups.Select(row => row.Model));
         Assert.Equal("Warning", Assert.Single(log.Entries).Level);
         runtime.RefreshFailure = null;
         await viewModel.UpdateProviderAsync(runtime.ProviderResources[0], CancellationToken.None);
@@ -638,10 +754,20 @@ public sealed partial class ProxiesViewModelTests
     {
         /// <summary>Gets fake strategy groups.</summary>
         /// <value>Configured fake strategy groups.</value>
-        public IReadOnlyList<MihomoProxyGroup> ProxyGroups { get; init; } =
+        public IReadOnlyList<MihomoProxyGroup> ProxyGroups { get; set; } =
         [
             new("Proxy", "Selector", "Node A", ["Node A", "Node B", "DIRECT"]),
         ];
+
+        /// <summary>Gets or sets the failure returned by the next selection requests.</summary>
+        public Exception? SelectFailure { get; set; }
+
+        /// <summary>Gets or sets whether a successful or failing request still changes the fake runtime selection.</summary>
+        /// <remarks>Models a controller response lost after mihomo applied the change.</remarks>
+        public bool AppliesSelection { get; set; }
+
+        /// <summary>Gets or sets an optional gate awaited by selection requests after they are observed.</summary>
+        public Func<CancellationToken, Task>? SelectGate { get; set; }
 
         /// <summary>Gets fake provider resources.</summary>
         /// <value>Configured fake provider resources.</value>
@@ -705,10 +831,15 @@ public sealed partial class ProxiesViewModelTests
         /// <param name="proxyName">Proxy name. Must not be null.</param>
         /// <param name="cancellationToken">Cancellation token observed by the fake.</param>
         /// <returns>Completed task.</returns>
-        public Task SelectProxyAsync(string groupName, string proxyName, CancellationToken cancellationToken)
+        public async Task SelectProxyAsync(string groupName, string proxyName, CancellationToken cancellationToken)
         {
             LastSelection = (groupName, proxyName);
-            return Task.CompletedTask;
+            if (SelectGate is not null) { await SelectGate(cancellationToken); }
+            if (AppliesSelection)
+            {
+                ProxyGroups = [.. ProxyGroups.Select(group => group.Name == groupName ? group with { CurrentSelection = proxyName } : group)];
+            }
+            if (SelectFailure is not null) { throw SelectFailure; }
         }
 
         /// <summary>Captures one fake provider update.</summary>

@@ -61,11 +61,19 @@ internal static class LogStorageMaintenance
         return deleted;
     }
 
+    /// <summary>
+    /// Bounds how long a truncating checkpoint waits for in-flight snapshot readers to finish.
+    /// Storage reads are short and do not take the writer monitor, so a brief wait lets compaction
+    /// proceed alongside foreground reads; a reader held longer still yields a busy result.
+    /// </summary>
+    internal const int ReaderDrainMilliseconds = 2000;
+
     /// <summary>Compacts storage only after all WAL pages can be checkpointed.</summary>
     /// <returns>False when another reader prevents reclaiming WAL space.</returns>
     public static bool TryVacuumForSizeCleanup(SqliteConnection connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
+        using ReaderDrainScope drain = new(connection);
         if (!TryTruncateWal(connection))
         {
             return false;
@@ -81,6 +89,30 @@ internal static class LogStorageMaintenance
         command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
         using SqliteDataReader reader = command.ExecuteReader();
         return reader.Read() && reader.GetInt32(0) == 0;
+    }
+
+    /// <summary>Applies the bounded reader wait to one maintenance connection and restores its prior busy timeout.</summary>
+    /// <remarks>
+    /// A truncating checkpoint reports readers through its busy column rather than an error, so the
+    /// provider's own retry never runs; only SQLite's busy handler makes it wait. Restoring the prior
+    /// value keeps the wait from leaking into later commands on the pooled connection.
+    /// </remarks>
+    private readonly struct ReaderDrainScope : IDisposable
+    {
+        private readonly SqliteConnection _connection;
+        private readonly long _previous;
+
+        internal ReaderDrainScope(SqliteConnection connection)
+        {
+            _connection = connection;
+            using SqliteCommand read = connection.CreateCommand();
+            read.CommandText = "PRAGMA busy_timeout;";
+            _previous = Convert.ToInt64(read.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+            ExecuteNonQuery(connection, $"PRAGMA busy_timeout = {ReaderDrainMilliseconds};");
+        }
+
+        public void Dispose() => ExecuteNonQuery(_connection,
+            "PRAGMA busy_timeout = " + _previous.ToString(System.Globalization.CultureInfo.InvariantCulture) + ";");
     }
 
     /// <summary>Deletes a bounded batch of oldest records from <paramref name="tableName"/>.</summary>
@@ -115,6 +147,7 @@ internal static class LogStorageMaintenance
     {
         ArgumentNullException.ThrowIfNull(connection);
 
+        using ReaderDrainScope drain = new(connection);
         ExecuteNonQuery(connection, "PRAGMA wal_checkpoint(TRUNCATE);");
         ExecuteNonQuery(connection, "VACUUM;");
         ExecuteNonQuery(connection, "PRAGMA wal_checkpoint(TRUNCATE);");

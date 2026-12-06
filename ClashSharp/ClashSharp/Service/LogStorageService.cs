@@ -20,7 +20,9 @@ public readonly record struct LogCleanupPreview(long EntryCount, long EstimatedS
 /// <summary>Provides SQLite-backed persistence for logs, connection history, and traffic statistics.</summary>
 /// <remarks>
 /// Invariants: The database schema is created before public operations query or mutate records.
-/// Thread safety: Public methods serialize database access through a private lock.
+/// Thread safety: Writes, maintenance and export serialize through a private writer monitor. Reads
+/// never take it: each read runs in its own deferred WAL transaction, so it sees one committed
+/// snapshot across all of its statements and cannot wait behind compaction or a long write.
 /// Side effects: Creates and mutates a local SQLite database under the application data directory.
 /// </remarks>
 public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
@@ -31,8 +33,12 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
     private readonly string _connectionString;
     private Task? _disposeTask;
 
-    /// <summary>Synchronization object guarding all SQLite operations for this service lifetime.</summary>
+    /// <summary>Writer monitor serializing this service's SQLite writes, maintenance and export; reads never take it.</summary>
     private readonly object _syncLock = new();
+
+    /// <summary>Guards one-time schema creation for concurrent first readers and writers.</summary>
+    /// <remarks>Acquired after <see cref="_syncLock"/> when both are held; it never acquires the writer monitor.</remarks>
+    private readonly object _initializationLock = new();
 
     /// <summary>Absolute path to the SQLite database file cached for this service lifetime.</summary>
     private readonly string _databasePath;
@@ -43,7 +49,8 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
     private readonly string _logSessionEpoch = Guid.NewGuid().ToString("N");
 
     /// <summary>Tracks whether schema creation has completed for this service instance.</summary>
-    private bool _isInitialized;
+    /// <remarks>Read without a lock on the fast path; written only under <see cref="_initializationLock"/>.</remarks>
+    private volatile bool _isInitialized;
 
     /// <summary>Initializes the storage service and computes the database path.</summary>
     internal LogStorageService(string databasePath, Func<string> getActiveProfileId)
@@ -86,11 +93,9 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
     public LogStorageSummary GetStorageSummary()
     {
         using IDisposable operation = _operations.Enter();
-        lock (_syncLock)
+        using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
-            EnsureInitialized();
-
-            using SqliteConnection connection = OpenConnection();
+            SqliteConnection connection = snapshot.Connection;
             long logCount = ExecuteScalarLong(connection, "SELECT COUNT(*) FROM Logs;");
             long connectionCount = ExecuteScalarLong(connection, "SELECT COUNT(*) FROM Connections;");
             long databaseSize = LogStorageFootprint.CalculateBytes(_databasePath);
@@ -104,11 +109,9 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
     public TrafficStatisticsSummary GetTrafficStatisticsSummary()
     {
         using IDisposable operation = _operations.Enter();
-        lock (_syncLock)
+        using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
-            EnsureInitialized();
-
-            using SqliteConnection connection = OpenConnection();
+            SqliteConnection connection = snapshot.Connection;
             long totalUploadBytes = ExecuteScalarLong(connection, "SELECT COALESCE(SUM(UploadBytes), 0) FROM TrafficSnapshots;");
             long totalDownloadBytes = ExecuteScalarLong(connection, "SELECT COALESCE(SUM(DownloadBytes), 0) FROM TrafficSnapshots;");
             long connectionCount = ExecuteScalarLong(connection, "SELECT COUNT(*) FROM Connections;");
@@ -137,11 +140,9 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
     public long GetTrafficBytesSince(DateTimeOffset cutoff)
     {
         using IDisposable operation = _operations.Enter();
-        lock (_syncLock)
+        using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
-            EnsureInitialized();
-
-            using SqliteConnection connection = OpenConnection();
+            SqliteConnection connection = snapshot.Connection;
             using SqliteCommand command = connection.CreateCommand();
             command.CommandText = "SELECT COALESCE(SUM(UploadBytes + DownloadBytes), 0) FROM TrafficSnapshots WHERE CreatedAtUnixTime >= $cutoff;";
             command.Parameters.AddWithValue("$cutoff", cutoff.ToUnixTimeSeconds());
@@ -162,11 +163,9 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
             throw new ArgumentOutOfRangeException(nameof(limit), "Limit must be greater than zero.");
         }
 
-        lock (_syncLock)
+        using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
-            EnsureInitialized();
-
-            using SqliteConnection connection = OpenConnection();
+            SqliteConnection connection = snapshot.Connection;
             using SqliteCommand command = connection.CreateCommand();
             command.CommandText = """
                 SELECT ProfileId, UploadBytes, DownloadBytes, ConnectionCount, UpdatedAtUnixTime
@@ -191,11 +190,9 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
             throw new ArgumentOutOfRangeException(nameof(limit), "Limit must be greater than zero.");
         }
 
-        lock (_syncLock)
+        using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
-            EnsureInitialized();
-
-            using SqliteConnection connection = OpenConnection();
+            SqliteConnection connection = snapshot.Connection;
             using SqliteCommand command = connection.CreateCommand();
             command.CommandText = """
                 SELECT
@@ -226,11 +223,9 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
             throw new ArgumentOutOfRangeException(nameof(limit), "Limit must be greater than zero.");
         }
 
-        lock (_syncLock)
+        using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
-            EnsureInitialized();
-
-            using SqliteConnection connection = OpenConnection();
+            SqliteConnection connection = snapshot.Connection;
             using SqliteCommand command = connection.CreateCommand();
             command.CommandText = """
                 SELECT NodeName, UploadBytes, DownloadBytes, 0 AS SampleCount, UpdatedAtUnixTime
@@ -312,11 +307,9 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
             return null;
         }
 
-        lock (_syncLock)
+        using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
-            EnsureInitialized();
-
-            using SqliteConnection connection = OpenConnection();
+            SqliteConnection connection = snapshot.Connection;
             using SqliteCommand command = connection.CreateCommand();
             command.CommandText = """
                 SELECT LatencyMilliseconds
@@ -482,11 +475,9 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
     public IReadOnlyDictionary<string, long> GetRuleHitCounts()
     {
         using IDisposable operation = _operations.Enter();
-        lock (_syncLock)
+        using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
-            EnsureInitialized();
-
-            using SqliteConnection connection = OpenConnection();
+            SqliteConnection connection = snapshot.Connection;
             using SqliteCommand command = connection.CreateCommand();
             command.CommandText = "SELECT RuleName, HitCount FROM RuleHitStats;";
 
@@ -596,11 +587,9 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
         string? normalizedLevel = NormalizeOptionalFilter(level);
         string? normalizedSearchText = NormalizeOptionalFilter(searchText);
 
-        lock (_syncLock)
+        using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
-            EnsureInitialized();
-
-            using SqliteConnection connection = OpenConnection();
+            SqliteConnection connection = snapshot.Connection;
             using SqliteCommand command = connection.CreateCommand();
             List<string> predicates = [];
 
@@ -637,11 +626,9 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
         string? normalizedLevel = NormalizeOptionalFilter(level);
         string? normalizedSource = NormalizeOptionalFilter(source);
 
-        lock (_syncLock)
+        using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
-            EnsureInitialized();
-
-            using SqliteConnection connection = OpenConnection();
+            SqliteConnection connection = snapshot.Connection;
             long matchingCount = CountLogs(connection, normalizedLevel, normalizedSource);
             long totalLogCount = ExecuteScalarLong(connection, "SELECT COUNT(*) FROM Logs;");
             long databaseSize = LogStorageFootprint.CalculateBytes(_databasePath);
@@ -679,11 +666,9 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
     public IReadOnlyList<string> GetLogSources()
     {
         using IDisposable operation = _operations.Enter();
-        lock (_syncLock)
+        using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
-            EnsureInitialized();
-
-            using SqliteConnection connection = OpenConnection();
+            SqliteConnection connection = snapshot.Connection;
             using SqliteCommand command = connection.CreateCommand();
             command.CommandText = "SELECT DISTINCT Source FROM Logs ORDER BY Source COLLATE NOCASE ASC;";
 
@@ -775,11 +760,9 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
             throw new ArgumentOutOfRangeException(nameof(limit), "Limit must be greater than zero.");
         }
 
-        lock (_syncLock)
+        using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
-            EnsureInitialized();
-
-            using SqliteConnection connection = OpenConnection();
+            SqliteConnection connection = snapshot.Connection;
             using SqliteCommand command = connection.CreateCommand();
             command.CommandText = string.IsNullOrWhiteSpace(source)
                 ? "SELECT CreatedAtUnixTime, Level, Source, Message, Detail FROM Logs ORDER BY CreatedAtUnixTime DESC, Id DESC LIMIT $limit;"
@@ -1001,11 +984,15 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
         using IDisposable operation = _operations.Enter();
         lock (_syncLock)
         {
-            _isInitialized = false;
+            lock (_initializationLock)
+            {
+                _isInitialized = false;
+            }
         }
     }
 
     /// <summary>Ensures the SQLite database schema exists before any data operation runs.</summary>
+    /// <remarks>Safe for concurrent readers and writers; the schema is created at most once per reset.</remarks>
     private void EnsureInitialized()
     {
         if (_isInitialized)
@@ -1013,10 +1000,62 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
             return;
         }
 
-        EnsureDatabaseDirectoryExists();
-        using SqliteConnection connection = OpenConnection();
-        LogStorageSchema.EnsureCreated(connection);
-        _isInitialized = true;
+        lock (_initializationLock)
+        {
+            if (_isInitialized)
+            {
+                return;
+            }
+
+            EnsureDatabaseDirectoryExists();
+            using SqliteConnection connection = OpenConnection();
+            LogStorageSchema.EnsureCreated(connection);
+            _isInitialized = true;
+        }
+    }
+
+    /// <summary>Opens one pooled connection inside a deferred read transaction without taking the writer monitor.</summary>
+    /// <returns>A snapshot owning its connection; dispose it to end the transaction and return the connection.</returns>
+    private ReadSnapshot OpenReadSnapshot()
+    {
+        EnsureInitialized();
+        SqliteConnection connection = OpenConnection();
+        try
+        {
+            return new ReadSnapshot(connection);
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Owns one connection and its deferred read transaction for a single read operation.</summary>
+    /// <remarks>
+    /// In WAL mode the first statement pins a committed snapshot that later statements share, so a
+    /// multi-query summary stays internally consistent while writers commit. Commands created from
+    /// <see cref="Connection"/> join the transaction automatically. Disposal ends the read-only
+    /// transaction (rollback releases the snapshot) and returns the connection to the pool.
+    /// </remarks>
+    private sealed class ReadSnapshot : IDisposable
+    {
+        private readonly SqliteTransaction _transaction;
+
+        internal ReadSnapshot(SqliteConnection connection)
+        {
+            Connection = connection;
+            _transaction = connection.BeginTransaction(deferred: true);
+        }
+
+        /// <summary>Gets the open connection whose commands read the pinned snapshot.</summary>
+        internal SqliteConnection Connection { get; }
+
+        public void Dispose()
+        {
+            _transaction.Dispose();
+            Connection.Dispose();
+        }
     }
 
     private void EnsureDatabaseDirectoryExists()
@@ -1235,10 +1274,9 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
     {
         using IDisposable operation = _operations.Enter();
         ArgumentException.ThrowIfNullOrWhiteSpace(configurationIdentity);
-        lock (_syncLock)
+        using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
-            EnsureInitialized();
-            using SqliteConnection connection = OpenConnection();
+            SqliteConnection connection = snapshot.Connection;
             using SqliteCommand command = connection.CreateCommand();
             command.CommandText = "SELECT RuleKey, HitCount FROM ObservedRuleHits WHERE ConfigurationIdentity = $identity;";
             command.Parameters.AddWithValue("$identity", configurationIdentity);

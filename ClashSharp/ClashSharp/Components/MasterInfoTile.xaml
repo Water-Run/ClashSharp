@@ -83,9 +83,9 @@
                 <VisualState x:Name="TileOn">
                     <VisualState.Setters>
                         <Setter Target="GlyphIcon.Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
-                        <Setter Target="TitleText.Foreground" Value="{ThemeResource TextOnAccentFillColorSecondaryBrush}" />
+                        <Setter Target="TitleText.Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
                         <Setter Target="ValueText.Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
-                        <Setter Target="DetailText.Foreground" Value="{ThemeResource TextOnAccentFillColorSecondaryBrush}" />
+                        <Setter Target="DetailText.Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
                         <Setter Target="HistoryLine.Stroke" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
                     </VisualState.Setters>
                     <Storyboard>

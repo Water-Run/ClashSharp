@@ -95,6 +95,70 @@ public sealed class AppThemePaletteTests
         Assert.Equal(custom, runtime.CaptureConfiguration());
     }
 
+    /// <summary>
+    /// Verifies translucent secondary on-accent text, composited exactly as drawn, stays readable on every
+    /// accent fill state while keeping the Fluent 70% opacity wherever that is already readable.
+    /// </summary>
+    [Theory]
+    [InlineData("#FFFFFFFF")]
+    [InlineData("#FFFFFF00")]
+    [InlineData("#FF00FFFF")]
+    [InlineData("#FF808080")]
+    [InlineData("#FF0078D4")]
+    [InlineData("#FF000000")]
+    [InlineData("#FFEF5350")]
+    [InlineData("#FF2E7D32")]
+    [InlineData("#804477AA")]
+    public void SecondaryTextOnAccentRemainsReadableAcrossInteractionStates(string color)
+    {
+        ResourceStore resources = new();
+        AppThemeService.CreateAccentRuntime(resources).Apply(new(AppAccentColorMode.Custom, color));
+        string[] fills = ["AccentFillColorDefaultBrush", "AccentFillColorSecondaryBrush", "AccentFillColorTertiaryBrush"];
+        foreach (bool light in new[] { false, true })
+        {
+            uint surface = light ? 0xFFFFFFFFu : 0xFF202020u;
+            uint secondary = ForTheme(resources.Local["TextOnAccentFillColorSecondaryBrush"], light);
+            uint primary = ForTheme(resources.Local["TextOnAccentFillColorPrimaryBrush"], light);
+            Assert.Equal(primary & 0x00FFFFFF, secondary & 0x00FFFFFF);
+            Assert.InRange(secondary >> 24, 0xB3u, 0xFFu);
+            foreach (string fill in fills)
+            {
+                uint visibleFill = Composite(ForTheme(resources.Local[fill], light), surface);
+                double ratio = Contrast(Composite(secondary, visibleFill), visibleFill);
+                Assert.True(ratio >= 4.5, $"{color} secondary text on {fill} (light={light}) has contrast {ratio:F3}.");
+            }
+        }
+    }
+
+    /// <summary>Verifies the secondary brush keeps the Fluent hierarchy on a high-contrast accent instead of always becoming opaque.</summary>
+    [Fact]
+    public void SecondaryTextOnAccentKeepsFluentOpacityWhenAlreadyReadable()
+    {
+        ResourceStore resources = new();
+        AppThemeService.CreateAccentRuntime(resources).Apply(new(AppAccentColorMode.Custom, "#FF000000"));
+
+        Assert.Equal(new(0xB3FFFFFF, true), resources.Local["TextOnAccentFillColorSecondaryBrush"]);
+    }
+
+    /// <summary>Verifies the default blue, which fails at 70% opacity, receives a raised but still translucent secondary brush.</summary>
+    [Fact]
+    public void SecondaryTextOnAccentRaisesOpacityOnTheDefaultBlue()
+    {
+        ResourceStore resources = new();
+        AppThemeService.CreateAccentRuntime(resources).Apply(new(AppAccentColorMode.Custom, "#FF0078D4"));
+        uint secondary = resources.Local["TextOnAccentFillColorSecondaryBrush"].Argb;
+
+        Assert.True(Contrast(Composite(0xB3FFFFFF, 0xFF0078D4), 0xFF0078D4) < 4.5);
+        Assert.InRange(secondary >> 24, 0xB4u, 0xFFu);
+    }
+
+    private static uint Composite(uint top, uint bottom)
+    {
+        double alpha = (top >> 24) / 255d;
+        uint Channel(int shift) => (uint)Math.Round(((bottom >> shift) & 255) + ((((top >> shift) & 255) - (double)((bottom >> shift) & 255)) * alpha));
+        return 0xFF000000 | (Channel(16) << 16) | (Channel(8) << 8) | Channel(0);
+    }
+
     private static uint ForTheme(AccentResourceValue value, bool light) => light ? value.LightArgb ?? value.Argb : value.Argb;
 
     private static double Contrast(uint first, uint second)

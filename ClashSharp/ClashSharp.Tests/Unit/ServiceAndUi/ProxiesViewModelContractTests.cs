@@ -129,7 +129,10 @@ public sealed class ProxiesViewModelContractTests
                         }
                         else
                         {
-                            // The failure arrives before any reload: the groups stay as they were.
+                            // The rejected request changed nothing; the page re-reads the runtime so every
+                            // selector shows the observed selection rather than the value just picked.
+                            expectedGroups = [.. runtime.Groups];
+                            expectedProviders = [.. runtime.Providers];
                             string code = RuntimeFailureDiagnostics.ExtractCode(failure, RuntimeFailureDiagnostics.ControllerUnavailable);
                             status = () => RuntimeFailureDiagnostics.Format(
                                 code,

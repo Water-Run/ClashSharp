@@ -12,10 +12,9 @@ public sealed partial class LogStorageService
     public long PreviewCleanupBefore(DateTimeOffset cutoff)
     {
         using IDisposable operation = _operations.Enter();
-        lock (_syncLock)
+        using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
-            EnsureInitialized();
-            using SqliteConnection connection = OpenConnection();
+            SqliteConnection connection = snapshot.Connection;
             using SqliteCommand command = connection.CreateCommand();
             command.CommandText = """
                 SELECT (SELECT COUNT(*) FROM Logs WHERE CreatedAtUnixTime < $cutoff)
@@ -38,10 +37,9 @@ public sealed partial class LogStorageService
     {
         using IDisposable operation = _operations.Enter();
         ArgumentOutOfRangeException.ThrowIfNegative(maxLogCount);
-        lock (_syncLock)
+        using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
-            EnsureInitialized();
-            using SqliteConnection connection = OpenConnection();
+            SqliteConnection connection = snapshot.Connection;
             return Math.Max(0, ExecuteScalarLong(connection, "SELECT COUNT(*) FROM Logs;") - maxLogCount);
         }
     }
@@ -51,10 +49,9 @@ public sealed partial class LogStorageService
     public long PreviewClearAll()
     {
         using IDisposable operation = _operations.Enter();
-        lock (_syncLock)
+        using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
-            EnsureInitialized();
-            using SqliteConnection connection = OpenConnection();
+            SqliteConnection connection = snapshot.Connection;
             return ExecuteScalarLong(connection, """
                 SELECT (SELECT COUNT(*) FROM Logs)
                      + (SELECT COUNT(*) FROM Connections)

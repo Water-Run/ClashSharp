@@ -32,6 +32,44 @@ internal static class AccentContrast
         return Color.FromArgb(accent.A, candidate.R, candidate.G, candidate.B);
     }
 
+    /// <summary>The Fluent secondary on-accent opacity, used whenever it is already readable.</summary>
+    internal const byte FluentSecondaryForegroundAlpha = 0xB3;
+
+    /// <summary>
+    /// Returns the lowest secondary on-accent opacity, starting at the Fluent default, that keeps
+    /// normal-text contrast on every given accent fill state.
+    /// </summary>
+    /// <param name="foreground">Opaque on-accent foreground chosen by <see cref="ForegroundFor"/>.</param>
+    /// <param name="lightTheme">Selects the normal-theme surface under translucent fills.</param>
+    /// <param name="fills">Default, hover and pressed fills the text can appear on.</param>
+    /// <returns>An alpha that keeps at least 4.5:1 on every fill; fully opaque when nothing lower does.</returns>
+    /// <remarks>
+    /// Secondary text keeps a visible hierarchy only where contrast allows it. A small margin above 4.5
+    /// absorbs per-channel rounding when the compositor blends the translucent text.
+    /// </remarks>
+    internal static byte SecondaryForegroundAlphaFor(Color foreground, bool lightTheme, params ReadOnlySpan<Color> fills)
+    {
+        const double target = 4.55;
+        Color surface = lightTheme ? White : Color.FromArgb(255, 32, 32, 32);
+        for (int alpha = FluentSecondaryForegroundAlpha; alpha < 255; alpha++)
+        {
+            bool readable = true;
+            foreach (Color fill in fills)
+            {
+                Color visible = Blend(surface, fill, fill.A / 255d);
+                if (Contrast(Blend(visible, foreground, alpha / 255d), visible) < target)
+                {
+                    readable = false;
+                    break;
+                }
+            }
+
+            if (readable) { return (byte)alpha; }
+        }
+
+        return 255;
+    }
+
     /// <summary>Preserves the accent hue where possible while giving text sufficient contrast on normal content surfaces.</summary>
     internal static Color TextFor(Color accent, bool lightTheme)
     {

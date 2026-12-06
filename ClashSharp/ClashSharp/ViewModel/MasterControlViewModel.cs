@@ -75,6 +75,7 @@ internal sealed partial class MasterControlViewModel : ObservableObject, ILocali
                 ? MasterControlTileNavigationCatalog.Resolve(tile.Id) : null;
             tile.RefreshLocalization(definition.Title, definition.Description, definition.TypeText,
                 _localization.GetString("Master.Tile.ReorderHint"), destination is null ? string.Empty : _localization.GetString(destination.LabelKey));
+            tile.RefreshToggleStateLocalization(_localization.GetString("Master.Status.On"), _localization.GetString("Master.Status.Off"));
         }
         RefreshTileValues(recordTrafficHistory: false);
     }
@@ -1124,6 +1125,8 @@ internal sealed partial class MasterControlViewModel : ObservableObject, ILocali
                 tile.Command)
             {
                 ReorderHint = _localization.GetString("Master.Tile.ReorderHint"),
+                ToggleOnText = _localization.GetString("Master.Status.On"),
+                ToggleOffText = _localization.GetString("Master.Status.Off"),
                 NavigationText = destination is null ? string.Empty : _localization.GetString(destination.LabelKey),
                 NavigationCommand = destination is null ? null : new RelayCommand(() => _navigateToPage!(destination.Tag)),
             };

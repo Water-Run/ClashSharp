@@ -36,11 +36,10 @@ public sealed partial class LogStorageService
         if (beforeId is <= 0) { throw new ArgumentOutOfRangeException(nameof(beforeId)); }
         if (source is { Length: > 128 } || level is { Length: > 32 }) { throw new ArgumentException("Log filters exceed their bounds."); }
         using IDisposable operation = _operations.Enter();
-        lock (_syncLock)
+        using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            EnsureInitialized();
-            using SqliteConnection connection = OpenConnection();
+            SqliteConnection connection = snapshot.Connection;
             using SqliteCommand command = connection.CreateCommand();
             command.CommandTimeout = 5;
             List<string> predicates = ["Id > 0"];

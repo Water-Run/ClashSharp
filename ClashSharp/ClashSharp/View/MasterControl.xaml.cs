@@ -1258,6 +1258,7 @@ public sealed partial class MasterControl : Page
             args.ItemContainer.ContextFlyout = null;
             args.ItemContainer.ClearValue(AutomationProperties.NameProperty);
             args.ItemContainer.ClearValue(AutomationProperties.HelpTextProperty);
+            args.ItemContainer.ClearValue(AutomationProperties.ItemStatusProperty);
         }
         else if (args.Item is MasterControlInfoTileViewModel tile)
         {
@@ -1266,6 +1267,9 @@ public sealed partial class MasterControl : Page
                 new Binding { Source = tile, Path = new PropertyPath(nameof(tile.Title)), Mode = BindingMode.OneWay });
             args.ItemContainer.SetBinding(AutomationProperties.HelpTextProperty,
                 new Binding { Source = tile, Path = new PropertyPath(nameof(tile.ReorderHint)), Mode = BindingMode.OneWay });
+            // The tile surface is a raw automation view; announce its switch state on the focusable container.
+            args.ItemContainer.SetBinding(AutomationProperties.ItemStatusProperty,
+                new Binding { Source = tile, Path = new PropertyPath(nameof(tile.ToggleStateText)), Mode = BindingMode.OneWay });
         }
     }
 

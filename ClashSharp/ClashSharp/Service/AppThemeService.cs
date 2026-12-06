@@ -237,11 +237,18 @@ internal static class AppThemeService
         resources["ComboBoxItemPillFillBrush"] = accentBrush;
         resources["ListViewItemSelectionIndicatorBrush"] = accentBrush;
         resources["AccentFillColorSelectedTextBackgroundBrush"] = accentBrush;
-        resources["TextOnAccentFillColorSecondaryBrush"] = foreground with
+        // Fluent draws secondary on-accent text at 70% opacity, which falls below 4.5:1 on mid-tone
+        // accents (about 3:1 on the default blue). Raise the opacity only as far as each theme needs.
+        uint SecondaryForeground(bool lightTheme)
         {
-            Argb = (foreground.Argb & 0x00FFFFFF) | 0xB3000000,
-            LightArgb = foreground.LightArgb is uint lightForeground ? (lightForeground & 0x00FFFFFF) | 0xB3000000 : null,
-        };
+            Color onAccent = AccentContrast.ForegroundFor(accentColor, lightTheme);
+            byte alpha = AccentContrast.SecondaryForegroundAlphaFor(onAccent, lightTheme, accentColor,
+                AccentContrast.InteractionFillFor(accentColor, lightTheme, 0.12),
+                AccentContrast.InteractionFillFor(accentColor, lightTheme, 0.24));
+            return (WinUiAccentResourceStore.ToArgb(onAccent) & 0x00FFFFFF) | ((uint)alpha << 24);
+        }
+        uint darkSecondary = SecondaryForeground(lightTheme: false), lightSecondary = SecondaryForeground(lightTheme: true);
+        resources["TextOnAccentFillColorSecondaryBrush"] = new(darkSecondary, true, darkSecondary == lightSecondary ? null : lightSecondary);
         // Control resources (check boxes, radio buttons, sliders, hyperlinks, selection marks...) alias the
         // base accent resources inside the framework dictionaries; mirror each alias onto the app palette.
         foreach ((string control, string source) in AccentControlResourceAliases.Map)

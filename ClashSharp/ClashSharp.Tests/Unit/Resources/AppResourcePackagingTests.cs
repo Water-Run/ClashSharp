@@ -45,6 +45,60 @@ public sealed class AppResourcePackagingTests
         }
     }
 
+    /// <summary>
+    /// Verifies every glyph-only button in every product XAML file exposes a bound (localizable) UI
+    /// Automation name and tooltip, so a new icon action on any page cannot ship unnamed.
+    /// </summary>
+    [Fact]
+    public void AllProductXaml_GlyphOnlyButtonsExposeLocalizedAccessibleNamesAndTooltips()
+    {
+        string productRoot = Path.GetDirectoryName(FindSourceFile("ClashSharp", "ClashSharp", "App.xaml"))!;
+        XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        string[] buttonTypes = ["Button", "ToggleButton", "RepeatButton", "HyperlinkButton", "DropDownButton", "SplitButton"];
+        string[] iconTypes = ["FontIcon", "SymbolIcon", "PathIcon", "BitmapIcon", "ImageIcon", "AnimatedIcon"];
+        static bool IsPrivateUseGlyph(string text) => text.Length > 0 && text.All(character => character is >= '' and <= '');
+        static bool IsBound(string? value) => value is not null && value.TrimStart().StartsWith('{');
+        List<string> failures = [];
+        int inspected = 0;
+
+        foreach (string file in Directory.EnumerateFiles(productRoot, "*.xaml", SearchOption.AllDirectories)
+            .Where(path => !path.Split(Path.DirectorySeparatorChar).Any(segment => segment is "bin" or "obj")))
+        {
+            XDocument document = XDocument.Load(file, LoadOptions.SetLineInfo);
+            foreach (XElement button in document.Descendants().Where(element =>
+                element.Name.Namespace == presentation && buttonTypes.Contains(element.Name.LocalName)))
+            {
+                string? content = (string?)button.Attribute("Content");
+                bool iconChild = button.Descendants().Any(element =>
+                    element.Name.Namespace == presentation && iconTypes.Contains(element.Name.LocalName));
+                bool textChild = button.Descendants(presentation + "TextBlock").Any();
+                bool glyphOnly = (iconChild && !textChild && (content is null || IsPrivateUseGlyph(content)))
+                    || (content is not null && IsPrivateUseGlyph(content));
+                if (!glyphOnly)
+                {
+                    continue;
+                }
+
+                inspected++;
+                string location = $"{Path.GetRelativePath(productRoot, file)}:{((IXmlLineInfo)button).LineNumber}";
+                if (!IsBound((string?)button.Attribute("AutomationProperties.Name")))
+                {
+                    failures.Add(location + " has no bound AutomationProperties.Name.");
+                }
+
+                bool tooltip = IsBound((string?)button.Attribute("ToolTipService.ToolTip"))
+                    || button.Elements(presentation + "ToolTipService.ToolTip").Any();
+                if (!tooltip)
+                {
+                    failures.Add(location + " has no bound tooltip.");
+                }
+            }
+        }
+
+        Assert.True(inspected >= 15, $"Only {inspected} glyph-only buttons were found; the scan may have stopped matching.");
+        Assert.Empty(failures);
+    }
+
     /// <summary>Verifies shared app resources are declared directly in App.xaml instead of an unprocessed loose dictionary.</summary>
     [Fact]
     public void AppXaml_ContainsRuntimeCriticalResources()

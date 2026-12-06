@@ -401,32 +401,80 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
     /// <param name="proxyName">Selected proxy name. Must not be null.</param>
     /// <param name="cancellationToken">Cancels the update.</param>
     /// <returns>A task that completes after selection and refresh finish.</returns>
+    /// <remarks>
+    /// The selector control changes its own value before the request runs. After any failure the
+    /// published rows are rebuilt from the best available evidence: a fresh runtime read when the
+    /// request itself failed, otherwise the selection mihomo accepted. A selector therefore never
+    /// keeps showing an unapplied value, and a later switch back to the previous proxy is not
+    /// mistaken for a no-op against a stale <see cref="MihomoProxyGroupDisplay.CurrentSelection"/>.
+    /// </remarks>
     public async Task SelectProxyAsync(MihomoProxyGroup group, string proxyName, CancellationToken cancellationToken)
     {
+        bool accepted = false;
         try
         {
             await _runtimeController.SelectProxyAsync(group.Name, proxyName, cancellationToken);
+            accepted = true;
             await LoadRuntimeAsync(cancellationToken);
             SetRuntimeStatus("ProxyNodes.Status.SelectionApplied");
             _log.Append("Info", "ProxyNodes", RuntimeStatusText, $"{group.Name} -> {proxyName}");
         }
         catch (Exception exception) when (
-            exception is OperationCanceledException
-                or InvalidOperationException
-                or ArgumentException
-                or System.IO.IOException
-                or UnauthorizedAccessException
-                or System.Net.Http.HttpRequestException
-                or System.Text.Json.JsonException
-            && !ExceptionGraphClassifier.IsProcessFatal(exception)
+            IsExpectedSelectionFailure(exception)
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
             string code = RuntimeFailureDiagnostics.ExtractCode(
                 exception,
                 RuntimeFailureDiagnostics.ControllerUnavailable);
+            await RestoreObservedSelectionAsync(group.Name, accepted ? proxyName : null, cancellationToken);
             SetRuntimeStatus("ProxyNodes.Status.RuntimeUnavailable", code);
             _log.Append("Warning", "ProxyNodes", RuntimeStatusText, code);
         }
+    }
+
+    private static bool IsExpectedSelectionFailure(Exception exception) =>
+        exception is OperationCanceledException
+            or InvalidOperationException
+            or ArgumentException
+            or System.IO.IOException
+            or UnauthorizedAccessException
+            or System.Net.Http.HttpRequestException
+            or System.Text.Json.JsonException
+        && !ExceptionGraphClassifier.IsProcessFatal(exception);
+
+    /// <summary>Republishes strategy rows after a selection failure so every selector rebinds to observed state.</summary>
+    /// <param name="groupName">Group whose selection was requested.</param>
+    /// <param name="acceptedSelection">Selection mihomo accepted before the refresh failed, or null when the request failed.</param>
+    /// <param name="cancellationToken">Page cancellation; caller cancellation propagates without publishing.</param>
+    private async Task RestoreObservedSelectionAsync(string groupName, string? acceptedSelection, CancellationToken cancellationToken)
+    {
+        if (acceptedSelection is null)
+        {
+            // The request may or may not have reached mihomo; only a fresh read can tell.
+            try
+            {
+                await LoadRuntimeAsync(cancellationToken);
+                return;
+            }
+            catch (Exception exception) when (
+                IsExpectedSelectionFailure(exception)
+                && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
+            {
+                // Fall back to the last observed rows below; the original failure remains the reported cause.
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        List<MihomoProxyGroup> observed = new(ProxyGroups.Count);
+        foreach (MihomoProxyGroupDisplay row in ProxyGroups)
+        {
+            observed.Add(acceptedSelection is not null && string.Equals(row.Model.Name, groupName, StringComparison.Ordinal)
+                ? row.Model with { CurrentSelection = acceptedSelection }
+                : row.Model);
+        }
+
+        // New row instances make each selector re-read CurrentSelection instead of keeping its local value.
+        ProxyGroups = MapProxyGroups(observed);
     }
 
     /// <summary>Updates one provider and refreshes runtime resources.</summary>

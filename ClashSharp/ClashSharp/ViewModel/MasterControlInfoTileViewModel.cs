@@ -13,6 +13,8 @@ internal sealed class MasterControlInfoTileViewModel : ObservableObject
     private string _typeText;
     private string _reorderHint = string.Empty;
     private string _navigationText = string.Empty;
+    private string _toggleOnText = string.Empty;
+    private string _toggleOffText = string.Empty;
     private bool _isVisible = true;
     private bool _isToggleOn;
 
@@ -60,6 +62,18 @@ internal sealed class MasterControlInfoTileViewModel : ObservableObject
 
     public bool IsToggleVisible { get; }
 
+    /// <summary>Gets the localized state announced for a switched-on toggle tile.</summary>
+    public string ToggleOnText { get => _toggleOnText; init => _toggleOnText = value; }
+
+    /// <summary>Gets the localized state announced for a switched-off toggle tile.</summary>
+    public string ToggleOffText { get => _toggleOffText; init => _toggleOffText = value; }
+
+    /// <summary>
+    /// Gets the toggle state UI Automation announces after the tile name; empty for tiles without a switch.
+    /// </summary>
+    /// <remarks>The tile surface is a raw automation view, so its on/off visual state is otherwise invisible to screen readers.</remarks>
+    public string ToggleStateText => IsToggleVisible ? (_isToggleOn ? _toggleOnText : _toggleOffText) : string.Empty;
+
     public ICommand? TileCommand { get; }
 
     /// <summary>Optional explicit page navigation, separate from opening the full details.</summary>
@@ -75,6 +89,21 @@ internal sealed class MasterControlInfoTileViewModel : ObservableObject
         SetProperty(ref _typeText, typeText, nameof(TypeText));
         SetProperty(ref _reorderHint, reorderHint, nameof(ReorderHint));
         SetProperty(ref _navigationText, navigationText, nameof(NavigationText));
+    }
+
+    /// <summary>Updates the translated on/off states announced for a toggle tile.</summary>
+    /// <param name="onText">Localized switched-on state.</param>
+    /// <param name="offText">Localized switched-off state.</param>
+    public void RefreshToggleStateLocalization(string onText, string offText)
+    {
+        ArgumentNullException.ThrowIfNull(onText);
+        ArgumentNullException.ThrowIfNull(offText);
+        bool changed = SetProperty(ref _toggleOnText, onText, nameof(ToggleOnText));
+        changed |= SetProperty(ref _toggleOffText, offText, nameof(ToggleOffText));
+        if (changed)
+        {
+            OnPropertyChanged(nameof(ToggleStateText));
+        }
     }
 
     public double[] History
@@ -104,6 +133,12 @@ internal sealed class MasterControlInfoTileViewModel : ObservableObject
     public bool IsToggleOn
     {
         get => _isToggleOn;
-        set => SetProperty(ref _isToggleOn, value);
+        set
+        {
+            if (SetProperty(ref _isToggleOn, value))
+            {
+                OnPropertyChanged(nameof(ToggleStateText));
+            }
+        }
     }
 }
