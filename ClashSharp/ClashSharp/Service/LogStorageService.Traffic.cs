@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using ClashSharp.Model;
 using ClashSharp.Model.Rules;
 using Microsoft.Data.Sqlite;
@@ -8,9 +9,99 @@ namespace ClashSharp.Service;
 
 public sealed partial class LogStorageService
 {
+    /// <summary>How long raw per-connection rows are kept; node, profile and rule aggregates are kept indefinitely.</summary>
+    internal static readonly TimeSpan ConnectionHistoryRetention = TimeSpan.FromDays(90);
+
+    /// <summary>Minimum spacing between retention passes within one repository lifetime.</summary>
+    internal static readonly TimeSpan ConnectionHistoryPruneInterval = TimeSpan.FromHours(6);
+
+    /// <summary>Rows deleted per writer-monitor hold, so other writers interleave with a large backlog.</summary>
+    internal const int ConnectionHistoryPruneBatch = 5000;
+
+    /// <summary>Reclaimable space that justifies a compaction after pruning; smaller free space is reused by new rows.</summary>
+    internal const long ConnectionHistoryCompactionBytes = 64L * 1024 * 1024;
+
+    /// <summary>Unix time before which no retention pass is due; zero makes the first sample of a lifetime prune.</summary>
+    private long _nextConnectionPruneUnixTime;
+
     /// <summary>Commits core-wide totals and observed connection deltas with their durable baselines.</summary>
-    /// <remarks>A retry or reopened repository cannot count an already committed snapshot twice.</remarks>
+    /// <remarks>
+    /// A retry or reopened repository cannot count an already committed snapshot twice. After the commit,
+    /// the caller's sampling loop also runs a due retention pass, so pruning has the same owner as the
+    /// writes that grow the history.
+    /// </remarks>
     internal int AppendTrafficSnapshot(MihomoTrafficSnapshot snapshot)
+    {
+        int inserted = AppendTrafficSnapshotCore(snapshot);
+        PruneConnectionHistoryIfDue(DateTimeOffset.UtcNow);
+        return inserted;
+    }
+
+    /// <summary>Runs a retention pass when none ran in this lifetime within <see cref="ConnectionHistoryPruneInterval"/>.</summary>
+    /// <param name="now">Current time; rows older than <see cref="ConnectionHistoryRetention"/> before it are removed.</param>
+    /// <returns>The number of raw connection rows deleted, or zero when no pass was due.</returns>
+    internal long PruneConnectionHistoryIfDue(DateTimeOffset now)
+    {
+        long current = now.ToUnixTimeSeconds();
+        long due = Volatile.Read(ref _nextConnectionPruneUnixTime);
+        long next = current + (long)ConnectionHistoryPruneInterval.TotalSeconds;
+        // Only the caller that advances the schedule prunes; concurrent samples skip the pass.
+        if (current < due || Interlocked.CompareExchange(ref _nextConnectionPruneUnixTime, next, due) != due)
+        {
+            return 0;
+        }
+
+        return PruneConnectionHistory(now);
+    }
+
+    /// <summary>Deletes raw connection rows older than the retention window and compacts large reclaimed space.</summary>
+    /// <param name="now">Current time defining the retention cutoff.</param>
+    /// <returns>The number of raw connection rows deleted.</returns>
+    /// <remarks>
+    /// Only the <c>Connections</c> detail table is pruned. Every displayed statistic comes from the
+    /// aggregate tables and traffic snapshots, which are untouched; the visible connection record count
+    /// therefore covers the retention window. Each batch takes the writer monitor separately.
+    /// </remarks>
+    internal long PruneConnectionHistory(DateTimeOffset now)
+    {
+        using IDisposable operation = _operations.Enter();
+        long cutoff = (now - ConnectionHistoryRetention).ToUnixTimeSeconds();
+        long deleted = 0;
+        int batch;
+        do
+        {
+            lock (_syncLock)
+            {
+                EnsureInitialized();
+                using SqliteConnection connection = OpenConnection();
+                batch = ExecuteNonQuery(connection, null,
+                    "DELETE FROM Connections WHERE Id IN (SELECT Id FROM Connections WHERE CreatedAtUnixTime < $cutoff ORDER BY CreatedAtUnixTime LIMIT $batch);",
+                    ("$cutoff", cutoff), ("$batch", ConnectionHistoryPruneBatch));
+            }
+
+            deleted += batch;
+        }
+        while (batch == ConnectionHistoryPruneBatch);
+
+        if (deleted > 0)
+        {
+            lock (_syncLock)
+            {
+                using SqliteConnection connection = OpenConnection();
+                long pageSize = ExecuteScalarLong(connection, "PRAGMA page_size;");
+                long freePages = ExecuteScalarLong(connection, "PRAGMA freelist_count;");
+                long pages = ExecuteScalarLong(connection, "PRAGMA page_count;");
+                if (freePages * pageSize >= ConnectionHistoryCompactionBytes && freePages * 4 >= pages)
+                {
+                    LogStorageMaintenance.Vacuum(connection);
+                }
+            }
+        }
+
+        return deleted;
+    }
+
+    private int AppendTrafficSnapshotCore(MihomoTrafficSnapshot snapshot)
     {
         using IDisposable operation = _operations.Enter();
         ArgumentNullException.ThrowIfNull(snapshot);
