@@ -49,6 +49,8 @@ public sealed partial class ProbeApplication
             ListView list = (ListView)page.FindName("ProfilesList");
 
             ViewportMeasurement idle = await MeasureLastItemAsync(page, list, profiles.Profiles[^1], output, "profiles-viewport-idle");
+            ImportLayout wideCompact = ReadImportLayout(page);
+            Require(!wideCompact.DescriptionVisible && wideCompact.Joined, "compact-wide-layout-not-applied");
             foreach (string name in new[] { "SubscriptionImportUrl", "SubscriptionImportName", "ImportSubscriptionButton" })
             {
                 FrameworkElement control = (FrameworkElement)page.FindName(name);
@@ -64,6 +66,24 @@ public sealed partial class ProbeApplication
             catalog.Pending.SetResult(new("subscription-fixture", "示例订阅", "fixture.yaml", 1, 1, "Imported"));
             await importing;
 
+            // A short window that is also narrow keeps the address row to itself.
+            window.AppWindow.ResizeClient(new SizeInt32((int)(520 * scale), (int)(SmallContentArea.Height * scale)));
+            await WaitAsync(() => Math.Abs(page.ActualWidth - 520) < 2);
+            await CapturePageAsync(page, output, "profiles-viewport-narrow");
+            ImportLayout narrowCompact = ReadImportLayout(page);
+            Require(!narrowCompact.DescriptionVisible && !narrowCompact.Joined && narrowCompact.AddressWidth > 200, "compact-narrow-layout-not-applied");
+
+            // A tall window keeps the regular layout; small CI work areas cannot host it and record that.
+            window.AppWindow.ResizeClient(new SizeInt32((int)(1000 * scale), (int)(800 * scale)));
+            await Task.Delay(400);
+            page.UpdateLayout();
+            bool regularChecked = page.ActualHeight >= 790;
+            if (regularChecked)
+            {
+                ImportLayout regular = ReadImportLayout(page);
+                Require(regular.DescriptionVisible && !regular.Joined, "regular-layout-not-restored");
+            }
+
             Require(sink.Errors.Count == 0, "unexpected-presentation-error");
             _results.Add(new
             {
@@ -74,6 +94,8 @@ public sealed partial class ProbeApplication
                 profiles = ViewportProfileCount,
                 idle,
                 importing = busy,
+                narrowCompactAddressWidth = narrowCompact.AddressWidth,
+                regularLayoutChecked = regularChecked,
                 productionMarkup = true,
                 productionViewModels = true,
                 navigationPaneModeled = false,
@@ -113,6 +135,24 @@ public sealed partial class ProbeApplication
         return new ViewportMeasurement(Math.Round(visibleListHeight, 1), Math.Round(rowHeight, 1),
             rowHeight > 0 ? Math.Round(visibleListHeight / rowHeight, 2) : 0, visible);
     }
+
+    private static ImportLayout ReadImportLayout(Page page)
+    {
+        page.UpdateLayout();
+        FrameworkElement description = (FrameworkElement)page.FindName("DescriptionText");
+        FrameworkElement address = (FrameworkElement)page.FindName("SubscriptionImportUrl");
+        FrameworkElement name = (FrameworkElement)page.FindName("SubscriptionImportName");
+        double addressTop = address.TransformToVisual(page).TransformPoint(default).Y;
+        double nameTop = name.TransformToVisual(page).TransformPoint(default).Y;
+        return new ImportLayout(description.Visibility == Visibility.Visible && description.ActualHeight > 0,
+            Math.Abs(addressTop - nameTop) < 2, Math.Round(address.ActualWidth, 1));
+    }
+
+    /// <summary>The subscription import card's adaptive arrangement.</summary>
+    /// <param name="DescriptionVisible">Whether the page subtitle is shown.</param>
+    /// <param name="Joined">Whether the name and import action share the address row.</param>
+    /// <param name="AddressWidth">Rendered width of the address box, in DIP.</param>
+    private sealed record ImportLayout(bool DescriptionVisible, bool Joined, double AddressWidth);
 
     /// <summary>One measurement of the list's on-page viewport.</summary>
     /// <param name="VisibleListHeight">List height inside the page, in DIP.</param>

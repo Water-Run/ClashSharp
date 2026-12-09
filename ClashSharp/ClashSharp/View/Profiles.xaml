@@ -20,27 +20,43 @@
     <Grid Padding="{StaticResource ClashPagePadding}">
         <VisualStateManager.VisualStateGroups>
             <!-- At the 800x600 minimum window the stacked cards left the profile list two rows high. A short
-                 window drops the descriptive subtitle, joins the subscription name and import action to the
-                 address row and tightens spacing; every value and action stays on the page. -->
+                 window drops the descriptive subtitle and tightens spacing; when it is also wide enough, the
+                 subscription name and import action join the address row. Every value and action stays on the
+                 page. Each width/height combination has its own state, so whichever dimension the trigger
+                 precedence compares first, the same state wins. -->
             <VisualStateGroup x:Name="PageHeightStates">
-                <VisualState x:Name="RegularHeight">
+                <VisualState x:Name="RegularWide">
                     <VisualState.StateTriggers>
-                        <AdaptiveTrigger MinWindowHeight="760" />
+                        <AdaptiveTrigger MinWindowWidth="700" MinWindowHeight="760" />
                     </VisualState.StateTriggers>
                 </VisualState>
-                <VisualState x:Name="CompactHeight">
+                <VisualState x:Name="RegularNarrow">
                     <VisualState.StateTriggers>
-                        <AdaptiveTrigger MinWindowHeight="0" />
+                        <AdaptiveTrigger MinWindowWidth="0" MinWindowHeight="760" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+                <VisualState x:Name="CompactWide">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="700" MinWindowHeight="0" />
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
                         <Setter Target="DescriptionText.Visibility" Value="Collapsed" />
                         <Setter Target="CurrentProfileCard.Margin" Value="0,8,0,0" />
+                        <Setter Target="ProfileCommands.Margin" Value="0,4,0,0" />
                         <Setter Target="SubscriptionImportUrl.(Grid.ColumnSpan)" Value="1" />
                         <Setter Target="SubscriptionImportNameRow.(Grid.Row)" Value="0" />
                         <Setter Target="SubscriptionImportNameRow.(Grid.Column)" Value="1" />
                         <Setter Target="SubscriptionImportNameRow.(Grid.ColumnSpan)" Value="1" />
-                        <Setter Target="SubscriptionImportNameRow.Width" Value="340" />
                         <Setter Target="SubscriptionImportNameRow.Margin" Value="8,0,0,0" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="CompactNarrow">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" MinWindowHeight="0" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="DescriptionText.Visibility" Value="Collapsed" />
+                        <Setter Target="CurrentProfileCard.Margin" Value="0,8,0,0" />
                         <Setter Target="ProfileCommands.Margin" Value="0,4,0,0" />
                     </VisualState.Setters>
                 </VisualState>
@@ -86,8 +102,8 @@
             <TextBlock Grid.Column="1" Text="{Binding ImportSubscriptionText}" Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
             <Grid x:Name="SubscriptionImportInputs" Grid.Row="1" Grid.Column="1">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="3*" />
+                    <ColumnDefinition Width="2*" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
