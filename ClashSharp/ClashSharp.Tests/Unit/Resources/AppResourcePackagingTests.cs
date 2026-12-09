@@ -99,6 +99,28 @@ public sealed class AppResourcePackagingTests
         Assert.Empty(failures);
     }
 
+    /// <summary>
+    /// Verifies the product version has one source: the MSIX identity version, assembly version and file version
+    /// all equal the repository VersionPrefix with a zero revision, so a version change cannot ship half-applied.
+    /// </summary>
+    [Fact]
+    public void ProductVersion_MsixIdentityAndAssemblyVersionsFollowTheRepositoryVersionPrefix()
+    {
+        string root = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(FindSourceFile("ClashSharp", "ClashSharp", "App.xaml"))))!;
+        XDocument props = XDocument.Load(Path.Combine(root, "Directory.Build.props"));
+        string Property(string name) => props.Descendants(name).Single().Value.Trim();
+        string versionPrefix = Property("VersionPrefix");
+        Assert.Matches(@"^\d+\.\d+\.\d+$", versionPrefix);
+        string fourPart = versionPrefix + ".0";
+
+        XDocument manifest = XDocument.Load(FindSourceFile("ClashSharp", "ClashSharp", "Package.appxmanifest"));
+        string identityVersion = (string)manifest.Descendants().Single(element => element.Name.LocalName == "Identity").Attribute("Version")!;
+
+        Assert.Equal(fourPart, identityVersion);
+        Assert.Equal(fourPart, Property("AssemblyVersion"));
+        Assert.Equal(fourPart, Property("FileVersion"));
+    }
+
     /// <summary>Verifies shared app resources are declared directly in App.xaml instead of an unprocessed loose dictionary.</summary>
     [Fact]
     public void AppXaml_ContainsRuntimeCriticalResources()
