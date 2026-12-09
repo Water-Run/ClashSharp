@@ -65,6 +65,7 @@ public sealed partial class ProbeApplication : Application
             await CheckImportPagesAsync(Path.GetDirectoryName(output)!);
             await CheckProfilesViewportAsync(Path.GetDirectoryName(output)!);
             await CheckTileTogglePatternAsync();
+            await CheckConnectionsViewportAsync(Path.GetDirectoryName(output)!);
             await CheckLiveSubscriptionAsync();
             await CheckOwnerCloseAsync();
             report = new { status = "passed", results = _results, uiThreadDesktop = desktop, inputInjected = false };

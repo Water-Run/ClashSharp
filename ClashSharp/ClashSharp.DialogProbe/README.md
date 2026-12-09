@@ -42,6 +42,10 @@ window, where the work area allows it, restores the regular layout (`regularLayo
 The tile-automation check hosts a switch tile and a readout tile in the production `MasterInfoTileGridView`
 and queries their WinUI automation peers: only the switch tile reports the Toggle pattern, its state follows the
 tile, and Toggle runs the tile's own command.
+
+The Connections viewport check renders the production Connections markup with 200 isolated connections in
+the same 800×552 DIP area and requires at least 3.0 visible rows (measured 3.46) with the last connection
+fully reachable. Text scaling is not modeled.
 `ProductAssemblyPath` can point to an explicitly built product assembly; the default is
 the normal Release x64 output. A plain assembly reference avoids merging two executable
 PRI resource maps. The metadata forwarder is limited to this test executable.

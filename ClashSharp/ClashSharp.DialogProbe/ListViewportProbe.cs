@@ -22,6 +22,9 @@ public sealed partial class ProbeApplication
     /// <summary>Rows the list must show while an import displays progress; measured at 3.6.</summary>
     private const double MinimumImportingRows = 3.0;
 
+    /// <summary>Rows the Connections list must show; measured at 3.46 with two-line rows.</summary>
+    private const double MinimumConnectionRows = 3.0;
+
     /// <summary>
     /// Measures the production Profiles page with 200 profiles in a small window, idle and while an import
     /// shows progress, and verifies the last profile can be brought fully into view inside the page.
@@ -108,6 +111,80 @@ public sealed partial class ProbeApplication
             Require(busy.RowsVisible >= MinimumImportingRows, "profiles-list-too-short-importing");
         }
         finally { window.Close(); }
+    }
+
+    /// <summary>
+    /// Measures the production Connections page with 200 connections in the minimum-window content area and
+    /// verifies the last connection can be brought fully into view (audit item P2-UI-09).
+    /// </summary>
+    /// <param name="output">Directory receiving the capture.</param>
+    private async Task CheckConnectionsViewportAsync(string output)
+    {
+        IReadOnlyDictionary<string, string> strings = Product::ClashSharp.Strings.LocalizationResources.Translations[ClashSharp.Model.AppLanguage.SimplifiedChinese];
+        FixtureConnections client = new(ViewportProfileCount);
+        ProbeSink sink = new();
+        V.ConnectionsViewModel connections = new(new FixtureConnectionsLocalization(strings), client, new FixtureConnectionLog(), sink);
+        IReadOnlyList<ClashSharp.Model.ActiveConnection> rows = await connections.RefreshConnectionsAsync(CancellationToken.None);
+        Require(rows.Count == ViewportProfileCount && connections.Connections.Count == ViewportProfileCount, "viewport-fixture-connections-not-loaded");
+        Page page = ReadPage("Connections", connections);
+        Window window = new() { Content = page, Title = "Clash# isolated connections viewport validation" };
+        window.Activate();
+        try
+        {
+            await WaitAsync(() => page.XamlRoot is not null && page.ActualWidth > 0);
+            double scale = page.XamlRoot.RasterizationScale;
+            window.AppWindow.ResizeClient(new SizeInt32((int)(SmallContentArea.Width * scale), (int)(SmallContentArea.Height * scale)));
+            await WaitAsync(() => Math.Abs(page.ActualHeight - SmallContentArea.Height) < 2);
+            ListView list = (ListView)page.FindName("ConnectionsList");
+            ViewportMeasurement measured = await MeasureLastItemAsync(page, list, connections.Connections[^1], output, "connections-viewport");
+            Require(sink.Errors.Count == 0, "unexpected-presentation-error");
+            _results.Add(new
+            {
+                name = "connections-list-viewport",
+                passed = measured.LastItemVisible && measured.RowsVisible >= MinimumConnectionRows,
+                contentWidth = SmallContentArea.Width,
+                contentHeight = SmallContentArea.Height,
+                connections = ViewportProfileCount,
+                measured,
+                textScaleModeled = false,
+                navigationPaneModeled = false,
+                nativeInputInjected = false,
+            });
+            Require(measured.LastItemVisible, "connections-last-item-unreachable");
+            Require(measured.RowsVisible >= MinimumConnectionRows, "connections-list-too-short");
+        }
+        finally { window.Close(); }
+    }
+
+    private sealed class FixtureConnections(int count) : V.IActiveConnectionClient
+    {
+        private readonly ClashSharp.Model.ActiveConnection[] _rows = [.. Enumerable.Range(1, count).Select(index => new ClashSharp.Model.ActiveConnection(
+            $"connection-{index:D3}", $"process{index % 12}.exe", $"host{index:D3}.example.invalid", "DOMAIN-SUFFIX", "example.invalid",
+            "示例节点", index * 1024L, index * 4096L, DateTimeOffset.Now.AddMinutes(-index)))];
+
+        public Task<IReadOnlyList<ClashSharp.Model.ActiveConnection>> GetActiveConnectionsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ClashSharp.Model.ActiveConnection>>(_rows);
+
+        public async IAsyncEnumerable<IReadOnlyList<ClashSharp.Model.ActiveConnection>> StreamActiveConnectionsAsync(
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.CompletedTask;
+            yield return _rows;
+        }
+
+        public Task CloseConnectionAsync(string connectionId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task CloseAllConnectionsAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class FixtureConnectionsLocalization(IReadOnlyDictionary<string, string> strings) : V.IConnectionsLocalization
+    {
+        public string GetString(string key) => strings.GetValueOrDefault(key, key);
+    }
+
+    private sealed class FixtureConnectionLog : V.IConnectionLog
+    {
+        public void Append(string level, string category, string message, string? detail) { }
     }
 
     private static async Task<ViewportMeasurement> MeasureLastItemAsync(Page page, ListView list, object last, string output, string capture)
