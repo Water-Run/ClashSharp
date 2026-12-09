@@ -232,6 +232,22 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
         using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
             SqliteConnection connection = snapshot.Connection;
+            // Fast path: group only the samples of the last limit + 1 days, read through the time index. The
+            // window may start mid-day, but only its oldest group can be partial, and this result is used only
+            // when it holds more than limit groups, so that group is always the one LIMIT drops.
+            using (SqliteCommand recent = connection.CreateCommand())
+            {
+                recent.CommandText = RecentDailyTrafficSql;
+                recent.Parameters.AddWithValue("$windowSeconds", (limit + 1L) * 86_400);
+                recent.Parameters.AddWithValue("$limit", limit + 1);
+                IReadOnlyList<TrafficStatisticRow> rows = ReadTrafficStatisticRows(recent);
+                if (rows.Count > limit)
+                {
+                    return [.. rows.Take(limit)];
+                }
+            }
+
+            // Gaps left fewer days with samples in the window; the full grouping is the exact answer.
             using SqliteCommand command = connection.CreateCommand();
             command.CommandText = """
                 SELECT
@@ -249,6 +265,21 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
             return ReadTrafficStatisticRows(command);
         }
     }
+
+    /// <summary>Groups snapshots no older than <c>$windowSeconds</c> before the newest sample by local day.</summary>
+    internal const string RecentDailyTrafficSql = """
+        SELECT
+            strftime('%Y-%m-%d', CreatedAtUnixTime, 'unixepoch', 'localtime') AS DayLabel,
+            COALESCE(SUM(UploadBytes), 0) AS UploadBytes,
+            COALESCE(SUM(DownloadBytes), 0) AS DownloadBytes,
+            COUNT(*) AS SampleCount,
+            MAX(CreatedAtUnixTime) AS UpdatedAtUnixTime
+        FROM TrafficSnapshots
+        WHERE CreatedAtUnixTime >= (SELECT MAX(CreatedAtUnixTime) - $windowSeconds FROM TrafficSnapshots)
+        GROUP BY DayLabel
+        ORDER BY UpdatedAtUnixTime DESC
+        LIMIT $limit;
+        """;
 
     /// <summary>Returns traffic aggregation rows grouped by proxy node.</summary>
     /// <param name="limit">Maximum number of rows to return; must be greater than zero.</param>
