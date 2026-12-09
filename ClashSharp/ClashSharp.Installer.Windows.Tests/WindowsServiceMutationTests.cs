@@ -253,6 +253,36 @@ public sealed class WindowsServiceMutationTests
         Assert.Equal(0, native.StopFenceCalls);
     }
 
+    /// <summary>
+    /// Verifies a service installed before the package-family argument existed stays owned: it can be fenced,
+    /// is then rewritten with the current command line and started, and can still be uninstalled.
+    /// </summary>
+    [Fact]
+    public async Task ServiceWithTheLegacyCommandLineIsOwnedAndUpgradedToTheCurrentOne()
+    {
+        using var fixture = Fixture();
+        WindowsMachineDeploymentPlan plan = Plan(fixture);
+        WindowsServiceSnapshot legacy = Installed(plan) with
+        {
+            Configuration = plan.Service with { BinaryPath = plan.LegacyServiceBinaryPath },
+        };
+        Assert.DoesNotContain("--allowed-package-family", plan.LegacyServiceBinaryPath, StringComparison.Ordinal);
+        Assert.StartsWith(plan.LegacyServiceBinaryPath + " --allowed-package-family ", plan.Service.BinaryPath, StringComparison.Ordinal);
+
+        var native = new FakeMutationNative(legacy);
+        WindowsServiceMutation mutation = Mutation(native);
+        await mutation.StopDisableAndFenceAsync(plan, CancellationToken.None);
+        await mutation.ConfigureStartAndVerifyAsync(plan, CancellationToken.None);
+
+        Assert.Equal(1, native.StopFenceCalls);
+        Assert.Equal(1, native.EnsureCalls);
+        Assert.Equal(plan.Service.BinaryPath, native.Snapshot!.Configuration.BinaryPath);
+
+        var uninstall = new FakeMutationNative(legacy);
+        await Mutation(uninstall).StopDeleteAndVerifyAsync(plan, CancellationToken.None);
+        Assert.Equal(1, uninstall.DeleteCalls);
+    }
+
     [Fact]
     public async Task ConfigureAndStartReachesExactRunningState()
     {

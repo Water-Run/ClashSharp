@@ -15,13 +15,25 @@ internal sealed class MihomoServiceOptions
         "--allowed-sid",
     ];
 
+    /// <summary>Options the installer may add; an older service configuration omits them.</summary>
+    private static readonly string[] OptionalOptionNames =
+    [
+        "--allowed-package-family",
+    ];
+
+    /// <summary>A package family name: the package name, an underscore and the 13-character publisher ID.</summary>
+    private static readonly System.Text.RegularExpressions.Regex PackageFamilyPattern = new(
+        "^[A-Za-z0-9][A-Za-z0-9.-]{2,49}_[a-z0-9]{13}$",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     internal MihomoServiceOptions(
         string mihomoPath,
         string configPath,
         string pipeName,
         string ipcToken,
         SecurityIdentifier allowedSid,
-        string? serviceDataDirectory = null)
+        string? serviceDataDirectory = null,
+        string? allowedPackageFamily = null)
     {
         MihomoPath = NormalizeAbsolutePath(mihomoPath, nameof(mihomoPath));
         ConfigPath = NormalizeAbsolutePath(configPath, nameof(configPath));
@@ -43,6 +55,14 @@ internal sealed class MihomoServiceOptions
         }
 
         RejectPrivilegedOrRemotePrincipal(allowedSid);
+        if (allowedPackageFamily is not null && !PackageFamilyPattern.IsMatch(allowedPackageFamily))
+        {
+            throw new ArgumentException(
+                "The allowed package family name is not canonical.",
+                nameof(allowedPackageFamily));
+        }
+
+        AllowedPackageFamily = allowedPackageFamily;
         PipeName = pipeName;
         IpcToken = ipcToken;
         AllowedSid = allowedSid;
@@ -60,6 +80,10 @@ internal sealed class MihomoServiceOptions
     public string IpcToken { get; }
 
     public SecurityIdentifier AllowedSid { get; }
+
+    /// <summary>Gets the package family every pipe client process must belong to, or null when the installer did not configure one.</summary>
+    /// <remarks>Only an administrator can change the service command line, so a configured family cannot be removed by the user.</remarks>
+    public string? AllowedPackageFamily { get; }
 
     /// <summary>Gets the LocalSystem-owned root used for immutable generation staging.</summary>
     public string ServiceDataDirectory { get; }
@@ -88,7 +112,8 @@ internal sealed class MihomoServiceOptions
             }
 
             string name = args[index];
-            if (!RequiredOptionNames.Contains(name, StringComparer.OrdinalIgnoreCase))
+            if (!RequiredOptionNames.Contains(name, StringComparer.OrdinalIgnoreCase)
+                && !OptionalOptionNames.Contains(name, StringComparer.OrdinalIgnoreCase))
             {
                 throw new ArgumentException($"Unknown service option {name}.", nameof(args));
             }
@@ -136,13 +161,14 @@ internal sealed class MihomoServiceOptions
             values["--config"],
             values["--pipe-name"],
             values["--ipc-token"],
-            allowedSid);
+            allowedSid,
+            allowedPackageFamily: values.GetValueOrDefault("--allowed-package-family"));
     }
 
     /// <summary>Returns a diagnostic description that deliberately excludes the deployment token.</summary>
     public override string ToString()
     {
-        return $"PipeName={PipeName}, AllowedSid={AllowedSid.Value}, "
+        return $"PipeName={PipeName}, AllowedSid={AllowedSid.Value}, AllowedPackageFamily={AllowedPackageFamily ?? "(not configured)"}, "
             + $"MihomoPath={MihomoPath}, ConfigPath={ConfigPath}, RuntimeDirectory={RuntimeDirectory}";
     }
 

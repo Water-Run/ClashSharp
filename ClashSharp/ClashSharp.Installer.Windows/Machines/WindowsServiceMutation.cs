@@ -383,9 +383,12 @@ internal sealed class WindowsServiceMutation
         string expectedDacl = WindowsServiceConfigurationVerifier.BuildExpectedDaclSddl(
             plan.Request.TargetSid);
         string fence = WindowsServiceConfigurationVerifier.BuildMutationFenceDaclSddl();
-        if (!WindowsServiceConfigurationVerifier.ConfigurationMatches(
-                normalized,
-                plan.Service)
+        // A service written before the package-family argument existed is still owned; the following
+        // configuration step rewrites it with the current command line.
+        bool ownedConfiguration = WindowsServiceConfigurationVerifier.ConfigurationMatches(normalized, plan.Service)
+            || WindowsServiceConfigurationVerifier.ConfigurationMatches(
+                normalized, plan.Service with { BinaryPath = plan.LegacyServiceBinaryPath });
+        if (!ownedConfiguration
             || snapshot.Configuration.StartMode is not (
                 WindowsServiceStartMode.Automatic or WindowsServiceStartMode.Disabled)
             || !(string.Equals(snapshot.DaclSddl, expectedDacl, StringComparison.Ordinal)

@@ -147,7 +147,8 @@ public sealed class WindowsMachineDeploymentPlanTests
         string expected =
             $"\"{plan.ServiceHostPath}\" --mihomo \"{plan.MihomoPath}\" "
             + $"--config \"{plan.ConfigPath}\" --pipe-name \"{pipeName}\" "
-            + $"--ipc-token \"{Token}\" --allowed-sid \"{TargetSid}\"";
+            + $"--ipc-token \"{Token}\" --allowed-sid \"{TargetSid}\" "
+            + $"--allowed-package-family \"{fixture.Manifest.PackageIdentity.PackageFamilyName}\"";
 
         Assert.Equal(WindowsMachineDeploymentPlan.ServiceName, plan.Service.ServiceName);
         Assert.Equal(
@@ -163,7 +164,7 @@ public sealed class WindowsMachineDeploymentPlanTests
         Assert.Equal("LocalSystem", plan.Service.AccountName);
         Assert.Empty(plan.Service.Dependencies);
         Assert.Equal(expected, plan.Service.BinaryPath);
-        Assert.Equal(5, plan.Service.BinaryPath.Split(" --", StringSplitOptions.None).Length - 1);
+        Assert.Equal(6, plan.Service.BinaryPath.Split(" --", StringSplitOptions.None).Length - 1);
         plan.Service.ValidateExpected();
     }
 

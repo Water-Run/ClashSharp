@@ -166,6 +166,7 @@ internal sealed class WindowsMachineDeploymentPlan
         GeoDataRoot = Descendant(CurrentRoot, "GeoData");
         ServiceDataRoot = roots.ServiceDataRoot;
         AssociationPath = Descendant(ServiceDataRoot, "association.json");
+        PackageFamilyName = manifest.PackageIdentity.PackageFamilyName;
         ConfigPath = Descendant(
             targetProfileRoot,
             "AppData",
@@ -223,6 +224,17 @@ internal sealed class WindowsMachineDeploymentPlan
     internal string AssociationPath { get; }
 
     internal string ConfigPath { get; }
+
+    /// <summary>Gets the package family whose processes alone may command the service.</summary>
+    internal string PackageFamilyName { get; }
+
+    /// <summary>Gets the service command line written before the package-family argument existed.</summary>
+    /// <remarks>
+    /// An installed service with exactly this command line is still this installation's service: ownership
+    /// checks accept it so upgrade, repair and uninstall can proceed, and configuration then writes
+    /// <see cref="Service"/>'s current command line.
+    /// </remarks>
+    internal string LegacyServiceBinaryPath => BuildServiceBinaryPath(includePackageFamily: false);
 
     internal IReadOnlyList<WindowsMachinePayloadTarget> PayloadTargets { get; }
 
@@ -478,7 +490,7 @@ internal sealed class WindowsMachineDeploymentPlan
         return targets.ToArray();
     }
 
-    private string BuildServiceBinaryPath()
+    private string BuildServiceBinaryPath(bool includePackageFamily = true)
     {
         string binaryPath = string.Join(
             ' ',
@@ -493,6 +505,11 @@ internal sealed class WindowsMachineDeploymentPlan
             Quote(Association.AuthenticationToken),
             "--allowed-sid",
             Quote(Association.OwnerSid));
+        if (includePackageFamily)
+        {
+            binaryPath = string.Join(' ', binaryPath, "--allowed-package-family", Quote(PackageFamilyName));
+        }
+
         if (binaryPath.Length > MaximumServiceCommandCharacters)
         {
             throw new InstallerProtocolException(

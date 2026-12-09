@@ -243,15 +243,18 @@ internal sealed class MihomoServicePipeServer
     private readonly MihomoServiceOptions _options;
     private readonly MihomoServiceCommandProcessor _processor;
     private readonly MihomoServiceLogBuffer _logs;
+    private readonly IMihomoServicePipeClientIdentity _clientIdentity;
 
     internal MihomoServicePipeServer(
         MihomoServiceOptions options,
         MihomoServiceCommandProcessor processor,
-        MihomoServiceLogBuffer logs)
+        MihomoServiceLogBuffer logs,
+        IMihomoServicePipeClientIdentity? clientIdentity = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _processor = processor ?? throw new ArgumentNullException(nameof(processor));
         _logs = logs ?? throw new ArgumentNullException(nameof(logs));
+        _clientIdentity = clientIdentity ?? WindowsMihomoServicePipeClientIdentity.Instance;
     }
 
     internal async Task RunAsync(CancellationToken stoppingToken)
@@ -306,6 +309,7 @@ internal sealed class MihomoServicePipeServer
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(
             stoppingToken);
         timeout.CancelAfter(ConnectionTimeout);
+        RequireInstalledPackageClient(pipe);
         MihomoServiceIpcRequest request = await MihomoServiceIpcFrameCodec
             .ReadRequestAsync(pipe, timeout.Token)
             .ConfigureAwait(false);
@@ -315,6 +319,29 @@ internal sealed class MihomoServicePipeServer
         await MihomoServiceIpcFrameCodec
             .WriteResponseAsync(pipe, response, timeout.Token)
             .ConfigureAwait(false);
+    }
+
+    /// <summary>Drops a connection whose client process is not in the installed package family, before reading any bytes.</summary>
+    /// <remarks>
+    /// The DACL already limits connections to the owner user, and the token is readable by that user's other
+    /// programs. Requiring the package family keeps ordinary same-user programs from commanding the
+    /// LocalSystem service; code running inside the Clash# process itself is outside this boundary.
+    /// </remarks>
+    private void RequireInstalledPackageClient(NamedPipeServerStream pipe)
+    {
+        if (_options.AllowedPackageFamily is not { } expected)
+        {
+            return;
+        }
+
+        string? actual = _clientIdentity.ReadPackageFamilyName(pipe);
+        if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+        {
+            _logs.Append("ipc", actual is null
+                ? "Pipe client rejected: the process has no package identity."
+                : "Pipe client rejected: the process belongs to another package family.");
+            throw new MihomoServicePipeClientRejectedException();
+        }
     }
 
     private static bool IsRecoverableConnectionFailure(Exception exception)

@@ -33,7 +33,7 @@ public sealed class WindowsMachineDeploymentPlanPathContractTests
                 Assert.StartsWith(profile + @"\AppData\Local\Packages\", plan.ConfigPath, StringComparison.OrdinalIgnoreCase);
                 Assert.EndsWith(@"\LocalState\mihomo\config.yaml", plan.ConfigPath, StringComparison.Ordinal);
                 string[] argv = ParseCommandLine(plan.Service.BinaryPath);
-                Assert.Equal(11, argv.Length);
+                Assert.Equal(13, argv.Length);
                 Assert.Equal(plan.ServiceHostPath, argv[0]);
                 Assert.Equal("--mihomo", argv[1]);
                 Assert.Equal(plan.MihomoPath, argv[2]);
@@ -44,6 +44,8 @@ public sealed class WindowsMachineDeploymentPlanPathContractTests
                 Assert.Equal(Token, argv[8]);
                 Assert.Equal("--allowed-sid", argv[9]);
                 Assert.Equal(TargetSid, argv[10]);
+                Assert.Equal("--allowed-package-family", argv[11]);
+                Assert.Equal(plan.PackageFamilyName, argv[12]);
                 plan.Validate();
             }
         }
