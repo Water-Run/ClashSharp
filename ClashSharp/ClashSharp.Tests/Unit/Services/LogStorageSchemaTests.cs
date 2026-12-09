@@ -30,6 +30,37 @@ public sealed class LogStorageSchemaTests
         Assert.True(TableExists(connection, "RuleHitStats"));
     }
 
+    /// <summary>
+    /// Verifies every time-filtered history query seeks an index instead of scanning tables that grow with
+    /// each sampling interval, including on databases created before the snapshot index existed.
+    /// </summary>
+    [Theory]
+    [InlineData("SELECT COALESCE(SUM(UploadBytes + DownloadBytes), 0) FROM TrafficSnapshots WHERE CreatedAtUnixTime >= 1;")]
+    [InlineData("SELECT COUNT(*) FROM TrafficSnapshots WHERE CreatedAtUnixTime < 1;")]
+    [InlineData("DELETE FROM TrafficSnapshots WHERE CreatedAtUnixTime < 1;")]
+    [InlineData("SELECT COUNT(*) FROM Connections WHERE CreatedAtUnixTime < 1;")]
+    [InlineData("SELECT COUNT(*) FROM Logs WHERE CreatedAtUnixTime < 1;")]
+    public void EnsureCreated_TimeFilteredHistoryQueriesUseAnIndex(string sql)
+    {
+        using SqliteConnection connection = OpenInMemoryConnection();
+        using (SqliteCommand legacy = connection.CreateCommand())
+        {
+            legacy.CommandText = "CREATE TABLE TrafficSnapshots (Id INTEGER PRIMARY KEY AUTOINCREMENT, CreatedAtUnixTime INTEGER NOT NULL, UploadBytes INTEGER NOT NULL, DownloadBytes INTEGER NOT NULL);";
+            legacy.ExecuteNonQuery();
+        }
+
+        LogStorageSchema.EnsureCreated(connection);
+
+        using SqliteCommand plan = connection.CreateCommand();
+        plan.CommandText = "EXPLAIN QUERY PLAN " + sql;
+        using SqliteDataReader reader = plan.ExecuteReader();
+        List<string> details = [];
+        while (reader.Read()) { details.Add(reader.GetString(3)); }
+        Assert.Contains(details, detail => detail.Contains("USING", StringComparison.Ordinal)
+            && detail.Contains("INDEX IX_", StringComparison.Ordinal));
+        Assert.DoesNotContain(details, detail => detail.StartsWith("SCAN ", StringComparison.Ordinal));
+    }
+
     /// <summary>Verifies schema creation is idempotent on an already initialized database.</summary>
     [Fact]
     public void EnsureCreated_ExistingDatabase_IsIdempotent()

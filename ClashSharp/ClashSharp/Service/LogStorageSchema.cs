@@ -26,6 +26,9 @@ internal static class LogStorageSchema
         ExecuteNonQuery(connection, "CREATE TABLE IF NOT EXISTS Connections (Id INTEGER PRIMARY KEY AUTOINCREMENT, CreatedAtUnixTime INTEGER NOT NULL, ProcessName TEXT NULL, Host TEXT NOT NULL, RuleName TEXT NULL, ProxyName TEXT NULL, UploadBytes INTEGER NOT NULL DEFAULT 0, DownloadBytes INTEGER NOT NULL DEFAULT 0);");
         ExecuteNonQuery(connection, "CREATE INDEX IF NOT EXISTS IX_Connections_CreatedAtUnixTime ON Connections (CreatedAtUnixTime);");
         ExecuteNonQuery(connection, "CREATE TABLE IF NOT EXISTS TrafficSnapshots (Id INTEGER PRIMARY KEY AUTOINCREMENT, CreatedAtUnixTime INTEGER NOT NULL, UploadBytes INTEGER NOT NULL, DownloadBytes INTEGER NOT NULL);");
+        // Recent-traffic tiles, trigger context and date cleanup filter snapshots by time; without this index each
+        // of them scans the whole sampling history, which grows by one row per sampling interval.
+        ExecuteNonQuery(connection, "CREATE INDEX IF NOT EXISTS IX_TrafficSnapshots_CreatedAtUnixTime ON TrafficSnapshots (CreatedAtUnixTime);");
         ExecuteNonQuery(connection, "CREATE TABLE IF NOT EXISTS TrafficDetailGaps (Id INTEGER PRIMARY KEY CHECK (Id = 1), SampleCount INTEGER NOT NULL);");
         ExecuteNonQuery(connection, "CREATE TABLE IF NOT EXISTS TrafficCounterState (Id INTEGER PRIMARY KEY CHECK (Id = 1), Epoch TEXT NOT NULL, UploadBytes INTEGER NOT NULL, DownloadBytes INTEGER NOT NULL);");
         EnsureColumn(connection, "TrafficCounterState", "ProfileIdentity", "TEXT NULL");
