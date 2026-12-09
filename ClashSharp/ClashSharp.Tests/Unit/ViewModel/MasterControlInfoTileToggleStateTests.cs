@@ -66,6 +66,19 @@ public sealed class MasterControlInfoTileToggleStateTests
         Assert.Contains("args.ItemContainer.ClearValue(AutomationProperties.ItemStatusProperty);", code, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Verifies the master page hosts tiles in the container type that reports switch tiles as toggles; the
+    /// native probe checks the automation pattern itself.
+    /// </summary>
+    [Fact]
+    public void MasterPage_HostsTilesInToggleAwareContainers()
+    {
+        string xaml = File.ReadAllText(FindSourceFile("ClashSharp", "ClashSharp", "View", "MasterControl.xaml"));
+
+        Assert.Matches(@"<components:MasterInfoTileGridView\s+x:Name=""InfoTileGrid""", xaml);
+        Assert.Contains("</components:MasterInfoTileGridView>", xaml, StringComparison.Ordinal);
+    }
+
     private static MasterControlInfoTileViewModel CreateTile(bool isToggleVisible, bool isToggleOn) =>
         new("notifications", "Notifications", string.Empty, string.Empty, "", "Toggle notifications", "Switch",
             isToggleVisible, isToggleOn)

@@ -168,7 +168,7 @@
                     Margin="8,0,0,0"
                     Click="EditInfoTilesButton_Click" />
 
-                <GridView
+                <components:MasterInfoTileGridView
                         x:Name="InfoTileGrid"
                         Margin="0"
                         ItemsSource="{Binding VisibleInfoTiles}"
@@ -220,7 +220,7 @@
                                     ReorderHint="{Binding ReorderHint}" />
                             </DataTemplate>
                         </GridView.ItemTemplate>
-                </GridView>
+                </components:MasterInfoTileGridView>
             </StackPanel>
         </ScrollViewer>
         <Canvas x:Name="InfoTileDragOverlay" IsHitTestVisible="False" Visibility="Collapsed">

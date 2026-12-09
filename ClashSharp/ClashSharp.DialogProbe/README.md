@@ -38,6 +38,10 @@ import shows progress, requires at least 3.5 and 3.0 visible rows (measured 4.0 
 fully inside the list after scrolling to it. It also checks the adaptive arrangement: a short window drops the
 subtitle, joins the name and import action to the address row only when at least 700 DIP wide, and a 1000×800
 window, where the work area allows it, restores the regular layout (`regularLayoutChecked` records whether it could).
+
+The tile-automation check hosts a switch tile and a readout tile in the production `MasterInfoTileGridView`
+and queries their WinUI automation peers: only the switch tile reports the Toggle pattern, its state follows the
+tile, and Toggle runs the tile's own command.
 `ProductAssemblyPath` can point to an explicitly built product assembly; the default is
 the normal Release x64 output. A plain assembly reference avoids merging two executable
 PRI resource maps. The metadata forwarder is limited to this test executable.
