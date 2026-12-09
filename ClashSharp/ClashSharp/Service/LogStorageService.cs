@@ -1059,21 +1059,32 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
         lock (_syncLock)
         {
             EnsureInitialized();
-
-            using SqliteConnection connection = OpenConnection();
-            long currentSize = LogStorageFootprint.CalculateBytes(_databasePath);
-            if (currentSize <= targetSizeBytes)
+            if (LogStorageFootprint.CalculateBytes(_databasePath) <= targetSizeBytes)
             {
                 return;
             }
 
             // Free pages and WAL content may account for the entire excess; reclaim them before deleting history.
+            using SqliteConnection connection = OpenConnection();
             CompactForSizeCleanup(connection);
-            currentSize = LogStorageFootprint.CalculateBytes(_databasePath);
+            if (LogStorageFootprint.CalculateBytes(_databasePath) <= targetSizeBytes)
+            {
+                return;
+            }
+        }
+
+        DeleteOldestHistoryUntilEstimatedSize(targetSizeBytes);
+
+        lock (_syncLock)
+        {
+            using SqliteConnection connection = OpenConnection();
+            CompactForSizeCleanup(connection);
+            long currentSize = LogStorageFootprint.CalculateBytes(_databasePath);
+            // The estimate bounds the compacted size from above, so this exact loop normally does nothing; it
+            // keeps the result guaranteed if a compaction ever lands above the estimate.
             while (currentSize > targetSizeBytes)
             {
-                long rowCount = ExecuteScalarLong(connection,
-                    "SELECT (SELECT COUNT(*) FROM Logs) + (SELECT COUNT(*) FROM Connections) + (SELECT COUNT(*) FROM TrafficSnapshots);");
+                long rowCount = CountHistoryRows(connection);
                 if (rowCount == 0)
                 {
                     break;
@@ -1094,8 +1105,64 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
         }
     }
 
-    private static void CompactForSizeCleanup(SqliteConnection connection)
+    /// <summary>Deletes the oldest history against a compaction-free size estimate, one writer hold per batch.</summary>
+    /// <param name="targetSizeBytes">Footprint the following compaction must reach.</param>
+    /// <remarks>
+    /// Live pages (<c>page_count - freelist_count</c>) bound the compacted database from above, and deleting the
+    /// oldest rows frees mostly whole pages, so stopping at the estimate removes at most a few rows more than
+    /// necessary while needing no compaction per batch. Batch sizes divide the excess by the average bytes per
+    /// history row; that average also carries index and aggregate pages, which keeps each batch conservative.
+    /// Releasing the monitor between batches lets sampling and log writes continue during a long cleanup.
+    /// </remarks>
+    private void DeleteOldestHistoryUntilEstimatedSize(long targetSizeBytes)
     {
+        long remainingRows;
+        lock (_syncLock)
+        {
+            using SqliteConnection connection = OpenConnection();
+            remainingRows = CountHistoryRows(connection);
+        }
+
+        while (remainingRows > 0)
+        {
+            lock (_syncLock)
+            {
+                using SqliteConnection connection = OpenConnection();
+                long pageSize = ExecuteScalarLong(connection, "PRAGMA page_size;");
+                long liveBytes = (ExecuteScalarLong(connection, "PRAGMA page_count;")
+                    - ExecuteScalarLong(connection, "PRAGMA freelist_count;")) * pageSize;
+                string sharedMemoryPath = _databasePath + "-shm";
+                long estimate = liveBytes + (File.Exists(sharedMemoryPath) ? new FileInfo(sharedMemoryPath).Length : 0);
+                if (estimate <= targetSizeBytes)
+                {
+                    return;
+                }
+
+                double bytesPerRow = Math.Max(1d, (double)liveBytes / remainingRows);
+                int batchSize = (int)Math.Clamp(Math.Ceiling((estimate - targetSizeBytes) / bytesPerRow), 1, 5000);
+                int deleted = LogStorageMaintenance.DeleteOldestHistoryBatch(connection, batchSize);
+                if (deleted == 0)
+                {
+                    return;
+                }
+
+                remainingRows -= deleted;
+            }
+        }
+    }
+
+    private static long CountHistoryRows(SqliteConnection connection) => ExecuteScalarLong(connection,
+        "SELECT (SELECT COUNT(*) FROM Logs) + (SELECT COUNT(*) FROM Connections) + (SELECT COUNT(*) FROM TrafficSnapshots);");
+
+    /// <summary>Gets how many compactions size cleanup has run in this repository lifetime.</summary>
+    /// <remarks>A cleanup normally compacts twice, before and after deleting; a per-batch compaction rewrote the whole database each time.</remarks>
+    internal long SizeCleanupCompactionCount => Interlocked.Read(ref _sizeCleanupCompactions);
+
+    private long _sizeCleanupCompactions;
+
+    private void CompactForSizeCleanup(SqliteConnection connection)
+    {
+        Interlocked.Increment(ref _sizeCleanupCompactions);
         if (!LogStorageMaintenance.TryVacuumForSizeCleanup(connection))
         {
             throw new IOException("Log storage is in use and cannot be compacted. Close other database readers and retry.");

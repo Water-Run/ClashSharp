@@ -24,6 +24,28 @@ public sealed partial class LogStorageServiceTests
         Assert.Equal(before.Where(IsSizeRetainedTable), ReadCleanupPreviewRows(database.Path).Where(IsSizeRetainedTable));
     }
 
+    /// <summary>
+    /// Verifies a cleanup that needs many deletion batches compacts only before and after deleting, instead of
+    /// rewriting the whole database after every batch, and still reaches the target keeping the newest rows.
+    /// </summary>
+    [Fact]
+    public async Task CleanupToSize_ManyBatchesCompactAtMostTwiceAndKeepTheNewestHistory()
+    {
+        using TempDatabase database = new();
+        await using LogStorageService storage = new(database.Path, static () => "profile-a");
+        storage.AppendLog("Info", "Seed", "initialize", null);
+        InsertConnectionRows(database.Path, 1_000_000_000, 30_000, new string('o', 120) + ".example");
+        InsertConnectionRows(database.Path, 1_900_000_000, 1_000, "recent.example");
+        long before = storage.GetStorageSummary().DatabaseSizeBytes;
+        long target = before / 3;
+
+        storage.CleanupToSize(target);
+
+        Assert.InRange(storage.SizeCleanupCompactionCount, 1, 2);
+        Assert.InRange(storage.GetStorageSummary().DatabaseSizeBytes, 1, target);
+        Assert.Equal(1_000, ReadConnectionHosts(database.Path).Count(host => host == "recent.example"));
+    }
+
     [Fact]
     public async Task CleanupToSize_SmallExcessDoesNotDeleteAnEntireBatchOfRecentHistory()
     {

@@ -25,11 +25,13 @@ internal static class LogStorageMaintenance
         using (SqliteCommand select = connection.CreateCommand())
         {
             select.Transaction = transaction;
+            // The global oldest rows are always among each table's own oldest rows, so each table is limited
+            // through its time index first; merging all rows instead sorted the whole history per batch.
             select.CommandText = """
                 SELECT TableNumber, Id FROM (
-                    SELECT 0 AS TableNumber, Id, CreatedAtUnixTime FROM Logs
-                    UNION ALL SELECT 1, Id, CreatedAtUnixTime FROM Connections
-                    UNION ALL SELECT 2, Id, CreatedAtUnixTime FROM TrafficSnapshots
+                    SELECT * FROM (SELECT 0 AS TableNumber, Id, CreatedAtUnixTime FROM Logs ORDER BY CreatedAtUnixTime, Id LIMIT $limit)
+                    UNION ALL SELECT * FROM (SELECT 1, Id, CreatedAtUnixTime FROM Connections ORDER BY CreatedAtUnixTime, Id LIMIT $limit)
+                    UNION ALL SELECT * FROM (SELECT 2, Id, CreatedAtUnixTime FROM TrafficSnapshots ORDER BY CreatedAtUnixTime, Id LIMIT $limit)
                 ) ORDER BY CreatedAtUnixTime, TableNumber, Id LIMIT $limit;
                 """;
             select.Parameters.AddWithValue("$limit", batchSize);
