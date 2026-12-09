@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using ClashSharp.ApplicationModel.Data;
 using ClashSharp.Diagnostics;
@@ -22,7 +23,10 @@ public readonly record struct LogCleanupPreview(long EntryCount, long EstimatedS
 /// Invariants: The database schema is created before public operations query or mutate records.
 /// Thread safety: Writes, maintenance and export serialize through a private writer monitor. Reads
 /// never take it: each read runs in its own deferred WAL transaction, so it sees one committed
-/// snapshot across all of its statements and cannot wait behind compaction or a long write.
+/// snapshot across all of its statements and cannot wait behind compaction or a long write. A log
+/// append waits briefly for the monitor and otherwise queues its entry (bounded, in order) for a
+/// background drain, so callers on the UI thread do not wait for maintenance; queued entries become
+/// readable once the monitor is free.
 /// Side effects: Creates and mutates a local SQLite database under the application data directory.
 /// </remarks>
 public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
@@ -47,6 +51,27 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
     // A fresh repository lifetime owns its diagnostic entries. Imported, legacy and concurrent
     // writers' rows must never become current diagnostics through coarse timestamp comparisons.
     private readonly string _logSessionEpoch = Guid.NewGuid().ToString("N");
+
+    /// <summary>Maximum log entries held while the writer monitor is busy; a full queue applies backpressure instead of dropping entries.</summary>
+    internal const int PendingLogCapacity = 4096;
+
+    /// <summary>How long a log append waits for the writer monitor before deferring its entry.</summary>
+    /// <remarks>Ordinary writes hold the monitor for milliseconds; only maintenance and export exceed this.</remarks>
+    internal static readonly TimeSpan LogWriterWait = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>Guards <see cref="_pendingLogs"/>, <see cref="_pendingDrain"/> and <see cref="_pendingFailure"/>; never held across SQLite I/O.</summary>
+    private readonly object _pendingGate = new();
+
+    /// <summary>Accepted log entries awaiting the writer monitor, oldest first.</summary>
+    /// <remarks>Only a holder of <see cref="_syncLock"/> removes entries, and only after their insert commits.</remarks>
+    private readonly Queue<PendingLog> _pendingLogs = new();
+
+    /// <summary>The single scheduled drain of <see cref="_pendingLogs"/>; it owns an operation lease until it finishes.</summary>
+    private Task? _pendingDrain;
+
+    /// <summary>The last failure of a background drain, which stops rescheduling until a writer succeeds.</summary>
+    /// <remarks>The entries stay queued; the next synchronous writer or disposal retries them and receives any repeated failure.</remarks>
+    private Exception? _pendingFailure;
 
     /// <summary>Tracks whether schema creation has completed for this service instance.</summary>
     /// <remarks>Read without a lock on the fast path; written only under <see cref="_initializationLock"/>.</remarks>
@@ -79,9 +104,23 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
 
     private async Task DisposeCoreAsync()
     {
+        // Scheduled drains hold operation leases, so retirement also waits for deferred log writes.
         await _operations.DisposeAsync().ConfigureAwait(false);
-        using SqliteConnection poolIdentity = new(_connectionString);
-        SqliteConnection.ClearPool(poolIdentity);
+        try
+        {
+            // A failed drain, or a deferral that raced retirement, can leave accepted entries behind.
+            bool pending;
+            lock (_pendingGate) { pending = _pendingLogs.Count > 0; }
+            if (pending)
+            {
+                lock (_syncLock) { WriteLogs(null); }
+            }
+        }
+        finally
+        {
+            using SqliteConnection poolIdentity = new(_connectionString);
+            SqliteConnection.ClearPool(poolIdentity);
+        }
     }
 
     /// <summary>Gets the absolute SQLite database path used by this service.</summary>
@@ -527,23 +566,158 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
         string safeMessage = PersistedLogText.Normalize(message);
         string safeDetail = PersistedLogText.Normalize(detail ?? string.Empty);
 
-        lock (_syncLock)
-        {
-            EnsureInitialized();
+        PendingLog entry = new(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), safeLevel, safeSource, safeMessage, safeDetail);
+        bool draining;
+        lock (_pendingGate) { draining = _pendingDrain is not null; }
 
-            using SqliteConnection connection = OpenConnection();
-            ExecuteNonQuery(
-                connection,
-                null,
-                "INSERT INTO Logs (CreatedAtUnixTime, Level, Source, Message, Detail, SessionEpoch) VALUES ($createdAt, $level, $source, $message, $detail, $session);",
-                ("$createdAt", DateTimeOffset.UtcNow.ToUnixTimeSeconds()),
-                ("$level", safeLevel),
-                ("$source", safeSource),
-                ("$message", safeMessage),
-                ("$detail", safeDetail),
-                ("$session", _logSessionEpoch));
+        // A scheduled drain means maintenance held the monitor: take it only if it is free right now,
+        // otherwise join the queue without waiting again. A free monitor keeps read-your-writes.
+        bool entered = draining ? Monitor.TryEnter(_syncLock) : Monitor.TryEnter(_syncLock, LogWriterWait);
+        if (!entered)
+        {
+            if (TryDeferLog(entry))
+            {
+                return;
+            }
+
+            // Full queue or retiring lifetime: wait like an ordinary writer rather than drop the entry.
+            Monitor.Enter(_syncLock);
+        }
+
+        try
+        {
+            WriteLogs(entry);
+        }
+        finally
+        {
+            Monitor.Exit(_syncLock);
         }
     }
+
+    /// <summary>Writes queued entries in order, then <paramref name="entry"/>, in one transaction.</summary>
+    /// <param name="entry">The caller's entry, or null when only draining the queue.</param>
+    /// <remarks>
+    /// The caller holds <see cref="_syncLock"/>. Writing the queue first keeps a deferred entry ahead of
+    /// every later synchronous one. Entries leave the queue only after the transaction commits, so a
+    /// failure keeps them for the next writer and reaches this caller instead of being discarded.
+    /// </remarks>
+    private void WriteLogs(PendingLog? entry)
+    {
+        EnsureInitialized();
+        PendingLog[] queued;
+        lock (_pendingGate) { queued = [.. _pendingLogs]; }
+        if (queued.Length == 0 && entry is null)
+        {
+            return;
+        }
+
+        using SqliteConnection connection = OpenConnection();
+        using SqliteTransaction transaction = connection.BeginTransaction();
+        using SqliteCommand insert = connection.CreateCommand();
+        insert.Transaction = transaction;
+        insert.CommandText = "INSERT INTO Logs (CreatedAtUnixTime, Level, Source, Message, Detail, SessionEpoch) VALUES ($createdAt, $level, $source, $message, $detail, $session);";
+        SqliteParameter createdAt = insert.Parameters.Add("$createdAt", SqliteType.Integer);
+        SqliteParameter level = insert.Parameters.Add("$level", SqliteType.Text);
+        SqliteParameter source = insert.Parameters.Add("$source", SqliteType.Text);
+        SqliteParameter message = insert.Parameters.Add("$message", SqliteType.Text);
+        SqliteParameter detail = insert.Parameters.Add("$detail", SqliteType.Text);
+        insert.Parameters.AddWithValue("$session", _logSessionEpoch);
+        void Insert(PendingLog log)
+        {
+            createdAt.Value = log.CreatedAtUnixTime;
+            level.Value = log.Level;
+            source.Value = log.Source;
+            message.Value = log.Message;
+            detail.Value = log.Detail;
+            insert.ExecuteNonQuery();
+        }
+
+        foreach (PendingLog log in queued) { Insert(log); }
+        if (entry is { } own) { Insert(own); }
+        transaction.Commit();
+        lock (_pendingGate)
+        {
+            for (int index = 0; index < queued.Length; index++) { _pendingLogs.Dequeue(); }
+            if (queued.Length > 0) { _pendingFailure = null; }
+        }
+    }
+
+    /// <summary>Queues an entry while the writer monitor is busy and ensures one drain owns writing it.</summary>
+    /// <returns>False when the queue is full or the lifetime is retiring; the caller then writes synchronously.</returns>
+    private bool TryDeferLog(PendingLog entry)
+    {
+        lock (_pendingGate)
+        {
+            if (_pendingLogs.Count >= PendingLogCapacity)
+            {
+                return false;
+            }
+
+            if (_pendingDrain is null && !TryScheduleDrain())
+            {
+                return false;
+            }
+
+            _pendingLogs.Enqueue(entry);
+            return true;
+        }
+    }
+
+    /// <summary>Starts the background drain under an operation lease; the caller holds <see cref="_pendingGate"/>.</summary>
+    /// <returns>False when retirement has begun and no new lease is available.</returns>
+    private bool TryScheduleDrain()
+    {
+        IDisposable lease;
+        try
+        {
+            lease = _operations.Enter();
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
+
+        // Owned through the lease (disposal waits for it) and published as the single active drain.
+        Task drain = Task.Run(() => DrainPendingLogs(lease));
+        _pendingDrain = drain;
+        return true;
+    }
+
+    /// <summary>Waits for the writer monitor off the caller's thread and writes every queued entry.</summary>
+    /// <param name="lease">Operation lease that keeps disposal waiting until this drain finishes.</param>
+    private void DrainPendingLogs(IDisposable lease)
+    {
+        using (lease)
+        {
+            try
+            {
+                lock (_syncLock) { WriteLogs(null); }
+            }
+            catch (Exception failure) when (failure is SqliteException or IOException or UnauthorizedAccessException
+                or InvalidOperationException)
+            {
+                // No caller is waiting. Keep the entries; the next synchronous writer retries and
+                // receives any repeated failure, and disposal makes a final attempt that propagates.
+                lock (_pendingGate) { _pendingFailure = failure; }
+            }
+            finally
+            {
+                lock (_pendingGate)
+                {
+                    _pendingDrain = null;
+                    // An entry queued after this drain's write but before this point still needs an owner.
+                    // If retirement has begun no lease is available; disposal then writes the remainder itself.
+                    if (_pendingLogs.Count > 0 && _pendingFailure is null && !TryScheduleDrain())
+                    {
+                        _pendingDrain = null;
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>One normalized log entry captured when it was appended.</summary>
+    private readonly record struct PendingLog(long CreatedAtUnixTime, string Level, string Source, string Message, string Detail);
 
     /// <summary>Returns the newest log records up to <paramref name="limit"/>.</summary>
     /// <param name="limit">Maximum number of records to return; must be greater than zero.</param>
@@ -987,6 +1161,14 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
             lock (_initializationLock)
             {
                 _isInitialized = false;
+            }
+
+            // Entries accepted before the deletion belong to the deleted database; writing them into
+            // the recreated file would restore history the user removed.
+            lock (_pendingGate)
+            {
+                _pendingLogs.Clear();
+                _pendingFailure = null;
             }
         }
     }
