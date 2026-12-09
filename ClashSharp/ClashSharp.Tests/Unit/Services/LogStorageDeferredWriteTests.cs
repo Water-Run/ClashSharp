@@ -32,10 +32,12 @@ public sealed partial class LogStorageServiceTests
             Assert.False(maintenance.IsCompleted, "The appends must overlap the compaction that holds the writer monitor.");
             Assert.True(elapsed.Elapsed < ForegroundReadDeadline, $"Appends during compaction took {elapsed.Elapsed}.");
             Assert.Equal(20, storage.GetLogs(100).Count);
+            Assert.Equal((3, 3L), (storage.CaptureMetrics().PendingLogEntries, storage.CaptureMetrics().DeferredLogEntries));
         }
 
         await maintenance.WaitAsync(TestTimeouts.Completion);
         await WaitForLogCountAsync(storage, 23);
+        Assert.Equal(0, storage.CaptureMetrics().PendingLogEntries);
         storage.AppendLog("Info", "Deferred", "synchronous after", null);
 
         string[] newest = [.. storage.GetLogs(4, source: "Deferred").Select(log => log.Message)];

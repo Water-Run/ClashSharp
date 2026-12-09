@@ -21,6 +21,8 @@ public sealed partial class LogStorageService
     /// <summary>Reclaimable space that justifies a compaction after pruning; smaller free space is reused by new rows.</summary>
     internal const long ConnectionHistoryCompactionBytes = 64L * 1024 * 1024;
 
+    private long _prunedConnectionRows;
+
     /// <summary>Unix time before which no retention pass is due; zero makes the first sample of a lifetime prune.</summary>
     private long _nextConnectionPruneUnixTime;
 
@@ -80,6 +82,7 @@ public sealed partial class LogStorageService
             }
 
             deleted += batch;
+            Interlocked.Add(ref _prunedConnectionRows, batch);
         }
         while (batch == ConnectionHistoryPruneBatch);
 

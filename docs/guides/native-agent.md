@@ -52,6 +52,8 @@ The transparent proxy service does not expose an HTTP/SOCKS mixed listener; `mix
 
 Diagnostic and history-detail text is redacted, but can still describe personal activity. Sensitive configuration access adds original profile content, which can contain passwords and subscription secrets. It requires the corresponding current-profile or history-detail read permission as shown above.
 
+Diagnostics also return a `storage` object with counters for this session: log entries still waiting to be written, entries deferred while log maintenance ran, compactions run by size cleanup, and raw connection rows removed by the 90-day retention. The counters carry no log content.
+
 ## Changes and revocation
 
 Permission toggles and the listening port remain drafts until **Apply changes** succeeds. **Refresh** updates the observed state while preserving the draft. The displayed running endpoint can therefore differ from an edited, unapplied port.

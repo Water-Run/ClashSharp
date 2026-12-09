@@ -58,6 +58,7 @@ public sealed partial class LogStorageServiceTests
         InsertConnectionRows(database.Path, RetentionNow.ToUnixTimeSeconds(), 1, "recent.example");
 
         Assert.Equal(backlog, storage.PruneConnectionHistory(RetentionNow));
+        Assert.Equal(backlog, storage.CaptureMetrics().PrunedConnectionRows);
 
         Assert.Equal(["recent.example"], ReadConnectionHosts(database.Path));
         Assert.Equal(0, storage.PruneConnectionHistory(RetentionNow));

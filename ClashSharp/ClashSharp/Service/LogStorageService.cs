@@ -690,6 +690,7 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
             }
 
             _pendingLogs.Enqueue(entry);
+            Interlocked.Increment(ref _deferredLogEntries);
             return true;
         }
     }
@@ -746,6 +747,14 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
             }
         }
     }
+
+    /// <summary>Counters describing log storage maintenance and deferred writes in one repository lifetime.</summary>
+    /// <param name="PendingLogEntries">Accepted log entries still waiting for the writer monitor.</param>
+    /// <param name="DeferredLogEntries">Log entries queued because maintenance held the writer monitor.</param>
+    /// <param name="SizeCleanupCompactions">Compactions run by size cleanup.</param>
+    /// <param name="PrunedConnectionRows">Raw connection rows removed by the retention window.</param>
+    internal readonly record struct LogStorageMetrics(
+        int PendingLogEntries, long DeferredLogEntries, long SizeCleanupCompactions, long PrunedConnectionRows);
 
     /// <summary>One normalized log entry captured when it was appended.</summary>
     private readonly record struct PendingLog(long CreatedAtUnixTime, string Level, string Source, string Message, string Detail);
@@ -1184,6 +1193,18 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
 
     private static long CountHistoryRows(SqliteConnection connection) => ExecuteScalarLong(connection,
         "SELECT (SELECT COUNT(*) FROM Logs) + (SELECT COUNT(*) FROM Connections) + (SELECT COUNT(*) FROM TrafficSnapshots);");
+
+    /// <summary>Captures maintenance and deferred-write counters for diagnostics.</summary>
+    /// <returns>Counters for this repository lifetime; they contain no log content.</returns>
+    internal LogStorageMetrics CaptureMetrics()
+    {
+        int pending;
+        lock (_pendingGate) { pending = _pendingLogs.Count; }
+        return new(pending, Interlocked.Read(ref _deferredLogEntries), Interlocked.Read(ref _sizeCleanupCompactions),
+            Interlocked.Read(ref _prunedConnectionRows));
+    }
+
+    private long _deferredLogEntries;
 
     /// <summary>Gets how many compactions size cleanup has run in this repository lifetime.</summary>
     /// <remarks>A cleanup normally compacts twice, before and after deleting; a per-batch compaction rewrote the whole database each time.</remarks>

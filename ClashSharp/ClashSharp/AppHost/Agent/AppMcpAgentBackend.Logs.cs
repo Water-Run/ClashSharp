@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Threading;
 using ClashSharp.ApplicationModel.Agent;
 using ClashSharp.Model;
+using ClashSharp.Service;
 
 namespace ClashSharp.Hosting.Agent;
 
@@ -24,7 +25,15 @@ internal sealed partial class AppMcpAgentBackend
             truncated = row.IsTruncated || row.Record.Level.Length > 32 || row.Record.Source.Length > 128
                 || row.Record.Message.Length > 1024 || row.Record.Detail.Length > 1024
         }).ToArray();
-        return Success(new { process_started_at = processStarted, session_only = true, diagnostics });
+        LogStorageService.LogStorageMetrics metrics = repositories.Logs.CaptureMetrics();
+        var storage = new
+        {
+            pending_log_entries = metrics.PendingLogEntries,
+            deferred_log_entries = metrics.DeferredLogEntries,
+            size_cleanup_compactions = metrics.SizeCleanupCompactions,
+            pruned_connection_rows = metrics.PrunedConnectionRows,
+        };
+        return Success(new { process_started_at = processStarted, session_only = true, storage, diagnostics });
     }
 
     private McpToolResponse ReadLogHistorySummaries(JsonElement args, int limit, CancellationToken token)

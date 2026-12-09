@@ -26,6 +26,11 @@ public sealed partial class ProductionDataGenerationTests
         Assert.False(response.IsError ?? false, response.StructuredContent?.GetRawText());
         JsonElement content = response.StructuredContent!.Value;
         Assert.True(content.GetProperty("session_only").GetBoolean());
+        JsonElement storage = content.GetProperty("storage");
+        Assert.Equal(0, storage.GetProperty("pending_log_entries").GetInt32());
+        Assert.True(storage.GetProperty("deferred_log_entries").GetInt64() >= 0);
+        Assert.True(storage.GetProperty("size_cleanup_compactions").GetInt64() >= 0);
+        Assert.True(storage.GetProperty("pruned_connection_rows").GetInt64() >= 0);
         JsonElement current = Assert.Single(content.GetProperty("diagnostics").EnumerateArray(),
             row => row.GetProperty("source").GetString() == "FixtureLog");
         Assert.Equal("core.connection_failed", current.GetProperty("message").GetString());
