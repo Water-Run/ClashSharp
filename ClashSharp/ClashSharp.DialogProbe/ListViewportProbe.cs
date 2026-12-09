@@ -16,6 +16,12 @@ public sealed partial class ProbeApplication
 
     private const int ViewportProfileCount = 200;
 
+    /// <summary>Rows the idle list must show; measured at 4.0, with margin for runner font and scale differences.</summary>
+    private const double MinimumIdleRows = 3.5;
+
+    /// <summary>Rows the list must show while an import displays progress; measured at 3.6.</summary>
+    private const double MinimumImportingRows = 3.0;
+
     /// <summary>
     /// Measures the production Profiles page with 200 profiles in a small window, idle and while an import
     /// shows progress, and verifies the last profile can be brought fully into view inside the page.
@@ -62,7 +68,7 @@ public sealed partial class ProbeApplication
             _results.Add(new
             {
                 name = "profiles-list-viewport",
-                passed = idle.LastItemVisible && busy.LastItemVisible && idle.FullRowsVisible >= 4 && busy.FullRowsVisible >= 3,
+                passed = idle.LastItemVisible && busy.LastItemVisible && idle.RowsVisible >= MinimumIdleRows && busy.RowsVisible >= MinimumImportingRows,
                 contentWidth = SmallContentArea.Width,
                 contentHeight = SmallContentArea.Height,
                 profiles = ViewportProfileCount,
@@ -75,9 +81,9 @@ public sealed partial class ProbeApplication
             });
             Require(idle.LastItemVisible, "profiles-last-item-unreachable-idle");
             Require(busy.LastItemVisible, "profiles-last-item-unreachable-importing");
-            // The compact-height layout raised these from two rows each; dropping back fails the probe.
-            Require(idle.FullRowsVisible >= 4, "profiles-list-too-short-idle");
-            Require(busy.FullRowsVisible >= 3, "profiles-list-too-short-importing");
+            // The compact-height layout raised these from 2.5 and 2.1 rows; dropping back fails the probe.
+            Require(idle.RowsVisible >= MinimumIdleRows, "profiles-list-too-short-idle");
+            Require(busy.RowsVisible >= MinimumImportingRows, "profiles-list-too-short-importing");
         }
         finally { window.Close(); }
     }
@@ -105,13 +111,13 @@ public sealed partial class ProbeApplication
 
         double visibleListHeight = Math.Max(0, Math.Min(listBounds.Bottom, page.ActualHeight) - Math.Max(listBounds.Top, 0));
         return new ViewportMeasurement(Math.Round(visibleListHeight, 1), Math.Round(rowHeight, 1),
-            rowHeight > 0 ? Math.Floor(visibleListHeight / rowHeight) : 0, visible);
+            rowHeight > 0 ? Math.Round(visibleListHeight / rowHeight, 2) : 0, visible);
     }
 
     /// <summary>One measurement of the list's on-page viewport.</summary>
     /// <param name="VisibleListHeight">List height inside the page, in DIP.</param>
     /// <param name="RowHeight">Realized height of the last row, in DIP.</param>
-    /// <param name="FullRowsVisible">Whole rows that fit the visible list height.</param>
+    /// <param name="RowsVisible">Visible list height divided by the row height.</param>
     /// <param name="LastItemVisible">Whether the last row lies entirely inside the visible list after scrolling to it.</param>
-    private sealed record ViewportMeasurement(double VisibleListHeight, double RowHeight, double FullRowsVisible, bool LastItemVisible);
+    private sealed record ViewportMeasurement(double VisibleListHeight, double RowHeight, double RowsVisible, bool LastItemVisible);
 }

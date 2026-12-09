@@ -34,7 +34,7 @@ The ordinary page-operation tests cover command lifetime and cancellation separa
 The list-viewport check renders the production Profiles markup with 200 isolated profiles in an
 800×552 DIP content area, the client area of the 800×600 minimum window below its title bar; the
 navigation pane is not modeled. It records the visible list height and rows while idle and while an
-import shows progress, requires at least four and three whole rows, and requires the last profile to be
+import shows progress, requires at least 3.5 and 3.0 visible rows (measured 4.0 and 3.6), and requires the last profile to be
 fully inside the list after scrolling to it.
 `ProductAssemblyPath` can point to an explicitly built product assembly; the default is
 the normal Release x64 output. A plain assembly reference avoids merging two executable
