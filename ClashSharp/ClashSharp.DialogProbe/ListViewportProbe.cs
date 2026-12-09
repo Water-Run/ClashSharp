@@ -1,0 +1,117 @@
+extern alias Product;
+
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
+using Windows.Graphics;
+using V = Product::ClashSharp.ViewModel;
+
+namespace ClashSharp.DialogProbe;
+
+public sealed partial class ProbeApplication
+{
+    /// <summary>Content area of an 800×600 window after the 48 DIP title bar; the navigation pane is not modeled.</summary>
+    private static readonly Size SmallContentArea = new(800, 552);
+
+    private const int ViewportProfileCount = 200;
+
+    /// <summary>
+    /// Measures the production Profiles page with 200 profiles in a small window, idle and while an import
+    /// shows progress, and verifies the last profile can be brought fully into view inside the page.
+    /// </summary>
+    /// <param name="output">Directory receiving the captures.</param>
+    /// <remarks>Runs after <see cref="CheckImportPagesAsync"/>, which merges the production resources.</remarks>
+    private async Task CheckProfilesViewportAsync(string output)
+    {
+        IReadOnlyDictionary<string, string> strings = Product::ClashSharp.Strings.LocalizationResources.Translations[ClashSharp.Model.AppLanguage.SimplifiedChinese];
+        string Text(string key) => strings.GetValueOrDefault(key, key);
+        ImportCatalog catalog = new(ViewportProfileCount - 1);
+        ProbeSink sink = new();
+        V.ProfilesViewModel profiles = new(Text, catalog, catalog, () => "builtin-direct", sink, new V.ModelDisplayMapper(static text => text), catalog);
+        await profiles.LoadAsync(CancellationToken.None);
+        Require(profiles.Profiles.Count == ViewportProfileCount, "viewport-fixture-profiles-not-loaded");
+        Page page = ReadPage("Profiles", profiles);
+        Window window = new() { Content = page, Title = "Clash# isolated list viewport validation" };
+        window.Activate();
+        try
+        {
+            await WaitAsync(() => page.XamlRoot is not null && page.ActualWidth > 0);
+            double scale = page.XamlRoot.RasterizationScale;
+            window.AppWindow.ResizeClient(new SizeInt32((int)(SmallContentArea.Width * scale), (int)(SmallContentArea.Height * scale)));
+            await WaitAsync(() => Math.Abs(page.ActualHeight - SmallContentArea.Height) < 2);
+            ListView list = (ListView)page.FindName("ProfilesList");
+
+            ViewportMeasurement idle = await MeasureLastItemAsync(page, list, profiles.Profiles[^1], output, "profiles-viewport-idle");
+            foreach (string name in new[] { "SubscriptionImportUrl", "SubscriptionImportName", "ImportSubscriptionButton" })
+            {
+                FrameworkElement control = (FrameworkElement)page.FindName(name);
+                Rect bounds = control.TransformToVisual(page).TransformBounds(new Rect(0, 0, control.ActualWidth, control.ActualHeight));
+                Require(control.ActualWidth >= 90 && bounds.Left >= 0 && bounds.Right <= page.ActualWidth + 1, $"compact-import-control-clipped:{name}");
+            }
+
+            profiles.SubscriptionUri = "https://example.invalid/subscription";
+            profiles.SubscriptionName = "示例订阅";
+            Task importing = profiles.ImportSubscriptionAsync(CancellationToken.None);
+            await WaitAsync(() => profiles.IsImporting);
+            ViewportMeasurement busy = await MeasureLastItemAsync(page, list, profiles.Profiles[^1], output, "profiles-viewport-importing");
+            catalog.Pending.SetResult(new("subscription-fixture", "示例订阅", "fixture.yaml", 1, 1, "Imported"));
+            await importing;
+
+            Require(sink.Errors.Count == 0, "unexpected-presentation-error");
+            _results.Add(new
+            {
+                name = "profiles-list-viewport",
+                passed = idle.LastItemVisible && busy.LastItemVisible && idle.FullRowsVisible >= 4 && busy.FullRowsVisible >= 3,
+                contentWidth = SmallContentArea.Width,
+                contentHeight = SmallContentArea.Height,
+                profiles = ViewportProfileCount,
+                idle,
+                importing = busy,
+                productionMarkup = true,
+                productionViewModels = true,
+                navigationPaneModeled = false,
+                nativeInputInjected = false,
+            });
+            Require(idle.LastItemVisible, "profiles-last-item-unreachable-idle");
+            Require(busy.LastItemVisible, "profiles-last-item-unreachable-importing");
+            // The compact-height layout raised these from two rows each; dropping back fails the probe.
+            Require(idle.FullRowsVisible >= 4, "profiles-list-too-short-idle");
+            Require(busy.FullRowsVisible >= 3, "profiles-list-too-short-importing");
+        }
+        finally { window.Close(); }
+    }
+
+    private static async Task<ViewportMeasurement> MeasureLastItemAsync(Page page, ListView list, object last, string output, string capture)
+    {
+        list.ScrollIntoView(last, ScrollIntoViewAlignment.Leading);
+        await Task.Delay(250);
+        page.UpdateLayout();
+        list.ScrollIntoView(last, ScrollIntoViewAlignment.Leading);
+        await Task.Delay(250);
+        page.UpdateLayout();
+        await CapturePageAsync(page, output, capture);
+
+        Rect listBounds = list.TransformToVisual(page).TransformBounds(new Rect(0, 0, list.ActualWidth, list.ActualHeight));
+        ListViewItem? container = list.ContainerFromItem(last) as ListViewItem;
+        double rowHeight = container?.ActualHeight ?? 0;
+        bool visible = false;
+        if (container is not null)
+        {
+            Rect item = container.TransformToVisual(page).TransformBounds(new Rect(0, 0, container.ActualWidth, container.ActualHeight));
+            double viewportBottom = Math.Min(listBounds.Bottom, page.ActualHeight);
+            visible = item.Height > 0 && item.Top >= listBounds.Top - 1 && item.Bottom <= viewportBottom + 1;
+        }
+
+        double visibleListHeight = Math.Max(0, Math.Min(listBounds.Bottom, page.ActualHeight) - Math.Max(listBounds.Top, 0));
+        return new ViewportMeasurement(Math.Round(visibleListHeight, 1), Math.Round(rowHeight, 1),
+            rowHeight > 0 ? Math.Floor(visibleListHeight / rowHeight) : 0, visible);
+    }
+
+    /// <summary>One measurement of the list's on-page viewport.</summary>
+    /// <param name="VisibleListHeight">List height inside the page, in DIP.</param>
+    /// <param name="RowHeight">Realized height of the last row, in DIP.</param>
+    /// <param name="FullRowsVisible">Whole rows that fit the visible list height.</param>
+    /// <param name="LastItemVisible">Whether the last row lies entirely inside the visible list after scrolling to it.</param>
+    private sealed record ViewportMeasurement(double VisibleListHeight, double RowHeight, double FullRowsVisible, bool LastItemVisible);
+}

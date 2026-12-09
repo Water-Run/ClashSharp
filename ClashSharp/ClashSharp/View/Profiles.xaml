@@ -18,6 +18,34 @@
         <converters:PageStatusSeverityConverter x:Key="PageStatusSeverityConverter" />
     </Page.Resources>
     <Grid Padding="{StaticResource ClashPagePadding}">
+        <VisualStateManager.VisualStateGroups>
+            <!-- At the 800x600 minimum window the stacked cards left the profile list two rows high. A short
+                 window drops the descriptive subtitle, joins the subscription name and import action to the
+                 address row and tightens spacing; every value and action stays on the page. -->
+            <VisualStateGroup x:Name="PageHeightStates">
+                <VisualState x:Name="RegularHeight">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowHeight="760" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+                <VisualState x:Name="CompactHeight">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowHeight="0" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="DescriptionText.Visibility" Value="Collapsed" />
+                        <Setter Target="CurrentProfileCard.Margin" Value="0,8,0,0" />
+                        <Setter Target="SubscriptionImportUrl.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="SubscriptionImportNameRow.(Grid.Row)" Value="0" />
+                        <Setter Target="SubscriptionImportNameRow.(Grid.Column)" Value="1" />
+                        <Setter Target="SubscriptionImportNameRow.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="SubscriptionImportNameRow.Width" Value="340" />
+                        <Setter Target="SubscriptionImportNameRow.Margin" Value="8,0,0,0" />
+                        <Setter Target="ProfileCommands.Margin" Value="0,4,0,0" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -32,7 +60,7 @@
         </StackPanel>
 
         <!-- Current profile summary, then the subscription import card directly below it. -->
-        <Grid Grid.Row="1" Margin="0,16,0,0" Style="{StaticResource ClashSettingsCardStyle}" ColumnSpacing="16">
+        <Grid x:Name="CurrentProfileCard" Grid.Row="1" Margin="0,16,0,0" Style="{StaticResource ClashSettingsCardStyle}" ColumnSpacing="16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -53,22 +81,31 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <FontIcon Glyph="&#xE896;" Style="{StaticResource ClashCardIconStyle}" Margin="2,0,2,0" AutomationProperties.AccessibilityView="Raw" />
             <TextBlock Grid.Column="1" Text="{Binding ImportSubscriptionText}" Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
-            <TextBox x:Name="SubscriptionImportUrl" Grid.Row="1" Grid.Column="1" PlaceholderText="{Binding ImportUrlPlaceholderText}" Text="{Binding SubscriptionUri, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanImport}"
-                     AutomationProperties.Name="{Binding ImportSubscriptionText}" />
-            <Grid Grid.Row="2" Grid.Column="1" ColumnSpacing="8">
+            <Grid x:Name="SubscriptionImportInputs" Grid.Row="1" Grid.Column="1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBox x:Name="SubscriptionImportName" PlaceholderText="{Binding ImportNameText}" Text="{Binding SubscriptionName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanImport}"
-                         AutomationProperties.Name="{Binding ImportNameText}" />
-                <Button x:Name="ImportSubscriptionButton" Grid.Column="1" Content="{Binding ImportActionText}" MinWidth="96" Style="{StaticResource AccentButtonStyle}" IsEnabled="{Binding CanImport}" Click="ImportSubscriptionButton_Click" />
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBox x:Name="SubscriptionImportUrl" Grid.ColumnSpan="2" PlaceholderText="{Binding ImportUrlPlaceholderText}" Text="{Binding SubscriptionUri, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanImport}"
+                         AutomationProperties.Name="{Binding ImportSubscriptionText}" />
+                <Grid x:Name="SubscriptionImportNameRow" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="SubscriptionImportName" PlaceholderText="{Binding ImportNameText}" Text="{Binding SubscriptionName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanImport}"
+                             AutomationProperties.Name="{Binding ImportNameText}" />
+                    <Button x:Name="ImportSubscriptionButton" Grid.Column="1" Content="{Binding ImportActionText}" MinWidth="96" Style="{StaticResource AccentButtonStyle}" IsEnabled="{Binding CanImport}" Click="ImportSubscriptionButton_Click" />
+                </Grid>
             </Grid>
-            <StackPanel Grid.Row="3" Grid.Column="1" Spacing="6" Visibility="{Binding IsImporting, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <StackPanel Grid.Row="2" Grid.Column="1" Spacing="6" Visibility="{Binding IsImporting, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <ProgressBar IsIndeterminate="{Binding IsImporting}" AutomationProperties.Name="{Binding ImportProgressText}" />
                 <TextBlock Text="{Binding ImportProgressText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
             </StackPanel>

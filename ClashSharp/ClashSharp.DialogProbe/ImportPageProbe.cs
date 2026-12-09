@@ -161,6 +161,14 @@ public sealed partial class ProbeApplication
     {
         private readonly List<M.ProfileSubscriptionLink> _links = [];
         private readonly List<M.ConfigurationProfile> _profiles = [new("builtin-direct", "内置直连", "Clash#", "可用", DateTimeOffset.Now, 0, 1, true)];
+
+        public ImportCatalog(int additionalProfiles = 0)
+        {
+            for (int index = 1; index <= additionalProfiles; index++)
+            {
+                _profiles.Add(new($"fixture-{index:D3}", $"示例配置 {index:D3}", "订阅", "可用", DateTimeOffset.Now, index, index * 3, false));
+            }
+        }
         public TaskCompletionSource<M.ProfileImportResult> Pending { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public IReadOnlyList<M.ConfigurationProfile> GetProfiles() => _profiles;
         public IReadOnlyList<M.ProfileSubscriptionLink> GetSubscriptionLinks() => _links;
