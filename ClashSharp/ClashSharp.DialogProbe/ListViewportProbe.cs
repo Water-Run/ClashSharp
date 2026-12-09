@@ -156,6 +156,80 @@ public sealed partial class ProbeApplication
         finally { window.Close(); }
     }
 
+    /// <summary>
+    /// Measures the production Triggers page with many triggers in the minimum-window content area and
+    /// verifies the last trigger can be brought fully into view (audit item P2-UI-01).
+    /// </summary>
+    /// <param name="output">Directory receiving the capture.</param>
+    private async Task CheckTriggersViewportAsync(string output)
+    {
+        IReadOnlyDictionary<string, string> strings = Product::ClashSharp.Strings.LocalizationResources.Translations[ClashSharp.Model.AppLanguage.SimplifiedChinese];
+        ProbeSink sink = new();
+        V.TriggersViewModel triggers = new(key => strings.GetValueOrDefault(key, key), new FixtureTriggerStore(TriggerViewportCount), new FixtureTriggerSettings(), sink);
+        Require(await triggers.LoadAsync(CancellationToken.None) && triggers.TriggerTasks.Count == TriggerViewportCount, "viewport-fixture-triggers-not-loaded");
+        Page page = ReadPage("Triggers", triggers);
+        Window window = new() { Content = page, Title = "Clash# isolated triggers viewport validation" };
+        window.Activate();
+        try
+        {
+            await WaitAsync(() => page.XamlRoot is not null && page.ActualWidth > 0);
+            double scale = page.XamlRoot.RasterizationScale;
+            window.AppWindow.ResizeClient(new SizeInt32((int)(SmallContentArea.Width * scale), (int)(SmallContentArea.Height * scale)));
+            await WaitAsync(() => Math.Abs(page.ActualHeight - SmallContentArea.Height) < 2);
+            ListView list = Descendants<ListView>(page).First(candidate => ReferenceEquals(candidate.ItemsSource, triggers.TriggerTasks));
+            ViewportMeasurement measured = await MeasureLastItemAsync(page, list, triggers.TriggerTasks[^1], output, "triggers-viewport");
+            int realized = Enumerable.Range(0, triggers.TriggerTasks.Count).Count(index => list.ContainerFromIndex(index) is not null);
+            Require(sink.Errors.Count == 0, "unexpected-presentation-error");
+            _results.Add(new
+            {
+                name = "triggers-list-viewport",
+                passed = measured.LastItemVisible && realized < TriggerViewportCount,
+                contentWidth = SmallContentArea.Width,
+                contentHeight = SmallContentArea.Height,
+                triggers = TriggerViewportCount,
+                measured,
+                realizedContainers = realized,
+                navigationPaneModeled = false,
+                nativeInputInjected = false,
+            });
+            Require(measured.LastItemVisible, "triggers-last-item-unreachable");
+            // Before the list owned scrolling every trigger card was realized and scroll-into-view did nothing.
+            Require(realized < TriggerViewportCount, "triggers-list-not-virtualized");
+        }
+        finally { window.Close(); }
+    }
+
+    private const int TriggerViewportCount = 60;
+
+    private sealed class FixtureTriggerStore : ClashSharp.ApplicationModel.Triggers.ITriggerDefinitionStore
+    {
+        internal FixtureTriggerStore(int count)
+        {
+            Current = new ClashSharp.ApplicationModel.Triggers.TriggerDefinitionCatalog(1, Enumerable.Range(1, count).Select(index =>
+                new ClashSharp.ApplicationModel.Triggers.TriggerDefinitionCatalogItem(new ClashSharp.Model.Triggers.TriggerTaskDefinition(
+                    $"trigger-{index:D3}", index, $"示例触发器 {index:D3}", index % 3 != 0,
+                    [new ClashSharp.Model.Triggers.TriggerCondition("event", ClashSharp.Model.Triggers.TriggerConditionKind.Event,
+                        new ClashSharp.Model.Triggers.EventConditionParameters(ClashSharp.Model.Triggers.TriggerEventKind.AppEntered))],
+                    [new ClashSharp.Model.Triggers.TriggerAction(ClashSharp.Model.Triggers.TriggerActionKind.SendNotification,
+                        new ClashSharp.Model.Triggers.NotificationActionParameters("示例通知"))]), null)), []);
+        }
+
+        public ClashSharp.ApplicationModel.Triggers.TriggerDefinitionCatalog Current { get; }
+
+        public Task<ClashSharp.ApplicationModel.Triggers.TriggerPersistenceResult<ClashSharp.ApplicationModel.Triggers.TriggerDefinitionCatalog>> ReadAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(ClashSharp.ApplicationModel.Triggers.TriggerPersistenceResult.Succeeded(Current));
+
+        public Task<ClashSharp.ApplicationModel.Triggers.TriggerPersistenceResult<ClashSharp.ApplicationModel.Triggers.TriggerDefinitionCatalog>> ReplaceAsync(
+            ClashSharp.ApplicationModel.Triggers.TriggerCatalogVersion expectedVersion,
+            IReadOnlyList<ClashSharp.Model.Triggers.TriggerTaskDefinition> definitions,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    private sealed class FixtureTriggerSettings : V.ITriggerPresentationSettings
+    {
+        public bool IsEnabled => true;
+    }
+
     private sealed class FixtureConnections(int count) : V.IActiveConnectionClient
     {
         private readonly ClashSharp.Model.ActiveConnection[] _rows = [.. Enumerable.Range(1, count).Select(index => new ClashSharp.Model.ActiveConnection(

@@ -50,7 +50,13 @@
                            Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="WrapWholeWords"
                            Visibility="{Binding HasError, Converter={StaticResource BooleanToVisibilityConverter}}" />
             </StackPanel>
-            <ScrollViewer Grid.Row="2" Background="Transparent" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <!-- The list owns scrolling, so long trigger lists virtualize and scroll-into-view reaches every
+                 trigger; the add card follows the last trigger as the list footer. -->
+            <Grid Grid.Row="2" RowSpacing="10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
                 <StackPanel Spacing="10">
                     <ProgressRing
                         IsActive="{Binding IsBusy}"
@@ -61,77 +67,79 @@
                         HorizontalAlignment="Center"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                    <ListView ItemsSource="{Binding TriggerTasks}" SelectionMode="None" IsEnabled="{Binding CanEditTriggers}">
-                        <ListView.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Style="{StaticResource ClashSectionRowStyle}" Margin="0,0,0,10" ColumnSpacing="12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Spacing="8">
-                                        <Grid ColumnSpacing="10">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{Binding Name}" Style="{ThemeResource BodyStrongTextBlockStyle}"
-                                                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
-                                                       ToolTipService.ToolTip="{Binding Name}" />
-                                            <ToggleSwitch
-                                                Grid.Column="1"
-                                                IsOn="{Binding IsEnabled, Mode=OneWay}"
-                                                AutomationProperties.Name="{Binding EnabledText}"
-                                                Tag="{Binding}"
-                                                Toggled="TriggerEnabledToggle_Toggled"
-                                                MinWidth="0"
-                                                OnContent="{x:Null}"
-                                                OffContent="{x:Null}" />
-                                        </Grid>
-                                        <StackPanel Spacing="2">
-                                            <TextBlock Text="{Binding ConditionsLabel}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                            <TextBlock Text="{Binding ConditionsSummary}" Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" TextWrapping="WrapWholeWords" />
-                                        </StackPanel>
-                                        <StackPanel Spacing="2">
-                                            <TextBlock Text="{Binding ActionsLabel}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                            <TextBlock Text="{Binding ActionsSummary}" Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" TextWrapping="WrapWholeWords" />
-                                        </StackPanel>
-                                        <Grid ColumnSpacing="6">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                            <TextBlock Text="{Binding LastTriggeredLabel}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                            <TextBlock Grid.Column="1" Text="{Binding LastTriggeredSummary}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                                        </Grid>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
-                                        <Button Tag="{Binding}" Click="EditTriggerButton_Click" AutomationProperties.Name="{Binding EditText}" ToolTipService.ToolTip="{Binding EditText}"><FontIcon Glyph="&#xE70F;" FontSize="14" /></Button>
-                                        <Button Tag="{Binding}" Click="MoreTriggerActionsButton_Click" AutomationProperties.Name="{Binding MoreActionsText}" ToolTipService.ToolTip="{Binding MoreActionsText}"><FontIcon Glyph="&#xE712;" FontSize="14" /></Button>
-                                    </StackPanel>
-                                </Grid>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
-                    <Button x:Name="AddTriggerButton"
-                        HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Stretch"
-                        Padding="16"
-                        CornerRadius="8"
-                        AutomationProperties.Name="{Binding AddTriggerText}"
-                        Click="AddTriggerCardButton_Click"
-                        IsEnabled="{Binding CanEditTriggers}">
-                        <Grid ColumnSpacing="12" MinHeight="44">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <FontIcon Glyph="&#xE710;" FontSize="20" Width="28" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding AddTriggerText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                <TextBlock Text="{Binding AddDescriptionText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="WrapWholeWords" />
-                            </StackPanel>
-                        </Grid>
-                    </Button>
                 </StackPanel>
-            </ScrollViewer>
+                <ListView Grid.Row="1" ItemsSource="{Binding TriggerTasks}" SelectionMode="None" IsEnabled="{Binding CanEditTriggers}">
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Style="{StaticResource ClashSectionRowStyle}" Margin="0,0,0,10" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="8">
+                                    <Grid ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Name}" Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                                   ToolTipService.ToolTip="{Binding Name}" />
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            IsOn="{Binding IsEnabled, Mode=OneWay}"
+                                            AutomationProperties.Name="{Binding EnabledText}"
+                                            Tag="{Binding}"
+                                            Toggled="TriggerEnabledToggle_Toggled"
+                                            MinWidth="0"
+                                            OnContent="{x:Null}"
+                                            OffContent="{x:Null}" />
+                                    </Grid>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding ConditionsLabel}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="{Binding ConditionsSummary}" Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" TextWrapping="WrapWholeWords" />
+                                    </StackPanel>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding ActionsLabel}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="{Binding ActionsSummary}" Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" TextWrapping="WrapWholeWords" />
+                                    </StackPanel>
+                                    <Grid ColumnSpacing="6">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding LastTriggeredLabel}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding LastTriggeredSummary}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+                                    <Button Tag="{Binding}" Click="EditTriggerButton_Click" AutomationProperties.Name="{Binding EditText}" ToolTipService.ToolTip="{Binding EditText}"><FontIcon Glyph="&#xE70F;" FontSize="14" /></Button>
+                                    <Button Tag="{Binding}" Click="MoreTriggerActionsButton_Click" AutomationProperties.Name="{Binding MoreActionsText}" ToolTipService.ToolTip="{Binding MoreActionsText}"><FontIcon Glyph="&#xE712;" FontSize="14" /></Button>
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                    <ListView.Footer>
+                        <Button x:Name="AddTriggerButton"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch"
+                            Padding="16"
+                            CornerRadius="8"
+                            AutomationProperties.Name="{Binding AddTriggerText}"
+                            Click="AddTriggerCardButton_Click"
+                            IsEnabled="{Binding CanEditTriggers}">
+                            <Grid ColumnSpacing="12" MinHeight="44">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE710;" FontSize="20" Width="28" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding AddTriggerText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Text="{Binding AddDescriptionText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="WrapWholeWords" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                    </ListView.Footer>
+                </ListView>
+            </Grid>
         </Grid>
 
         <Grid

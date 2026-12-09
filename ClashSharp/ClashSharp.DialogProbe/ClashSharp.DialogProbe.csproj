@@ -31,6 +31,7 @@
     <Content Include="..\ClashSharp\View\Profiles.xaml" Link="ImportUi\Profiles.xaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\ClashSharp\View\Links.xaml" Link="ImportUi\Links.xaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\ClashSharp\View\Connections.xaml" Link="ImportUi\Connections.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\ClashSharp\View\Triggers.xaml" Link="ImportUi\Triggers.xaml" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="..\ClashSharp\Presentation\Dialogs\DialogPresentationGate.cs" Link="Dialogs\DialogPresentationGate.cs" />
     <Compile Include="..\ClashSharp\Presentation\Dialogs\DialogRootPresentationBinding.cs" Link="Dialogs\DialogRootPresentationBinding.cs" />
     <Compile Include="..\ClashSharp\Presentation\Dialogs\WindowDialogCoordinator.cs" Link="Dialogs\WindowDialogCoordinator.cs" />

@@ -46,6 +46,10 @@ tile, and Toggle runs the tile's own command.
 The Connections viewport check renders the production Connections markup with 200 isolated connections in
 the same 800×552 DIP area and requires at least 3.0 visible rows (measured 3.46) with the last connection
 fully reachable. Text scaling is not modeled.
+
+The Triggers viewport check loads 60 triggers through the production Triggers markup and ViewModel in the same
+area and requires the last trigger to be fully reachable after scrolling to it and fewer containers than triggers
+to be realized, proving the list virtualizes.
 `ProductAssemblyPath` can point to an explicitly built product assembly; the default is
 the normal Release x64 output. A plain assembly reference avoids merging two executable
 PRI resource maps. The metadata forwarder is limited to this test executable.
