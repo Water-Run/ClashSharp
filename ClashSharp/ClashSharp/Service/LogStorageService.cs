@@ -35,6 +35,14 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
     private readonly RepositoryOperationLifetime _operations;
     private readonly object _disposalLock = new();
     private readonly string _connectionString;
+
+    /// <summary>Connection string for paths that run concurrently with each other or with the writer.</summary>
+    /// <remarks>
+    /// Pooled connections are used only under the writer monitor. Concurrent first reads on a fresh pool were
+    /// observed receiving a pooled connection another reader was still using ("cannot start a transaction
+    /// within a transaction"), so reads and schema creation open their own unpooled connection.
+    /// </remarks>
+    private readonly string _unpooledConnectionString;
     private Task? _disposeTask;
 
     /// <summary>Writer monitor serializing this service's SQLite writes, maintenance and export; reads never take it.</summary>
@@ -89,6 +97,7 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
             DataSource = _databasePath,
             Mode = SqliteOpenMode.ReadWriteCreate,
         }.ToString();
+        _unpooledConnectionString = new SqliteConnectionStringBuilder(_connectionString) { Pooling = false }.ToString();
         _operations = new RepositoryOperationLifetime(this);
     }
 
@@ -1309,7 +1318,7 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
             }
 
             EnsureDatabaseDirectoryExists();
-            using SqliteConnection connection = OpenConnection();
+            using SqliteConnection connection = OpenUnpooledConnection();
             LogStorageSchema.EnsureCreated(connection);
             _isInitialized = true;
         }
@@ -1320,7 +1329,7 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
     private ReadSnapshot OpenReadSnapshot()
     {
         EnsureInitialized();
-        SqliteConnection connection = OpenConnection();
+        SqliteConnection connection = OpenUnpooledConnection();
         try
         {
             return new ReadSnapshot(connection);
@@ -1366,6 +1375,15 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
         {
             Directory.CreateDirectory(dataDirectory);
         }
+    }
+
+    /// <summary>Opens a connection that no other operation can receive from the pool.</summary>
+    /// <returns>An open connection owned by the caller.</returns>
+    private SqliteConnection OpenUnpooledConnection()
+    {
+        SqliteConnection connection = new(_unpooledConnectionString);
+        connection.Open();
+        return connection;
     }
 
     /// <summary>Opens a SQLite connection to the configured database path.</summary>

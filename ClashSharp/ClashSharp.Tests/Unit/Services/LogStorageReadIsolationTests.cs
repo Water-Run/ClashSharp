@@ -84,7 +84,7 @@ public sealed partial class LogStorageServiceTests
     [Fact]
     public async Task ConcurrentFirstReads_CreateTheSchemaOnceAndAllSucceed()
     {
-        for (int round = 0; round < 5; round++)
+        for (int round = 0; round < 200; round++)
         {
             using TempDatabase database = new();
             await using LogStorageService storage = new(database.Path, static () => "profile-a");
@@ -138,6 +138,39 @@ public sealed partial class LogStorageServiceTests
 
         Assert.True(storage.GetStorageSummary().DatabaseSizeBytes <= target);
         Assert.True(Volatile.Read(ref completedReads) > 0);
+    }
+
+    /// <summary>
+    /// Verifies concurrent readers and a writer never share a database connection: each read opens its own
+    /// transaction on a connection no other operation is using at the same time.
+    /// </summary>
+    [Fact]
+    public async Task ConcurrentReadsAndWrites_NeverShareAConnection()
+    {
+        using TempDatabase database = new();
+        await using LogStorageService storage = new(database.Path, static () => "profile-a");
+        storage.AppendLog("Info", "Stress", "initialize", null);
+        using Barrier start = new(9);
+        Task writer = Task.Run(() =>
+        {
+            start.SignalAndWait(TestTimeouts.Completion);
+            for (int index = 0; index < 400; index++)
+            {
+                storage.AppendLog("Info", "Stress", "write " + index.ToString(CultureInfo.InvariantCulture), null);
+            }
+        });
+        Task[] readers = [.. Enumerable.Range(0, 8).Select(reader => Task.Run(() =>
+        {
+            start.SignalAndWait(TestTimeouts.Completion);
+            for (int index = 0; index < 400; index++)
+            {
+                _ = reader % 2 == 0 ? storage.GetLogs(20).Count : storage.GetStorageSummary().LogCount;
+            }
+        }))];
+
+        await Task.WhenAll([writer, .. readers]).WaitAsync(TestTimeouts.Completion);
+
+        Assert.Equal(401, storage.GetStorageSummary().LogCount);
     }
 
     private static object ReadWriterMonitor(LogStorageService storage)
