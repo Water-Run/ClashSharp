@@ -85,3 +85,11 @@ Windows Server 2025 作业已通过只读载荷检查，回执制品为 `1637854
 数据包的导入、回滚和故障恢复测试现持有排他租约，并从产品入口操作临时数据。设置页测试使用与已安装应用相同的全量数据替换和分组重置入口。旧测试构造函数曾允许两个入口为空，会进入发货版本无法调用的回退分支。该分支和仅验证它的页面用例已退役。保留的事务协调器故障矩阵覆盖提交、补偿、回滚和清理失败，生产页面与设置权威的集成用例覆盖已提交后的取消、注册结果、排队、重试和页面显示。
 
 逐项比对检查点 CI 与重构后主测试的 TRX，原有 7,357 项中退役了 34 项旧页面回退用例，新增 5 项生产页面行为用例，另有一项架构测试更名并扩展到四个 xUnit 项目。重构后共 7,328 项。事务故障的断言见[设置重置协调器测试](../../ClashSharp/ClashSharp.Tests/Unit/Settings/SettingsResetCoordinatorTests.cs)，实际分组重置与重试见[设置权威集成测试](../../ClashSharp/ClashSharp.Tests/Integration/GenerationSettingsAuthority.GroupResetTests.cs)，全量替换归属与恢复见[页面替换集成测试](../../ClashSharp/ClashSharp.Tests/Integration/ProductionDataGeneration.PageReplacementTests.cs)。
+
+## 恢复后的主控页重构
+
+`MasterControl.xaml.cs` 从 1,958 行缩至 537 行。页面负责加载与卸载、布局应用和命令分发。磁贴编辑器、状态栏编辑器和网络诊断对话框由各自的 presenter 管理。鼠标拖拽的输入处理和预览动画由网格控制器与预览组件管理。编辑器关闭时只在用户选择保存后提交可见磁贴顺序，模板的显式保存与删除各自持久化。
+
+释放鼠标时，排序会核对发起拖拽的页面生命周期和数据代际，再对要写入的顺序取快照。写入退出后从当前已提交布局恢复显示。页面重载数据时取消旧手势。回归用例覆盖取消编辑、模板顺序、新勾选磁贴的排列、失效页面、代际切换、排队期间顺序变化及存储失败。[排序会话测试](../../ClashSharp/ClashSharp.Tests/Unit/Presentation/MasterInfoTileReorderSessionTests.cs)和[编辑草稿测试](../../ClashSharp/ClashSharp.Tests/Unit/ViewModel/MasterControlLayoutPersistenceTests.cs)
+
+独立桌面上的原生探针验证模板名称与选中项在重新本地化后保留，拖拽预览保持按下位置的偏移，动画清理后能再次显示。实际鼠标捕获、边缘滚动、窗口外释放、触摸和笔操作仍需在已安装应用上验收。[原生检查](../../ClashSharp/ClashSharp.DialogProbe/TileLayoutProbe.cs)

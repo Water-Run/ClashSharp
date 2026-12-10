@@ -1,11 +1,57 @@
 using System.Collections.ObjectModel;
 using ClashSharp.Model;
+using ClashSharp.Presentation.Lifecycle;
 using ClashSharp.ViewModel;
 
 namespace ClashSharp.Tests.Unit.ViewModel;
 
 public sealed partial class MasterControlViewModelTests
 {
+    [Fact]
+    public async Task TileEditorUsesTemplateOrderAndAppendsNewChecksInUnfilteredListOrder()
+    {
+        FakeMasterInfoTileLayoutService store = new() { SavedLayout = ["core", "latency", "memory-usage"] };
+        MasterControlViewModel model = CreateViewModel(infoTileLayout: store);
+        await model.LoadAsync(CancellationToken.None);
+        string[] selected = ["memory-usage", "core", "latency"];
+        MasterInfoTileEditorDraft draft = new(model, () => selected);
+        Assert.Equal(store.SavedLayout, draft.GetOrder());
+
+        string[] template = ["latency", "core"];
+        draft.PreferOrder(template);
+        template[0] = "changed-after-selection";
+        Assert.Equal(["latency", "core", "memory-usage"], draft.GetOrder());
+        selected = ["memory-usage", "latency"];
+        await draft.CompleteAsync(save: true, CancellationToken.None);
+        Assert.Equal(["latency", "memory-usage"], store.SavedLayout);
+        Assert.Equal(store.SavedLayout, model.VisibleInfoTiles.Select(tile => tile.Id));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task DismissedOrCanceledTileEditorDoesNotReadOrPersistItsDraft(bool save, bool cancel)
+    {
+        FakeMasterInfoTileLayoutService store = new() { SavedLayout = ["core", "latency"] };
+        MasterControlViewModel model = CreateViewModel(infoTileLayout: store);
+        await model.LoadAsync(CancellationToken.None);
+        MasterInfoTileEditorDraft draft = new(model, () => throw new InvalidOperationException("A dismissed draft was read."));
+        using CancellationTokenSource lifetime = new();
+        if (cancel) { lifetime.Cancel(); }
+
+        if (save)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => draft.CompleteAsync(save, lifetime.Token));
+        }
+        else
+        {
+            await draft.CompleteAsync(save, lifetime.Token);
+        }
+        Assert.Equal(0, store.SaveCount);
+        Assert.Equal(["core", "latency"], store.SavedLayout);
+    }
+
     [Fact]
     public async Task InfoLayout_WaitsForStorageBeforeChangingSelection()
     {

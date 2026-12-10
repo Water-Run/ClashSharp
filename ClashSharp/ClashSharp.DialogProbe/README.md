@@ -43,6 +43,11 @@ The tile-automation check hosts a switch tile and a readout tile in the producti
 and queries their WinUI automation peers: only the switch tile reports the Toggle pattern, its state follows the
 tile, and Toggle runs the tile's own command.
 
+The tile-layout check opens a private WinUI window with the production preset picker and drag preview.
+It verifies that localization preserves the selection and typed name, that the preview follows the
+pointer anchor, and that clearing a settling animation releases it for reuse. Physical pointer capture,
+edge scrolling and dropping outside the window require manual interaction.
+
 The Connections viewport check renders the production Connections markup with 200 isolated connections in
 the same 800×552 DIP area and requires at least 3.0 visible rows (measured 3.46) with the last connection
 fully reachable. Text scaling is not modeled.

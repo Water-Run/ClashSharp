@@ -24,11 +24,10 @@ internal sealed record MasterControlPageDependencies(
     MasterControlTileActionSession TileActions,
     IStartupGuidePresenter StartupGuide,
     Func<Microsoft.UI.Xaml.XamlRoot, CancellationToken, Task> ShowStartupConflicts,
-    Func<IReadOnlyList<ProxyNode>> GetProxyNodes,
-    Func<IReadOnlyList<ProxyNode>, CancellationToken, Task<IReadOnlyList<ProxyNode>>> TestProxyLatencyAsync,
     DataPackageDialogPresenter DataPackages,
-    Action OpenSettings,
-    Func<string, string> FilterDisplayText,
+    MasterInfoTileEditorPresenter TileEditor,
+    MasterHeroStatusEditorPresenter HeroEditor,
+    MasterControlDiagnosticsPresenter Diagnostics,
     Func<Action, IDisposable> SubscribeToDataChanges,
     Func<Guid?> GetDataGenerationId);
 
@@ -40,11 +39,9 @@ internal static class MasterControlPageComposition
     /// <summary>Creates one page dependency graph from the AppHost-owned page context.</summary>
     public static MasterControlPageDependencies Create(
         PageCompositionContext context,
-        Action openSettings,
         Action<string>? navigateToPage = null)
     {
         ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(openSettings);
         AppSettingsService settings = context.Settings;
         LocalizationService localization = context.Localization;
         ApplicationActionService applicationActions = context.ApplicationActions;
@@ -132,11 +129,11 @@ internal static class MasterControlPageComposition
                     errorSink,
                     cancellationToken);
             },
-            proxyNodes.GetNodes,
-            new ProxyLatencyTesterAdapter(proxyLatency, context.Notifications).TestNodesAsync,
             new DataPackageDialogPresenter(SettingsPageComposition.CreateOperations(context), localization.GetString),
-            openSettings,
-            context.MainlandChinaTextDisplay.Apply,
+            new MasterInfoTileEditorPresenter(viewModel, localization.GetString, errorSink),
+            new MasterHeroStatusEditorPresenter(viewModel, localization.GetString, tileActions, errorSink),
+            new MasterControlDiagnosticsPresenter(viewModel, localization.GetString, errorSink, proxyNodes.GetNodes,
+                new ProxyLatencyTesterAdapter(proxyLatency, context.Notifications).TestNodesAsync, context.MainlandChinaTextDisplay.Apply),
             changed => new DataGenerationSubscription(settings, changed),
             settings.GetBoundDataGenerationId);
     }

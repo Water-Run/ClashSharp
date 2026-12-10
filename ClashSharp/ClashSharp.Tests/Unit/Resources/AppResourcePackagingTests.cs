@@ -2228,6 +2228,10 @@ public sealed class AppResourcePackagingTests
 
         string masterControlXaml = File.ReadAllText(masterControlXamlPath);
         string masterControlCode = File.ReadAllText(masterControlCodePath);
+        string editorCode = File.ReadAllText(FindSourceFile("ClashSharp", "ClashSharp", "Presentation", "Dialogs", "MasterInfoTileEditorPresenter.cs"));
+        string heroCode = File.ReadAllText(FindSourceFile("ClashSharp", "ClashSharp", "Presentation", "Dialogs", "MasterHeroStatusEditorPresenter.cs"));
+        string diagnosticsCode = File.ReadAllText(FindSourceFile("ClashSharp", "ClashSharp", "Presentation", "Dialogs", "MasterControlDiagnosticsPresenter.cs"));
+        string pointerCode = File.ReadAllText(FindSourceFile("ClashSharp", "ClashSharp", "Presentation", "Layout", "MasterInfoTilePointerReorder.cs"));
         string modeButtonXaml = File.ReadAllText(modeButtonXamlPath);
         string infoTileXaml = File.ReadAllText(infoTileXamlPath);
 
@@ -2238,13 +2242,13 @@ public sealed class AppResourcePackagingTests
         Assert.Contains("CanDragItems=\"False\"", masterControlXaml, StringComparison.Ordinal);
         Assert.Contains("IsSwipeEnabled=\"True\"", masterControlXaml, StringComparison.Ordinal);
         Assert.Contains("ItemClick=\"InfoTileGrid_ItemClick\"", masterControlXaml, StringComparison.Ordinal);
-        Assert.Contains("InfoTileGrid_PointerPressed", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("InfoTileGrid_PointerReleased", masterControlCode, StringComparison.Ordinal);
+        Assert.Contains("InfoTileGrid_PointerPressed", pointerCode, StringComparison.Ordinal);
+        Assert.Contains("InfoTileGrid_PointerReleased", pointerCode, StringComparison.Ordinal);
         Assert.DoesNotContain("EnterInfoTileEditing(", masterControlCode, StringComparison.Ordinal);
-        Assert.DoesNotContain("_fallbackHoldTimer", masterControlCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("_fallbackHoldTimer", pointerCode, StringComparison.Ordinal);
         Assert.Contains("ContextFlyout = CreateInfoTileContextMenu", masterControlCode, StringComparison.Ordinal);
-        Assert.DoesNotContain("BeginReorderPointer(", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("AnimateInfoTileReflow", masterControlCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("BeginReorderPointer(", pointerCode, StringComparison.Ordinal);
+        Assert.Contains("AnimateInfoTileReflow", pointerCode, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"HeroStatusItemGrid\"", masterControlXaml, StringComparison.Ordinal);
         Assert.Contains("ItemsSource=\"{Binding HeroStatusItems}\"", masterControlXaml, StringComparison.Ordinal);
         Assert.DoesNotContain("x:Name=\"SetHeroStatusDisplayButton\"", masterControlXaml, StringComparison.Ordinal);
@@ -2252,24 +2256,24 @@ public sealed class AppResourcePackagingTests
         Assert.DoesNotContain("Click=\"SetHeroStatusDisplayButton_Click\"", masterControlXaml, StringComparison.Ordinal);
         Assert.Contains("x:Key=\"MasterHeroStatusOptionTemplate\"", masterControlXaml, StringComparison.Ordinal);
         Assert.Contains("Text=\"{Binding Title}\"", masterControlXaml, StringComparison.Ordinal);
-        Assert.Contains("ThemedContentDialog dialog = new()", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("BuildHeroStatusEditorContent", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("foreach (MasterHeroStatusSlotViewModel slot in _viewModel.HeroStatusSlots)", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("ItemTemplate = (DataTemplate)Resources[\"MasterHeroStatusOptionTemplate\"]", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("comboBox.SetBinding(Selector.SelectedIndexProperty", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("nameof(MasterHeroStatusSlotViewModel.SelectedOptionIndex)", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("Mode = BindingMode.OneWay", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("CalculateHeroStatusEditorListHeight", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("VerticalScrollBarVisibility = ScrollBarVisibility.Auto", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("comboBox.SelectionChanged += HeroStatusSlotComboBox_SelectionChanged", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("_heroStatusSelection.TryApplySelectionAsync(", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("_heroStatusSelection.RunProgrammaticUpdate(() =>", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("_tileActions.RunAsync(_viewModel.ResetHeroStatusLayoutAsync)", masterControlCode, StringComparison.Ordinal);
+        Assert.Contains("ThemedContentDialog dialog = new()", heroCode, StringComparison.Ordinal);
+        Assert.Contains("BuildHeroStatusEditorContent", heroCode, StringComparison.Ordinal);
+        Assert.Contains("foreach (MasterHeroStatusSlotViewModel slot in _viewModel.HeroStatusSlots)", heroCode, StringComparison.Ordinal);
+        Assert.Contains("ItemTemplate = optionTemplate", heroCode, StringComparison.Ordinal);
+        Assert.Contains("comboBox.SetBinding(Selector.SelectedIndexProperty", heroCode, StringComparison.Ordinal);
+        Assert.Contains("nameof(MasterHeroStatusSlotViewModel.SelectedOptionIndex)", heroCode, StringComparison.Ordinal);
+        Assert.Contains("Mode = BindingMode.OneWay", heroCode, StringComparison.Ordinal);
+        Assert.Contains("CalculateHeroStatusEditorListHeight", heroCode, StringComparison.Ordinal);
+        Assert.Contains("VerticalScrollBarVisibility = ScrollBarVisibility.Auto", heroCode, StringComparison.Ordinal);
+        Assert.Contains("comboBox.SelectionChanged += async (sender, _) => await ApplyHeroStatusSelectionAsync(sender, lifetime)", heroCode, StringComparison.Ordinal);
+        Assert.Contains("_heroStatusSelection.TryApplySelectionAsync(", heroCode, StringComparison.Ordinal);
+        Assert.Contains("_heroStatusSelection.RunProgrammaticUpdate(() =>", heroCode, StringComparison.Ordinal);
+        Assert.Contains("_tileActions.RunAsync(_viewModel.ResetHeroStatusLayoutAsync, lifetime)", heroCode, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"EditInfoTilesLink\"", masterControlXaml, StringComparison.Ordinal);
         Assert.Contains("Content=\"{Binding EditInfoTilesText}\"", masterControlXaml, StringComparison.Ordinal);
         Assert.Contains("Click=\"EditInfoTilesButton_Click\"", masterControlXaml, StringComparison.Ordinal);
-        Assert.Contains("ProgressBar", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("DispatcherTimer", masterControlCode, StringComparison.Ordinal);
+        Assert.Contains("ProgressBar", diagnosticsCode, StringComparison.Ordinal);
+        Assert.Contains("DispatcherTimer", diagnosticsCode, StringComparison.Ordinal);
         Assert.Contains("x:Class=\"ClashSharp.Components.MasterModeButton\"", modeButtonXaml, StringComparison.Ordinal);
         Assert.Contains("x:Class=\"ClashSharp.Components.MasterInfoTile\"", infoTileXaml, StringComparison.Ordinal);
         Assert.Contains("<Button", modeButtonXaml, StringComparison.Ordinal);
@@ -2300,16 +2304,16 @@ public sealed class AppResourcePackagingTests
         Assert.Contains("TextWrapping=\"NoWrap\"", infoTileXaml, StringComparison.Ordinal);
         Assert.DoesNotContain("ToggleSwitch", infoTileXaml, StringComparison.Ordinal);
         Assert.DoesNotContain("Id == \"edit-tiles\"", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("SearchableOptionList", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("SearchPlaceholder = _viewModel.SearchInfoTilesPlaceholderText", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("MaxListHeight = CalculateInfoTilesEditorListHeight(dialogRoot, panel, optionList)", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("SearchableOptionItem", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("tile.IsVisible)));", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("Text = _viewModel.InfoTileSelectionDescriptionText", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("await _viewModel.SetVisibleInfoTileIdsAsync(", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("SettleInfoTilePreviewAsync()", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("_infoTileDragGenerationId == _getDataGenerationId()", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("_viewModel.RestoreCommittedInfoTileOrder();", masterControlCode, StringComparison.Ordinal);
+        Assert.Contains("SearchableOptionList", editorCode, StringComparison.Ordinal);
+        Assert.Contains("SearchPlaceholder = _viewModel.SearchInfoTilesPlaceholderText", editorCode, StringComparison.Ordinal);
+        Assert.Contains("MaxListHeight = CalculateInfoTilesEditorListHeight(dialogRoot, panel, optionList)", editorCode, StringComparison.Ordinal);
+        Assert.Contains("SearchableOptionItem", editorCode, StringComparison.Ordinal);
+        Assert.Contains("tile.IsVisible)));", editorCode, StringComparison.Ordinal);
+        Assert.Contains("Text = _viewModel.InfoTileSelectionDescriptionText", editorCode, StringComparison.Ordinal);
+        Assert.Contains("_tileEditor.ShowAsync(GetDialogXamlRoot(), cancellationToken)", masterControlCode, StringComparison.Ordinal);
+        Assert.Contains("SettleInfoTilePreviewAsync()", pointerCode, StringComparison.Ordinal);
+        Assert.Contains("_tileReorder.Attach();", masterControlCode, StringComparison.Ordinal);
+        Assert.Contains("viewModel.RestoreCommittedInfoTileOrder();", pointerCode, StringComparison.Ordinal);
         Assert.Contains("MasterControlTileAction.ShowStartupPrompt", masterControlCode, StringComparison.Ordinal);
         Assert.Contains("MasterControlTileAction.CheckStartupConflicts", masterControlCode, StringComparison.Ordinal);
         Assert.Contains("MasterControlTileAction.RunLatencyTest", masterControlCode, StringComparison.Ordinal);
@@ -2319,8 +2323,8 @@ public sealed class AppResourcePackagingTests
         Assert.Contains("MasterControlTileSizingPolicy.ResolveInfoTileItemWidth(availableWidth)", masterControlCode, StringComparison.Ordinal);
         Assert.Contains("UpdateInfoTileWidths", masterControlCode, StringComparison.Ordinal);
         Assert.DoesNotContain("MaxInfoTileColumns", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("double editorWidth = CalculateInfoTilesEditorWidth(dialogRoot)", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("Width = editorWidth", masterControlCode, StringComparison.Ordinal);
+        Assert.Contains("double editorWidth = CalculateInfoTilesEditorWidth(dialogRoot)", editorCode, StringComparison.Ordinal);
+        Assert.Contains("Width = editorWidth", editorCode, StringComparison.Ordinal);
         Assert.DoesNotContain("<Setter Property=\"Width\" Value=\"250\" />", masterControlXaml, StringComparison.Ordinal);
     }
 
@@ -3095,7 +3099,7 @@ public sealed class AppResourcePackagingTests
         Assert.Contains("RadioButtons scopeSelector", packagePresenter, StringComparison.Ordinal);
         Assert.DoesNotContain("DialogOptionRow", packagePresenter, StringComparison.Ordinal);
         Assert.Contains("DialogOptionRow", searchableComponentXaml, StringComparison.Ordinal);
-        Assert.Contains("SearchableOptionList", masterControlCode, StringComparison.Ordinal);
+        Assert.Contains("_tileEditor.ShowAsync(GetDialogXamlRoot(), cancellationToken)", masterControlCode, StringComparison.Ordinal);
     }
 
     /// <summary>Verifies reusable cards and dense card rows pin text to theme-aware foreground brushes.</summary>
@@ -3203,7 +3207,7 @@ public sealed class AppResourcePackagingTests
 
         Assert.Contains("GetDialogXamlRoot()", masterControlCode, StringComparison.Ordinal);
         Assert.Contains("App.MainWindow?.Content is FrameworkElement root", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("XamlRoot = GetDialogXamlRoot()", masterControlCode, StringComparison.Ordinal);
+        Assert.Contains("_diagnostics.ShowLatencyDialogAsync(GetDialogXamlRoot()", masterControlCode, StringComparison.Ordinal);
         Assert.Contains("XamlRoot = GetDialogXamlRoot()", settingsCode, StringComparison.Ordinal);
         Assert.Contains("HorizontalAlignment=\"Center\"", guideXaml, StringComparison.Ordinal);
         Assert.Contains("VerticalAlignment=\"Center\"", guideXaml, StringComparison.Ordinal);

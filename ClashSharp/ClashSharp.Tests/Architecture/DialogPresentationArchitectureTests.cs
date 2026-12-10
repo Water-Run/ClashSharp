@@ -226,11 +226,13 @@ public sealed class DialogPresentationArchitectureTests
     public void HeroStatusEditor_UsesTheManagedModalLifetimeAndKeepsItsSelectors()
     {
         string page = ReadApplicationSource("View", "MasterControl.xaml.cs");
-        Assert.Contains("BuildHeroStatusEditorContent", page, StringComparison.Ordinal);
-        Assert.Contains("await dialog.ShowManagedAsync(lifetime.Token)", page, StringComparison.Ordinal);
-        Assert.Contains("visualRoot.Changed += UpdateBounds", page, StringComparison.Ordinal);
-        Assert.Contains("finally { visualRoot.Changed -= UpdateBounds; }", page, StringComparison.Ordinal);
-        Assert.Contains("BindHeroStatusRow(editors[index].Title, editors[index].Selector", page, StringComparison.Ordinal);
+        string editor = ReadApplicationSource("Presentation", "Dialogs", "MasterHeroStatusEditorPresenter.cs");
+        Assert.Contains("_heroEditor.ShowAsync(GetDialogXamlRoot(), (DataTemplate)Resources[\"MasterHeroStatusOptionTemplate\"], lifetime)", page, StringComparison.Ordinal);
+        Assert.Contains("BuildHeroStatusEditorContent", editor, StringComparison.Ordinal);
+        Assert.Contains("await dialog.ShowManagedAsync(lifetime)", editor, StringComparison.Ordinal);
+        Assert.Contains("visualRoot.Changed += UpdateBounds", editor, StringComparison.Ordinal);
+        Assert.Contains("finally { visualRoot.Changed -= UpdateBounds; }", editor, StringComparison.Ordinal);
+        Assert.Contains("BindHeroStatusRow(editors[index].Title, editors[index].Selector", editor, StringComparison.Ordinal);
         Assert.DoesNotContain("flyout.ShowAt(anchor)", page, StringComparison.Ordinal);
     }
 

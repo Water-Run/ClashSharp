@@ -14,10 +14,7 @@ internal sealed class ApplicationPageFactory(
         return route switch
         {
             ShellRoute.MasterControl => new View.MasterControl(
-                MasterControlPageComposition.Create(
-                    context,
-                    () => navigation.Navigate(ShellRoute.Settings),
-                    NavigateToTag)),
+                MasterControlPageComposition.Create(context, NavigateToTag)),
             ShellRoute.ProxyNodes => new View.Proxies(
                 ProxiesPageComposition.Create(context)),
             ShellRoute.Profiles => new View.Profiles(
