@@ -2316,9 +2316,9 @@ public sealed class AppResourcePackagingTests
         Assert.DoesNotContain("<Setter Property=\"Width\" Value=\"260\" />", masterControlXaml, StringComparison.Ordinal);
         Assert.Contains("SizeChanged=\"InfoTileGrid_SizeChanged\"", masterControlXaml, StringComparison.Ordinal);
         Assert.Contains("ContainerContentChanging=\"InfoTileGrid_ContainerContentChanging\"", masterControlXaml, StringComparison.Ordinal);
-        Assert.Contains("MaxInfoTileColumns = 4", masterControlCode, StringComparison.Ordinal);
+        Assert.Contains("MasterControlTileSizingPolicy.ResolveInfoTileItemWidth(availableWidth)", masterControlCode, StringComparison.Ordinal);
         Assert.Contains("UpdateInfoTileWidths", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("CalculateInfoTileWidth", masterControlCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("MaxInfoTileColumns", masterControlCode, StringComparison.Ordinal);
         Assert.Contains("double editorWidth = CalculateInfoTilesEditorWidth(dialogRoot)", masterControlCode, StringComparison.Ordinal);
         Assert.Contains("Width = editorWidth", masterControlCode, StringComparison.Ordinal);
         Assert.DoesNotContain("<Setter Property=\"Width\" Value=\"250\" />", masterControlXaml, StringComparison.Ordinal);
@@ -2385,11 +2385,11 @@ public sealed class AppResourcePackagingTests
         Assert.Contains("x:Name=\"HeroStatusItemContent\"", masterControlXaml, StringComparison.Ordinal);
         Assert.DoesNotContain("x:Name=\"HeroStatusItemContent\" Spacing=\"4\" MinWidth=\"220\"", masterControlXaml, StringComparison.Ordinal);
         Assert.Contains("UpdateHeroStatusItemWidths", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("CalculateHeroStatusItemWidth", masterControlCode, StringComparison.Ordinal);
+        Assert.Contains("MasterControlTileSizingPolicy.ResolveHeroStatusItemWidth(availableWidth)", masterControlCode, StringComparison.Ordinal);
         Assert.DoesNotContain("<Setter Property=\"Width\" Value=\"260\" />", masterControlXaml, StringComparison.Ordinal);
         Assert.Contains("SizeChanged=\"InfoTileGrid_SizeChanged\"", masterControlXaml, StringComparison.Ordinal);
         Assert.Contains("UpdateInfoTileWidths", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("CalculateInfoTileWidth", masterControlCode, StringComparison.Ordinal);
+        Assert.Contains("MasterControlTileSizingPolicy.ResolveInfoTileItemWidth", masterControlCode, StringComparison.Ordinal);
         Assert.DoesNotContain("RootScrollBarGutter", masterControlCode, StringComparison.Ordinal);
     }
 

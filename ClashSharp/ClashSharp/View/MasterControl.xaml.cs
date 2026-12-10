@@ -37,22 +37,7 @@ namespace ClashSharp.View;
 /// </remarks>
 public sealed partial class MasterControl : Page
 {
-    private const int HeroStatusColumnCount = 2;
-    private const double HeroStatusHorizontalMargin = 10;
-    private const double MinHeroStatusItemWidth = 120;
-    private const double PreferredHeroStatusItemWidth = 220;
-    private const double HeroStatusEditorMaxListHeight = 420;
-    private const double HeroStatusEditorVerticalChrome = 220;
-    private const double MinInfoTileWidth = 220;
-    private const double PreferredInfoTileWidth = 280;
-    private const double InfoTileHorizontalMargin = 10;
-    private const int MaxInfoTileColumns = 4;
-    private const double InfoTileEditorPreferredWidth = 620;
-    private const double InfoTileEditorHorizontalChrome = 96;
     private const double InfoTileEditorMinListHeight = 80;
-    private const double InfoTileEditorMaxListHeight = 420;
-    private const double InfoTileEditorMaxDialogHeight = 756;
-    private const double InfoTileEditorWindowChrome = 272;
 
     /// <summary>ContentDialog padding and border on both sides; the editor width excludes this frame.</summary>
     private const double InfoTileEditorDialogFrame = 50;
@@ -88,8 +73,8 @@ public sealed partial class MasterControl : Page
     private bool _hasDataGeneration;
     private bool _dataReady;
 
-    private double _heroStatusItemWidth = PreferredHeroStatusItemWidth;
-    private double _infoTileItemWidth = PreferredInfoTileWidth;
+    private double _heroStatusItemWidth = MasterControlTileSizingPolicy.PreferredHeroStatusItemWidth;
+    private double _infoTileItemWidth = MasterControlTileSizingPolicy.PreferredInfoTileWidth;
 
     // The page owns Metro gestures and their visuals; GridView supplies semantic items
     // and layout. Only a completed move from this data/page lifetime may be persisted.
@@ -242,7 +227,7 @@ public sealed partial class MasterControl : Page
             content.Width = Math.Min(560, Math.Max(1, available.Width - 96));
             content.Measure(new Size(content.Width, double.PositiveInfinity));
             double chrome = Math.Max(0, content.DesiredSize.Height - slotScroller.DesiredSize.Height);
-            slotScroller.MaxHeight = Math.Max(1, Math.Min(HeroStatusEditorMaxListHeight, available.Height - 240 - chrome));
+            slotScroller.MaxHeight = Math.Max(1, Math.Min(MasterControlTileSizingPolicy.HeroStatusEditorMaxListHeight, available.Height - 240 - chrome));
         }
         void UpdateBounds(XamlRoot root, XamlRootChangedEventArgs args) => MeasureBounds();
         dialog.Localize(() =>
@@ -1217,14 +1202,12 @@ public sealed partial class MasterControl : Page
 
     private void UpdateHeroStatusItemWidths(double availableWidth)
     {
-        if (!double.IsFinite(availableWidth) || availableWidth <= 0)
+        if (MasterControlTileSizingPolicy.ResolveHeroStatusItemWidth(availableWidth) is not double itemWidth)
         {
             return;
         }
 
-        _heroStatusItemWidth = Math.Min(availableWidth, Math.Max(
-            MinHeroStatusItemWidth,
-            CalculateHeroStatusItemWidth(availableWidth)));
+        _heroStatusItemWidth = itemWidth;
         foreach (MasterHeroStatusItemViewModel itemViewModel in _viewModel.HeroStatusItems)
         {
             if (HeroStatusItemGrid.ContainerFromItem(itemViewModel) is FrameworkElement item)
@@ -1237,12 +1220,6 @@ public sealed partial class MasterControl : Page
     private void ApplyHeroStatusItemWidth(FrameworkElement item)
     {
         item.Width = _heroStatusItemWidth;
-    }
-
-    private static double CalculateHeroStatusItemWidth(double availableWidth)
-    {
-        return Math.Floor(
-            (availableWidth / HeroStatusColumnCount) - HeroStatusHorizontalMargin);
     }
 
     private void InfoTileGrid_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -1343,18 +1320,12 @@ public sealed partial class MasterControl : Page
 
     private void UpdateInfoTileWidths(double availableWidth)
     {
-        if (availableWidth <= 0)
+        if (MasterControlTileSizingPolicy.ResolveInfoTileItemWidth(availableWidth) is not double tileWidth)
         {
             return;
         }
 
-        int columns = Math.Clamp((int)Math.Round(availableWidth / PreferredInfoTileWidth), 1, MaxInfoTileColumns);
-        while (columns > 1 && CalculateInfoTileWidth(availableWidth, columns) < MinInfoTileWidth)
-        {
-            columns--;
-        }
-
-        _infoTileItemWidth = Math.Max(MinInfoTileWidth, CalculateInfoTileWidth(availableWidth, columns));
+        _infoTileItemWidth = tileWidth;
         foreach (MasterControlInfoTileViewModel tile in _viewModel.VisibleInfoTiles)
         {
             if (InfoTileGrid.ContainerFromItem(tile) is FrameworkElement item)
@@ -1369,15 +1340,9 @@ public sealed partial class MasterControl : Page
         item.Width = _infoTileItemWidth;
     }
 
-    private static double CalculateInfoTileWidth(double availableWidth, int columns)
-    {
-        return Math.Floor((availableWidth / columns) - InfoTileHorizontalMargin);
-    }
-
     private static double CalculateInfoTilesEditorWidth(XamlRoot dialogRoot)
     {
-        double availableWidth = DialogViewport.GetAvailableSize(dialogRoot).Width - InfoTileEditorHorizontalChrome;
-        return Math.Max(1, Math.Min(availableWidth, InfoTileEditorPreferredWidth));
+        return MasterControlTileSizingPolicy.ResolveInfoTilesEditorWidth(DialogViewport.GetAvailableSize(dialogRoot).Width);
     }
 
     private static double CalculateInfoTilesEditorListHeight(
@@ -1389,15 +1354,12 @@ public sealed partial class MasterControl : Page
         // must reduce the scrolling list, rather than push the dialog into the title bar.
         content.Measure(new Size(content.Width, double.PositiveInfinity));
         double contentChrome = Math.Max(0, content.DesiredSize.Height - optionList.MaxListHeight);
-        double availableHeight = Math.Min(DialogViewport.GetAvailableSize(dialogRoot).Height, InfoTileEditorMaxDialogHeight)
-            - InfoTileEditorWindowChrome - contentChrome;
-        return Math.Max(1, Math.Min(availableHeight, InfoTileEditorMaxListHeight));
+        return MasterControlTileSizingPolicy.ResolveInfoTilesEditorListHeight(DialogViewport.GetAvailableSize(dialogRoot).Height, contentChrome);
     }
 
     private static double CalculateHeroStatusEditorListHeight(XamlRoot dialogRoot)
     {
-        double availableHeight = DialogViewport.GetAvailableSize(dialogRoot).Height - HeroStatusEditorVerticalChrome;
-        return Math.Max(1, Math.Min(availableHeight, HeroStatusEditorMaxListHeight));
+        return MasterControlTileSizingPolicy.ResolveHeroStatusEditorListHeight(DialogViewport.GetAvailableSize(dialogRoot).Height);
     }
 
     private void RootScrollViewer_SizeChanged(object sender, SizeChangedEventArgs e)
