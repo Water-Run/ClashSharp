@@ -48,6 +48,11 @@ It verifies that localization preserves the selection and typed name, that the p
 pointer anchor, and that clearing a settling animation releases it for reuse. Physical pointer capture,
 edge scrolling and dropping outside the window require manual interaction.
 
+The settings modal check switches the owner language with both destructive confirmations open
+in turn and verifies their warning, buttons and safe default. It edits synthetic URLs, checks
+the invalid-address error, restores draft defaults and exercises both Save and page cancellation.
+The probe uses a recording save callback and sends no network requests.
+
 The Connections viewport check renders the production Connections markup with 200 isolated connections in
 the same 800×552 DIP area and requires at least 3.0 visible rows (measured 3.46) with the last connection
 fully reachable. Text scaling is not modeled.

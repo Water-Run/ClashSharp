@@ -66,6 +66,7 @@ public sealed partial class ProbeApplication : Application
             await CheckProfilesViewportAsync(Path.GetDirectoryName(output)!);
             await CheckTileTogglePatternAsync();
             await CheckTileLayoutControlsAsync();
+            await CheckSettingsEditorsAsync();
             await CheckConnectionsViewportAsync(Path.GetDirectoryName(output)!);
             await CheckTriggersViewportAsync(Path.GetDirectoryName(output)!);
             await CheckLiveSubscriptionAsync();

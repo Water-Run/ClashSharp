@@ -12,7 +12,6 @@ using ClashSharp.Presentation.Adapters;
 using ClashSharp.Presentation.Dialogs;
 using ClashSharp.Service;
 using ClashSharp.ViewModel;
-using Windows.UI;
 
 namespace ClashSharp.Presentation.Composition;
 
@@ -23,8 +22,9 @@ internal sealed record SettingsPageDependencies(
     McpSettingsViewModel Mcp,
     Func<string, string> GetString,
     Action<bool> SetRestartPending,
-    Func<string, Color> ParseAccentColor,
-    Func<Color, string> FormatAccentColor,
+    SettingsPreferenceEditors PreferenceEditors,
+    SettingsNetworkRepairPresenter NetworkRepair,
+    McpConfigurationPresenter ConfigurationDialog,
     IApplicationErrorSink ErrorSink,
     IStartupGuidePresenter StartupGuide,
     DataPackageDialogPresenter DataPackages,
@@ -114,14 +114,17 @@ internal static class SettingsPageComposition
 
         SettingsPageOperations operations = CreateOperations(context);
 
+        McpSettingsViewModel mcp = new(context.McpServer, localization.GetString, errorSink, context.Notifications);
         return new SettingsPageDependencies(
             viewModel,
             new SettingsRecoveryViewModel(localization.GetString, context.SettingsApplicationRecovery, errorSink, context.RestartState.RequireRestart, context.Notifications),
-            new McpSettingsViewModel(context.McpServer, localization.GetString, errorSink, context.Notifications),
+            mcp,
             localization.GetString,
             context.RestartState.SetRestartPending,
-            AppThemeService.ParseAccentColorOrDefault,
-            AppThemeService.FormatAccentColor,
+            new SettingsPreferenceEditors(viewModel, localization.GetString,
+                AppThemeService.ParseAccentColorOrDefault, AppThemeService.FormatAccentColor, errorSink),
+            new SettingsNetworkRepairPresenter(viewModel, localization.GetString, errorSink),
+            new McpConfigurationPresenter(mcp, localization.GetString),
             errorSink,
             context.StartupGuide.Create(errorSink, navigateToPage),
             new DataPackageDialogPresenter(operations, localization.GetString),

@@ -984,21 +984,22 @@ public sealed class AppResourcePackagingTests
         string settingsCodePath = FindSourceFile("ClashSharp", "ClashSharp", "View", "Settings.xaml.cs");
 
         string settingsCode = File.ReadAllText(settingsCodePath);
+        string resultPanel = File.ReadAllText(FindSourceFile("ClashSharp", "ClashSharp", "Presentation", "Layout", "ConnectionTestResultsPanel.cs"));
 
         Assert.DoesNotContain("new HttpClient", settingsCode, StringComparison.Ordinal);
         Assert.DoesNotContain("HttpResponseMessage", settingsCode, StringComparison.Ordinal);
         Assert.Contains("RunConnectionTestAsync", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("ConnectionTestResults.Children.Add(BuildConnectionTestResultPanel(", settingsCode, StringComparison.Ordinal);
+        Assert.Contains("ConnectionTestResults.Children.Add(ConnectionTestResultsPanel.Build(", settingsCode, StringComparison.Ordinal);
         Assert.Contains("_connectionTestDisplay = new(report, _getString)", settingsCode, StringComparison.Ordinal);
         Assert.Contains("_connectionTestOperations.RunAsync", settingsCode, StringComparison.Ordinal);
         Assert.DoesNotContain("ShowConnectionTestResultAsync", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("GetConnectionTestSummaryStyle(report.SummaryState)", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("ConnectionTestSummaryState.AllPassed", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("ClashSuccessTextBlockStyle", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("ConnectionTestSummaryState.PartialFailed", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("ClashCautionTextBlockStyle", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("ConnectionTestSummaryState.AllFailed", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("ClashCriticalTextBlockStyle", settingsCode, StringComparison.Ordinal);
+        Assert.Contains("GetConnectionTestSummaryStyle(report.SummaryState)", resultPanel, StringComparison.Ordinal);
+        Assert.Contains("ConnectionTestSummaryState.AllPassed", resultPanel, StringComparison.Ordinal);
+        Assert.Contains("ClashSuccessTextBlockStyle", resultPanel, StringComparison.Ordinal);
+        Assert.Contains("ConnectionTestSummaryState.PartialFailed", resultPanel, StringComparison.Ordinal);
+        Assert.Contains("ClashCautionTextBlockStyle", resultPanel, StringComparison.Ordinal);
+        Assert.Contains("ConnectionTestSummaryState.AllFailed", resultPanel, StringComparison.Ordinal);
+        Assert.Contains("ClashCriticalTextBlockStyle", resultPanel, StringComparison.Ordinal);
     }
 
     /// <summary>Verifies settings code-behind delegates data-maintenance actions to the view model.</summary>
@@ -1766,15 +1767,16 @@ public sealed class AppResourcePackagingTests
         string settingsCodePath = FindSourceFile("ClashSharp", "ClashSharp", "View", "Settings.xaml.cs");
 
         string settingsCode = File.ReadAllText(settingsCodePath);
+        string editors = File.ReadAllText(FindSourceFile("ClashSharp", "ClashSharp", "Presentation", "Dialogs", "SettingsPreferenceEditors.cs"));
 
-        Assert.Contains("AppAccentColorSwatchButton_Click", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("HorizontalAlignment = HorizontalAlignment.Center", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("VerticalAlignment = VerticalAlignment.Center", settingsCode, StringComparison.Ordinal);
-        Assert.DoesNotContain("ShowRestartRequiredDialogAsync", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("VerticalScrollMode = ScrollMode.Enabled", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("AccentColorScrollViewer", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("xamlRoot.Changed -= UpdatePickerViewport", settingsCode, StringComparison.Ordinal);
-        Assert.DoesNotContain("MaxHeight = 180", settingsCode, StringComparison.Ordinal);
+        Assert.Contains("_preferenceEditors.EditAccentAsync(GetDialogXamlRoot(), token)", settingsCode, StringComparison.Ordinal);
+        Assert.Contains("HorizontalAlignment = HorizontalAlignment.Center", editors, StringComparison.Ordinal);
+        Assert.Contains("VerticalAlignment = VerticalAlignment.Center", editors, StringComparison.Ordinal);
+        Assert.DoesNotContain("ShowRestartRequiredDialogAsync", editors, StringComparison.Ordinal);
+        Assert.Contains("VerticalScrollMode = ScrollMode.Enabled", editors, StringComparison.Ordinal);
+        Assert.Contains("AccentColorScrollViewer", editors, StringComparison.Ordinal);
+        Assert.Contains("xamlRoot.Changed -= UpdatePickerViewport", editors, StringComparison.Ordinal);
+        Assert.DoesNotContain("MaxHeight = 180", editors, StringComparison.Ordinal);
     }
 
     /// <summary>Verifies each settings group exposes a compact right-aligned reset-to-defaults text action.</summary>
@@ -1815,11 +1817,12 @@ public sealed class AppResourcePackagingTests
         string settingsCodePath = FindSourceFile("ClashSharp", "ClashSharp", "View", "Settings.xaml.cs");
 
         string settingsCode = File.ReadAllText(settingsCodePath);
+        string confirmation = File.ReadAllText(FindSourceFile("ClashSharp", "ClashSharp", "Presentation", "Dialogs", "SettingsConfirmationDialog.cs"));
 
         Assert.Contains("ResetSettingsGroupAsync", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("ResetGroupConfirmTitleText", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("ResetGroupConfirmMessageText", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("ResetGroupServiceDeploymentNoteText", settingsCode, StringComparison.Ordinal);
+        Assert.Contains("ResetGroupConfirmTitleText", confirmation, StringComparison.Ordinal);
+        Assert.Contains("ResetGroupConfirmMessageText", confirmation, StringComparison.Ordinal);
+        Assert.Contains("ResetGroupServiceDeploymentNoteText", confirmation, StringComparison.Ordinal);
         Assert.Contains("ResetBasicSettingsButton_Click", settingsCode, StringComparison.Ordinal);
         Assert.Contains("ResetProxySettingsButton_Click", settingsCode, StringComparison.Ordinal);
     }
@@ -1880,6 +1883,7 @@ public sealed class AppResourcePackagingTests
 
         string settingsXaml = File.ReadAllText(settingsXamlPath);
         string settingsCode = File.ReadAllText(settingsCodePath);
+        string editors = File.ReadAllText(FindSourceFile("ClashSharp", "ClashSharp", "Presentation", "Dialogs", "SettingsPreferenceEditors.cs"));
         string settingsViewModel = File.ReadAllText(settingsViewModelPath);
         string appSettings = File.ReadAllText(appSettingsPath);
         string systemTray = File.ReadAllText(systemTrayPath);
@@ -1891,8 +1895,8 @@ public sealed class AppResourcePackagingTests
         Assert.Contains("TrayVisibleFeaturesRow", settingsXaml, StringComparison.Ordinal);
         Assert.Contains("EditTrayVisibleFeaturesButton_Click", settingsXaml, StringComparison.Ordinal);
         Assert.Contains("ResetTraySettingsLink", settingsXaml, StringComparison.Ordinal);
-        Assert.Contains("SearchableOptionList", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("await _viewModel.ApplyTrayVisibleFeatureIdsAsync", settingsCode, StringComparison.Ordinal);
+        Assert.Contains("SearchableOptionList", editors, StringComparison.Ordinal);
+        Assert.Contains("await viewModel.ApplyTrayVisibleFeatureIdsAsync", editors, StringComparison.Ordinal);
         Assert.Contains("CloseBehaviorModeOptions", settingsViewModel, StringComparison.Ordinal);
         Assert.Contains("TrayVisibleFeatureSummaryText", settingsViewModel, StringComparison.Ordinal);
         Assert.DoesNotContain("TrayFadeInactiveIconTitleText", settingsViewModel, StringComparison.Ordinal);
@@ -2480,13 +2484,14 @@ public sealed class AppResourcePackagingTests
 
         string settingsXaml = File.ReadAllText(settingsXamlPath);
         string settingsCode = File.ReadAllText(settingsCodePath);
+        string editor = File.ReadAllText(FindSourceFile("ClashSharp", "ClashSharp", "Presentation", "Dialogs", "SettingsConnectionTestUrlEditor.cs"));
 
         Assert.Contains("x:Name=\"EditConnectionTestUrlsButton\"", settingsXaml, StringComparison.Ordinal);
         Assert.Contains("Click=\"EditConnectionTestUrlsButton_Click\"", settingsXaml, StringComparison.Ordinal);
         Assert.DoesNotContain("x:Name=\"ConnectionTestUrlBox\"", settingsXaml, StringComparison.Ordinal);
-        Assert.Contains("BuildConnectionTestUrlsPanel", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("RestoreConnectionTestUrlsButton", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("await _viewModel.ApplyConnectionTestUrlsAsync", settingsCode, StringComparison.Ordinal);
+        Assert.Contains("SettingsConnectionTestUrlEditor editor = new(GetDialogXamlRoot()", settingsCode, StringComparison.Ordinal);
+        Assert.Contains("RestoreConnectionTestUrlsButton", editor, StringComparison.Ordinal);
+        Assert.Contains("editor.ShowAsync(_viewModel.ApplyConnectionTestUrlsAsync, token)", settingsCode, StringComparison.Ordinal);
     }
 
     /// <summary>Verifies settings opens backup/restore export scope selection in a dialog instead of pinning a scope dropdown on the page.</summary>
@@ -3208,7 +3213,7 @@ public sealed class AppResourcePackagingTests
         Assert.Contains("GetDialogXamlRoot()", masterControlCode, StringComparison.Ordinal);
         Assert.Contains("App.MainWindow?.Content is FrameworkElement root", masterControlCode, StringComparison.Ordinal);
         Assert.Contains("_diagnostics.ShowLatencyDialogAsync(GetDialogXamlRoot()", masterControlCode, StringComparison.Ordinal);
-        Assert.Contains("XamlRoot = GetDialogXamlRoot()", settingsCode, StringComparison.Ordinal);
+        Assert.Contains("SettingsConfirmationDialog.ForClearData(GetDialogXamlRoot()", settingsCode, StringComparison.Ordinal);
         Assert.Contains("HorizontalAlignment=\"Center\"", guideXaml, StringComparison.Ordinal);
         Assert.Contains("VerticalAlignment=\"Center\"", guideXaml, StringComparison.Ordinal);
         Assert.Contains("DialogViewport.GetAvailableSize(root)", guideCode, StringComparison.Ordinal);
@@ -3286,12 +3291,14 @@ public sealed class AppResourcePackagingTests
         string settingsCodePath = FindSourceFile("ClashSharp", "ClashSharp", "View", "Settings.xaml.cs");
 
         string settingsCode = File.ReadAllText(settingsCodePath);
+        string repair = File.ReadAllText(FindSourceFile("ClashSharp", "ClashSharp", "Presentation", "Dialogs", "SettingsNetworkRepairPresenter.cs"));
 
-        Assert.Contains("new ScrollViewer", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("MaxHeight =", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("VerticalScrollBarVisibility = ScrollBarVisibility.Auto", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("VerticalAlignment = VerticalAlignment.Center", settingsCode, StringComparison.Ordinal);
-        Assert.Contains("MaxWidth = 640", settingsCode, StringComparison.Ordinal);
+        Assert.Contains("_networkRepair.ShowAsync(GetDialogXamlRoot(), token)", settingsCode, StringComparison.Ordinal);
+        Assert.Contains("new ScrollViewer", repair, StringComparison.Ordinal);
+        Assert.Contains("MaxHeight =", repair, StringComparison.Ordinal);
+        Assert.Contains("VerticalScrollBarVisibility = ScrollBarVisibility.Auto", repair, StringComparison.Ordinal);
+        Assert.Contains("VerticalAlignment = VerticalAlignment.Center", repair, StringComparison.Ordinal);
+        Assert.Contains("MaxWidth = 640", repair, StringComparison.Ordinal);
     }
 
     /// <summary>Verifies the logs page exposes an explicit back button.</summary>
