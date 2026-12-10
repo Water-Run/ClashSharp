@@ -95,3 +95,15 @@ Windows Server 2025 作业已通过只读载荷检查，回执制品为 `1637854
 释放鼠标时，排序会核对发起拖拽的页面生命周期和数据代际，再对要写入的顺序取快照。写入退出后从当前已提交布局恢复显示。页面重载数据时取消旧手势。回归用例覆盖取消编辑、模板顺序、新勾选磁贴的排列、失效页面、代际切换、排队期间顺序变化及存储失败。[排序会话测试](../../ClashSharp/ClashSharp.Tests/Unit/Presentation/MasterInfoTileReorderSessionTests.cs)和[编辑草稿测试](../../ClashSharp/ClashSharp.Tests/Unit/ViewModel/MasterControlLayoutPersistenceTests.cs)
 
 独立桌面上的原生探针验证模板名称与选中项在重新本地化后保留，拖拽预览保持按下位置的偏移，动画清理后能再次显示。实际鼠标捕获、边缘滚动、窗口外释放、触摸和笔操作仍需在已安装应用上验收。[原生检查](../../ClashSharp/ClashSharp.DialogProbe/TileLayoutProbe.cs)
+
+### 主控页真机验收用包
+
+产品源码 `fce8fb6a` 已通过[完整产品 CI](https://github.com/Water-Run/ClashSharp/actions/runs/48511968879)。[内部签名与独立载荷审计](https://github.com/Water-Run/ClashSharp/actions/runs/48515704433) 生成签名制品 `16388512332` 和 Windows Server 审计回执 `16390676468`。验收本轮主控页时使用 `artifacts/deliverables/20261210-fce8fb6a/internal-candidate.zip`。
+
+本地归档共 481,521,011 字节。下载后核对了归档 SHA-256、内外两份身份清单和清单所列 10 个文件的长度与 SHA-256。
+
+```text
+40b7df11ee9d174c76e9ffb7a9d02804873d212ca513d07543a197333c2398de
+```
+
+此包使用一次性内部签名，可做全新安装与手势验收。原地升级仍需长期签名身份下的验收包。
