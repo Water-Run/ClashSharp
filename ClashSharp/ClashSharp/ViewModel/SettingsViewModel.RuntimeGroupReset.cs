@@ -9,7 +9,7 @@ namespace ClashSharp.ViewModel;
 
 internal sealed partial class SettingsViewModel
 {
-    private readonly ISettingsRuntimeGroupReset? _runtimeGroupReset;
+    private readonly ISettingsRuntimeGroupReset _runtimeGroupReset;
     private readonly Action _requireSettingsRestart;
     private SettingsRuntimeGroupResetResult? _pendingRuntimeGroupReset;
 
@@ -31,7 +31,7 @@ internal sealed partial class SettingsViewModel
             await WaitForOutstandingRuntimeSettingsAsync(cancellationToken);
             SettingsRuntimeGroupResetResult previous = _pendingRuntimeGroupReset
                 ?? throw new InvalidOperationException("There is no pending settings reset to retry.");
-            SettingsRuntimeGroupResetResult result = await _runtimeGroupReset!.RetryRuntimeGroupAsync(previous, cancellationToken);
+            SettingsRuntimeGroupResetResult result = await _runtimeGroupReset.RetryRuntimeGroupAsync(previous, cancellationToken);
             PublishRuntimeGroupReset(result);
         }
         finally { _resetSettingsGate.Release(); }

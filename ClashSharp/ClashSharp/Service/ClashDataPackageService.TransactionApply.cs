@@ -14,7 +14,7 @@ namespace ClashSharp.Service;
 internal sealed partial class ClashDataPackageService
 {
     private void ReconcilePendingTransactionUnderLock(
-        MutationAdmissionLease? admissionLease)
+        MutationAdmissionLease admissionLease)
     {
         DataPackageTransactionManifest? manifest = LoadManifest();
         if (manifest is null)
@@ -71,7 +71,7 @@ internal sealed partial class ClashDataPackageService
 
     private void ApplyImportForward(
         DataPackageTransactionManifest manifest,
-        MutationAdmissionLease? admissionLease)
+        MutationAdmissionLease admissionLease)
     {
         manifest.Phase = DataPackageTransactionPhase.ImportSettingsApplying;
         PersistManifest(manifest);
@@ -93,7 +93,7 @@ internal sealed partial class ClashDataPackageService
 
     private void ApplyResetForward(
         DataPackageTransactionManifest manifest,
-        MutationAdmissionLease? admissionLease)
+        MutationAdmissionLease admissionLease)
     {
         if (manifest.DesiredSettings is null)
         {
@@ -146,7 +146,7 @@ internal sealed partial class ClashDataPackageService
 
     private Exception? TryRollback(
         DataPackageTransactionManifest manifest,
-        MutationAdmissionLease? admissionLease)
+        MutationAdmissionLease admissionLease)
     {
         try
         {
@@ -164,7 +164,7 @@ internal sealed partial class ClashDataPackageService
 
     private void Rollback(
         DataPackageTransactionManifest manifest,
-        MutationAdmissionLease? admissionLease)
+        MutationAdmissionLease admissionLease)
     {
         RestoreSettings(manifest.PreviousSettings, admissionLease);
         for (int index = manifest.Files.Count - 1; index >= 0; index--)

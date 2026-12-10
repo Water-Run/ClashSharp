@@ -7,16 +7,14 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
-using ClashSharp.ApplicationModel.Startup;
-using ClashSharp.ApplicationModel.Presentation;
 using ClashSharp.ApplicationModel.Diagnostics;
+using ClashSharp.ApplicationModel.Presentation;
+using ClashSharp.ApplicationModel.Startup;
 using ClashSharp.Model;
-using TriggerEventKind = global::ClashSharp.Model.Triggers.TriggerEventKind;
-using Windows.Storage;
-#if !UNIT_TESTS
 using Microsoft.Windows.AppNotifications;
 using Microsoft.Windows.AppNotifications.Builder;
-#endif
+using Windows.Storage;
+using TriggerEventKind = global::ClashSharp.Model.Triggers.TriggerEventKind;
 
 namespace ClashSharp.Service;
 
@@ -131,7 +129,6 @@ internal interface IIdempotentTriggerNotificationSink
         CancellationToken cancellationToken);
 }
 
-#if !UNIT_TESTS
 /// <summary>Default Win11 notification platform backed by Windows App SDK notifications.</summary>
 internal sealed class Win11NotificationPlatform : IWin11NotificationPlatform, IWin11NotificationRegistration, IDisposable
 {
@@ -311,7 +308,6 @@ internal sealed class WindowsToastNotificationPlatform : IWin11NotificationPlatf
         }
     }
 }
-#endif
 
 /// <summary>Win11 notification gateway with policy filtering.</summary>
 internal sealed class NotificationService :
@@ -326,11 +322,7 @@ internal sealed class NotificationService :
         LocalizationService.Instance.GetString,
         static (level, category, message, detail) => RuntimeDataServices.Logs.AppendLog(level, category, message, detail),
         TriggerRuntimeEventHub.Instance,
-#if UNIT_TESTS
-        new ThrowingTestNotificationPlatform());
-#else
         Win11NotificationPlatform.Instance);
-#endif
 
     private readonly Func<bool> _getEnabled;
     private readonly Func<NotificationLevel> _getLevel;
@@ -773,21 +765,6 @@ internal sealed class NotificationService :
     }
 }
 
-#if UNIT_TESTS
-internal sealed class ThrowingTestNotificationPlatform : IWin11NotificationPlatform
-{
-    public Task<bool> ContainsAsync(string idempotencyKey, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(false);
-    }
-
-    public void Show(string title, string message, string? idempotencyKey = null)
-    {
-        throw new NotSupportedException("Tests must inject a notification platform.");
-    }
-}
-#endif
 
 /// <summary>Persists bounded recent notification receipts in Windows local settings.</summary>
 internal sealed class LocalTriggerNotificationReceiptStore : ITriggerNotificationReceiptStore

@@ -14,7 +14,7 @@ public sealed partial class ClashDataPackageServiceTests
     {
         using TemporaryDirectory directory = new();
         MutationAdmissionBarrier barrier = new();
-        AppSettingsService settings = AppSettingsService.Instance;
+        AppSettingsService settings = new(new Dictionary<string, object>());
         settings.ConfigureMutationAdmission(barrier);
         settings.ResetAllSettings();
         ClashDataPackageSettingsAdapter adapter = new(settings);
@@ -82,7 +82,7 @@ public sealed partial class ClashDataPackageServiceTests
     {
         using TemporaryDirectory directory = new();
         MutationAdmissionBarrier barrier = new();
-        AppSettingsService settings = AppSettingsService.Instance;
+        AppSettingsService settings = new(new Dictionary<string, object>());
         settings.ConfigureMutationAdmission(barrier);
         settings.ResetAllSettings();
         ClashDataPackageSettingsAdapter adapter = new(settings);

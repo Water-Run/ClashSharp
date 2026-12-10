@@ -19,7 +19,7 @@ public sealed partial class SettingsViewModelTests
         FakeSettingsStore store = CreateModifiedPreferenceStore();
         store.PreferenceResetFailure = failure;
         int themeApplications = 0;
-        SettingsViewModel viewModel = new(store, _ => { }, _ => themeApplications++, () => { }, _ => { });
+        SettingsViewModel viewModel = CreateTestPage(store, applyTheme: _ => themeApplications++);
         viewModel.Load();
         object[] before = ReadPreferenceViewModel(viewModel);
         List<string?> notifications = [];
@@ -41,7 +41,7 @@ public sealed partial class SettingsViewModelTests
     {
         FakeSettingsStore store = CreateModifiedPreferenceStore();
         int themeApplications = 0;
-        SettingsViewModel viewModel = new(store, _ => { }, _ => themeApplications++, () => { }, _ => { });
+        SettingsViewModel viewModel = CreateTestPage(store, applyTheme: _ => themeApplications++);
         viewModel.Load();
         List<string?> notifications = [];
         viewModel.PropertyChanged += (_, change) =>

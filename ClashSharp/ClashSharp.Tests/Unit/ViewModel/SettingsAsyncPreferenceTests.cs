@@ -11,7 +11,7 @@ public sealed partial class SettingsViewModelTests
     public async Task PreferenceCommand_EmptyTraySelectionRetainsTheDefaultMenu()
     {
         FakeSettingsStore store = new() { TrayVisibleFeatureIds = "status" };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
 
         await viewModel.ApplyTrayVisibleFeatureIdsAsync([], CancellationToken.None);
@@ -24,7 +24,7 @@ public sealed partial class SettingsViewModelTests
     public async Task PreferenceCommand_UrlEditorAndWriterUseTheSameValidation()
     {
         FakeSettingsStore store = new();
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         string[] invalidUrls = ["https://name:secret@example.com", "https://example.com/" + new string('a', 2048)];
         foreach (string invalid in invalidUrls)
         {
@@ -40,7 +40,7 @@ public sealed partial class SettingsViewModelTests
     {
         IOException failure = new("notification receipt lost");
         FakeSettingsStore store = new() { AfterPreferenceCommit = () => Task.FromException(failure) };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
 
         Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => viewModel.ApplyCustomAccentColorAsync(
@@ -59,7 +59,7 @@ public sealed partial class SettingsViewModelTests
     {
         TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         FakeSettingsStore store = new() { BeforePreferenceApply = (_, token) => release.Task.WaitAsync(token) };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
 
         Task operation = viewModel.ApplyPreferenceAsync(SettingsRegistry.Keys.NotificationEnabled, false, CancellationToken.None);
@@ -80,7 +80,7 @@ public sealed partial class SettingsViewModelTests
     {
         IOException failure = new("private persistence details");
         FakeSettingsStore store = new() { BeforePreferenceApply = (_, _) => Task.FromException(failure) };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
 
         Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => viewModel.ApplyPreferenceAsync(
@@ -100,7 +100,7 @@ public sealed partial class SettingsViewModelTests
         {
             BeforePreferenceApply = (_, token) => Task.Delay(Timeout.InfiniteTimeSpan, token),
         };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
         using CancellationTokenSource cancellation = new();
 
@@ -123,7 +123,7 @@ public sealed partial class SettingsViewModelTests
         {
             AfterPreferenceCommit = () => { committed.SetResult(); return release.Task; },
         };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
         TestApplicationErrorSink errors = new();
         PageOperationSession session = new(errors, "preferences");
@@ -150,7 +150,7 @@ public sealed partial class SettingsViewModelTests
     {
         TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         FakeSettingsStore store = new() { BeforePreferenceApply = (_, token) => release.Task.WaitAsync(token) };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
         SettingValueChange[] changes = [PreferenceChange(SettingsRegistry.Keys.NotificationEnabled, false)];
 
@@ -167,7 +167,7 @@ public sealed partial class SettingsViewModelTests
     public async Task PreferenceCommand_ColorPairIsNormalizedAndPublishedBeforeAnyAppearanceNotification()
     {
         FakeSettingsStore store = new();
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
         List<string> observed = [];
         viewModel.PropertyChanged += (_, change) =>
@@ -192,7 +192,7 @@ public sealed partial class SettingsViewModelTests
     public async Task PreferenceCommand_LaterEditsKeepTheOriginalRestartBaseline()
     {
         FakeSettingsStore store = new();
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
 
         await viewModel.ApplyPreferenceAsync(SettingsRegistry.Keys.DisplayLanguage, AppLanguage.German, CancellationToken.None);
@@ -213,7 +213,7 @@ public sealed partial class SettingsViewModelTests
     {
         FakeSettingsStore store = CreateModifiedPreferenceStore();
         store.PreferenceResetFailure = new IOException("reset unavailable");
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
         object[] before = ReadPreferenceViewModel(viewModel);
 
@@ -228,12 +228,14 @@ public sealed partial class SettingsViewModelTests
     {
         FakeSettingsStore store = CreateModifiedPreferenceStore();
         int themeApplications = 0;
-        SettingsViewModel viewModel = new(store, _ => { }, mode =>
+        SettingsViewModel viewModel = CreateTestPage(
+            store,
+            applyTheme: mode =>
         {
             Assert.Equal(SettingsResetScope.Basic, store.LastPreferenceReset);
             Assert.Equal(AppThemeMode.FollowSystem, mode);
             themeApplications++;
-        }, () => { }, _ => { });
+        });
         viewModel.Load();
         viewModel.PropertyChanged += (_, change) =>
         {
@@ -259,7 +261,7 @@ public sealed partial class SettingsViewModelTests
     public async Task PreferenceCommand_ConnectionDestinationsPublishTogetherAndRejectAnInvalidBatch()
     {
         FakeSettingsStore store = new();
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
         int summaryNotifications = 0;
         viewModel.PropertyChanged += (_, change) =>
@@ -287,7 +289,7 @@ public sealed partial class SettingsViewModelTests
         {
             BeforePreferenceApply = (_, _) => throw new InvalidOperationException("store must not be called"),
         };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         SettingValueChange enabled = PreferenceChange(SettingsRegistry.Keys.NotificationEnabled, false);
         await Assert.ThrowsAsync<ArgumentException>(() => viewModel.ApplyPreferenceAsync(SettingsRegistry.Keys.MixedPort, 12345, CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentException>(() => viewModel.ApplyPreferenceChangesAsync([enabled, enabled], CancellationToken.None));

@@ -10,7 +10,7 @@ public sealed partial class SettingsViewModelTests
     public async Task FormattingChoicesSurvivePageReloadAndParticipateInTheirOwnReset()
     {
         FakeSettingsStore store = new();
-        SettingsViewModel page = new(store, _ => { }, () => { });
+        SettingsViewModel page = CreateTestPage(store);
         page.Load();
         Assert.Equal(2, page.DataUnitStyleIndex);
         Assert.Equal(0, page.RateUnitIndex);
@@ -18,7 +18,7 @@ public sealed partial class SettingsViewModelTests
         await page.ApplyPreferenceAsync(SettingsRegistry.Keys.RateUnit, RateUnit.Bits, CancellationToken.None);
         await page.ApplyPreferenceAsync(SettingsRegistry.Keys.ClockFormat, ClockFormat.TwelveHour, CancellationToken.None);
 
-        SettingsViewModel reopened = new(store, _ => { }, () => { });
+        SettingsViewModel reopened = CreateTestPage(store);
         reopened.Load();
         Assert.Equal(DataUnitStyle.Binary, reopened.DataUnitStyle);
         Assert.Equal(RateUnit.Bits, reopened.RateUnit);
@@ -36,7 +36,7 @@ public sealed partial class SettingsViewModelTests
     public async Task FailedFormattingWriteDoesNotPublishTheRejectedSelection()
     {
         FakeSettingsStore store = new() { BeforePreferenceApply = (_, _) => throw new IOException() };
-        SettingsViewModel page = new(store, _ => { }, () => { });
+        SettingsViewModel page = CreateTestPage(store);
         page.Load();
         await Assert.ThrowsAsync<IOException>(() => page.ApplyPreferenceAsync(SettingsRegistry.Keys.DataUnitStyle, DataUnitStyle.Si, CancellationToken.None));
         Assert.Equal(DataUnitStyle.BinaryWithDecimalLabels, page.DataUnitStyle);

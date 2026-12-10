@@ -49,80 +49,26 @@ internal sealed partial class SettingsViewModel
     private async Task ResetSettingsCoreAsync(SettingsResetScope scope, CancellationToken cancellationToken)
     {
         await _resetSettingsGate.WaitAsync(cancellationToken);
-        bool durableResetStarted = false;
-        RestartRequiredSettingsBaseline? restartRequiredBaseline = null;
-        ISettingsDestructiveRuntimeScope? runtimeMutation = null;
         try
         {
             await WaitForOutstandingRuntimeSettingsAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            if (scope == SettingsResetScope.All && _replaceAllSettingsAsync is not null)
+            if (scope == SettingsResetScope.All)
             {
                 await ResetThroughDataReplacementAsync(cancellationToken);
                 return;
             }
-            if (scope != SettingsResetScope.All && _runtimeGroupReset is not null)
-            {
-                SettingsRuntimeGroupResetResult result = await _runtimeGroupReset.ResetRuntimeGroupAsync(
-                    scope, CanToggleTransparentProxy, cancellationToken);
-                PublishRuntimeGroupReset(result);
-                return;
-            }
-            runtimeMutation = await _beginDestructiveRuntimeMutationAsync(cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            restartRequiredBaseline = CaptureRestartRequiredSettingsBaseline();
-            durableResetStarted = true;
-            try
-            {
-                await new SettingsResetCoordinator().ExecuteAsync(
-                    new ResetOperation(this, runtimeMutation),
-                    scope,
-                    CanToggleTransparentProxy,
-                    CancellationToken.None);
-            }
-            catch (SettingsResetRecoveryException recoveryFailure) when (!ExceptionGraphClassifier.IsProcessFatal(recoveryFailure))
-            {
-                throw EnterResetRecoveryState(recoveryFailure.ActivationFailure, recoveryFailure.RecoveryFailure);
-            }
+
+            SettingsRuntimeGroupResetResult result = await _runtimeGroupReset.ResetRuntimeGroupAsync(
+                scope, CanToggleTransparentProxy, cancellationToken);
+            PublishRuntimeGroupReset(result);
         }
         finally
         {
-            try
-            {
-                if (runtimeMutation is not null)
-                {
-                    await runtimeMutation.DisposeAsync();
-                }
-            }
-            finally
-            {
-                try
-                {
-                    if (durableResetStarted)
-                    {
-                        if (scope == SettingsResetScope.Startup)
-                        {
-                            ReloadStartupSettingsAfterReset();
-                        }
-                        else if (scope == SettingsResetScope.All)
-                        {
-                            ReloadAfterSettingsReset(restartRequiredBaseline!.Value);
-                        }
-                        else
-                        {
-                            ReloadNetworkSettingsAfterReset(scope == SettingsResetScope.Proxy);
-                        }
-                    }
-                }
-                finally
-                {
-                    _resetSettingsGate.Release();
-                }
-            }
+            _resetSettingsGate.Release();
         }
     }
 
-    /// <summary>Waits until view-model-owned runtime commands have quiesced before the reset commit point.</summary>
     private async Task WaitForOutstandingRuntimeSettingsAsync(CancellationToken cancellationToken)
     {
         while (true)
@@ -189,33 +135,6 @@ internal sealed partial class SettingsViewModel
         Volatile.Write(ref _appliedNetworkSettingsRevision, networkRevision);
     }
 
-    private Exception EnterResetRecoveryState(Exception activationFailure, Exception compensationFailure)
-    {
-        IsResetRecoveryRequired = true;
-        OperationErrorText = _getString("Application.UnexpectedError");
-        List<Exception> failures = [activationFailure, compensationFailure];
-        try
-        {
-            if (!_requestResetRecoveryRestart())
-            {
-                failures.Add(new InvalidOperationException(
-                    "The mandatory restart request was rejected after settings reset compensation failed."));
-            }
-        }
-        catch (Exception restartFailure) when (!ExceptionGraphClassifier.IsProcessFatal(restartFailure))
-        {
-            failures.Add(restartFailure);
-        }
-
-        return new AggregateException(
-            "Settings reset could not converge or compensate every external participant; restart recovery is required.",
-            failures);
-    }
-
-    /// <summary>
-    /// Captures the process-applied baseline for regional settings whose existing UI resources are not
-    /// rebuilt by the reset transaction. Reloading persisted values must not claim these values are active.
-    /// </summary>
     private RestartRequiredSettingsBaseline CaptureRestartRequiredSettingsBaseline()
     {
         return new RestartRequiredSettingsBaseline(
@@ -284,101 +203,4 @@ internal sealed partial class SettingsViewModel
     private readonly record struct RestartRequiredSettingsBaseline(
         MainlandChinaFeatureMode MainlandChinaFeatureMode,
         bool MainlandChinaUrlBlockingEnabled);
-
-    private sealed class PassthroughDestructiveRuntimeScope(
-        Func<bool, CancellationToken, Task> applyLaunchAtStartupAsync,
-        Func<CancellationToken, Task> restartConnectionSamplingAsync,
-        Func<bool, int, CancellationToken, Task> applyNetworkSettingsAsync,
-        Func<ISettingsResetTransactionReceipt> beginResetSettings,
-        Func<SettingsExternalDurableSnapshot, CancellationToken, Task> restoreDurableSettings)
-        : ISettingsDestructiveRuntimeScope
-    {
-        public Task<ISettingsDataPackageTransactionReceipt> BeginImportAsync(
-            string packagePath,
-            CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromException<ISettingsDataPackageTransactionReceipt>(
-                new NotSupportedException(
-                    "The legacy settings runtime scope does not provide data-package imports."));
-        }
-
-        public ISettingsResetTransactionReceipt BeginResetSettings()
-        {
-            return beginResetSettings();
-        }
-
-        public ISettingsResetTransactionReceipt BeginResetStartupSettings()
-        {
-            throw new NotSupportedException(
-                "A startup group reset requires an admitted retained transaction.");
-        }
-
-        public ISettingsResetTransactionReceipt BeginResetNetworkSettings(
-            SettingsResetScope scope,
-            bool transparentProxyEnabled)
-        {
-            throw new NotSupportedException(
-                "A network group reset requires an admitted retained transaction.");
-        }
-
-        public Task RestoreDurableSettingsAsync(SettingsExternalDurableSnapshot snapshot, CancellationToken cancellationToken)
-        {
-            return restoreDurableSettings(snapshot, cancellationToken);
-        }
-
-        public Task ApplyLaunchAtStartupAsync(
-            bool isEnabled,
-            CancellationToken cancellationToken)
-        {
-            return applyLaunchAtStartupAsync(isEnabled, cancellationToken);
-        }
-
-        public Task RestartConnectionSamplingAsync(CancellationToken cancellationToken)
-        {
-            return restartConnectionSamplingAsync(cancellationToken);
-        }
-
-        public Task ApplyNetworkSettingsAsync(
-            bool transparentProxyEnabled,
-            int mixedPort,
-            CancellationToken cancellationToken)
-        {
-            return applyNetworkSettingsAsync(
-                transparentProxyEnabled,
-                mixedPort,
-                cancellationToken);
-        }
-
-        public ValueTask DisposeAsync()
-        {
-            return ValueTask.CompletedTask;
-        }
-    }
-
-    private sealed class LegacySettingsResetTransactionReceipt : ISettingsResetTransactionReceipt
-    {
-        public LegacySettingsResetTransactionReceipt(Action resetSettings)
-        {
-            ArgumentNullException.ThrowIfNull(resetSettings);
-            resetSettings();
-        }
-
-        public Task CommitAsync(CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.CompletedTask;
-        }
-
-        public Task RollbackAsync(CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.CompletedTask;
-        }
-
-        public ValueTask DisposeAsync()
-        {
-            return ValueTask.CompletedTask;
-        }
-    }
 }

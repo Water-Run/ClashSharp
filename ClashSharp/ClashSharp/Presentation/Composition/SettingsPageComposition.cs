@@ -78,8 +78,6 @@ internal static class SettingsPageComposition
             new AppSettingsStore(settings),
             language => WinUiLanguageResources.Apply(localization, language),
             AppThemeService.Apply,
-            () => { },
-            _ => { },
             localization.GetString,
             () =>
             {
@@ -96,9 +94,9 @@ internal static class SettingsPageComposition
             startupRestoreFallback.RegisterAsync,
             startupRestoreFallback.RemoveRegistrationAsync,
             connectionProbe.GetStatusCodeAsync,
-            diagnosticsViewModel,
-            new MihomoServiceControllerAdapter(context.MihomoService),
-            AppThemeService.ApplyAccentColor,
+            diagnosticsViewModel: diagnosticsViewModel,
+            mihomoServiceController: new MihomoServiceControllerAdapter(context.MihomoService),
+            applyAccentColor: AppThemeService.ApplyAccentColor,
             clearAllDataAsync: applicationActions.ClearAllDataAndRestartAsync,
             checkStartupConflictsAsync: context.StartupConflicts.CheckConflictsAsync,
             isAccentColorRestartPending: AppThemeService.IsAccentColorRestartPending,
@@ -108,8 +106,6 @@ internal static class SettingsPageComposition
             applyLaunchAtStartupAsync: runtimeMutations.ApplyLaunchAtStartupAsync,
             supportedLanguages: LocalizationService.GetSupportedLanguages().ToArray(),
             applyNetworkSettingsAsync: runtimeMutations.ApplyNetworkSettingsAsync,
-            requestResetRecoveryRestart: () =>
-                applicationLifecycle.RequestRestart("settings-reset-recovery"),
             isDisplayLanguageRestartPending: language => language != localization.CurrentLanguage,
             replaceAllSettingsAsync: context.DataReplacement.ResetAllSettingsAsync,
             runtimeGroupReset: context.RuntimeGroupReset,

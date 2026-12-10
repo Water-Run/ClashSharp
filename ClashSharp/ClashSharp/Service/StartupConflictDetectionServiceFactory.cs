@@ -185,10 +185,6 @@ internal sealed class DefaultStartupConflictEnvironment : IStartupConflictEnviro
 
     public Task DisableWindowsProxyAsync(CancellationToken cancellationToken)
     {
-#if UNIT_TESTS
-        throw new NotSupportedException("Use an injected startup conflict environment in tests.");
-#else
         return ApplicationActionService.Instance.DisableWindowsProxyAsync(cancellationToken);
-#endif
     }
 }

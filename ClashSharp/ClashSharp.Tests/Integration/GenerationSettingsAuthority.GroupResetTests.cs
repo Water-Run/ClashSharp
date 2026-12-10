@@ -296,6 +296,94 @@ public sealed partial class GenerationSettingsAuthorityTests
         Assert.Equal(applications, network.Applies);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProductionPage_StartupResetPublishesRegistrationAndPreferencesTogether(bool cancelAfterCommit)
+    {
+        await using Fixture fixture = await CreateRuntimeGroupFixtureAsync();
+        UiView.SettingsViewModel page = CreateRuntimeGroupPage(fixture);
+        using CancellationTokenSource cancellation = new();
+        TaskCompletionSource entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Participants[SettingApplicationKind.StartupTask].BeforeApply = async () =>
+        {
+            entered.TrySetResult();
+            await release.Task;
+        };
+
+        Task reset = page.ResetStartupSettingsToDefaultsAsync(cancellation.Token);
+        try
+        {
+            await entered.Task.WaitAsync(TestTimeouts.Completion);
+            if (cancelAfterCommit)
+            {
+                cancellation.Cancel();
+            }
+            Assert.False(reset.IsCompleted);
+            Assert.True(page.LaunchAtStartupEnabled);
+            Assert.False(page.ShowStartupGuideOnStartup);
+            Assert.False(page.StartupConflictCheckEnabled);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await reset.WaitAsync(TestTimeouts.Completion);
+        }
+        Assert.False(page.LaunchAtStartupEnabled);
+        Assert.True(page.ShowStartupGuideOnStartup);
+        Assert.True(page.StartupConflictCheckEnabled);
+        Assert.Equal(23456, page.MixedPort);
+    }
+
+    [Theory]
+    [InlineData(SettingsResetScope.Startup)]
+    [InlineData(SettingsResetScope.Proxy)]
+    [InlineData(SettingsResetScope.TransparentProxy)]
+    public async Task ProductionPage_SerializesGroupResetWithFullReplacementAndHonorsQueuedCancellation(SettingsResetScope scope)
+    {
+        await using Fixture fixture = await CreateRuntimeGroupFixtureAsync();
+        TaskCompletionSource entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        UiView.SettingsViewModel page = CreateRuntimeGroupPage(fixture, replaceAllSettingsAsync: async _ =>
+        {
+            entered.TrySetResult();
+            await release.Task;
+            return new SettingsDataReplacementResult(false, []);
+        });
+
+        Task ResetGroupAsync(CancellationToken token) => scope switch
+        {
+            SettingsResetScope.Startup => page.ResetStartupSettingsToDefaultsAsync(token),
+            SettingsResetScope.Proxy => page.ResetProxySettingsToDefaultsAsync(token),
+            SettingsResetScope.TransparentProxy => page.ResetTransparentProxySettingsToDefaultsAsync(token),
+            _ => throw new ArgumentOutOfRangeException(nameof(scope)),
+        };
+
+        string baseline = Hash(fixture.Session.Snapshot);
+        Task fullReset = page.ResetAllSettingsAsync(CancellationToken.None);
+        Task queued;
+        try
+        {
+            await entered.Task.WaitAsync(TestTimeouts.Completion);
+            using CancellationTokenSource cancel = new();
+            Task abandoned = ResetGroupAsync(cancel.Token);
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned.WaitAsync(TestTimeouts.Completion));
+            queued = ResetGroupAsync(CancellationToken.None);
+            Assert.False(queued.IsCompleted);
+            Assert.Equal(baseline, Hash(fixture.Session.Snapshot));
+        }
+        finally
+        {
+            release.TrySetResult();
+            await fullReset.WaitAsync(TestTimeouts.Completion);
+        }
+        await queued.WaitAsync(TestTimeouts.Completion);
+        Assert.NotEqual(baseline, Hash(fixture.Session.Snapshot));
+        Assert.False(page.CanRetrySettingsReset);
+    }
+
     private static async Task<Fixture> CreateRuntimeGroupFixtureAsync()
     {
         Fixture fixture = await Fixture.CreateAsync();
@@ -312,20 +400,22 @@ public sealed partial class GenerationSettingsAuthorityTests
         catch { await fixture.DisposeAsync(); throw; }
     }
 
-    private static UiView.SettingsViewModel CreateRuntimeGroupPage(Fixture fixture, Action? requireRestart = null)
+    private static UiView.SettingsViewModel CreateRuntimeGroupPage(
+        Fixture fixture, Action? requireRestart = null,
+        Func<CancellationToken, Task<SettingsDataReplacementResult>>? replaceAllSettingsAsync = null)
     {
         UiService.AppSettingsService settings = new(new Dictionary<string, object>());
         settings.BindAuthority(fixture.Authority);
         UiView.SettingsViewModel page = new(new UiAdapter.AppSettingsStore(settings),
             _ => throw new InvalidOperationException("Unexpected legacy language change."),
-            _ => throw new InvalidOperationException("Unexpected legacy theme change."), () => { }, _ => { }, key => key,
+            _ => throw new InvalidOperationException("Unexpected legacy theme change."), key => key,
             () => new("config.yaml", true, "mihomo.exe"), new GroupPageErrorSink(), () => { }, () => { },
             _ => Task.FromResult(false), _ => Task.CompletedTask, _ => Task.CompletedTask, (_, _) => Task.FromResult(204),
             applyConnectionSamplingAsync: (_, _, _) => throw new InvalidOperationException("Unexpected legacy sampling change."),
             applyLaunchAtStartupAsync: (_, _) => throw new InvalidOperationException("Unexpected legacy startup change."),
             applyNetworkSettingsAsync: (_, _, _) => throw new InvalidOperationException("Unexpected legacy network change."),
             supportedLanguages: UiService.LocalizationService.GetSupportedLanguages().ToArray(),
-            replaceAllSettingsAsync: _ => throw new InvalidOperationException("Unexpected full data replacement."),
+            replaceAllSettingsAsync: replaceAllSettingsAsync ?? (_ => throw new InvalidOperationException("Unexpected full data replacement.")),
             runtimeGroupReset: fixture.Authority,
             requireSettingsRestart: requireRestart);
         page.Load();

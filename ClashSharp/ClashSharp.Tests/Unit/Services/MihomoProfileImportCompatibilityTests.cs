@@ -31,7 +31,7 @@ public sealed class MihomoProfileImportCompatibilityTests
                      "ForbiddenServiceRootKeys", "ForbiddenExternalUiKeys", "ForbiddenControllerKeys", "ForbiddenLocalCredentialKeys",
                  })
         {
-            System.Reflection.FieldInfo field = typeof(ClashSharp.MihomoService.MihomoServiceConfigurationTrustValidator)
+            System.Reflection.FieldInfo field = typeof(MihomoServiceConfigurationTrustValidator)
                 .GetField(set, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
             foreach (string key in ((IEnumerable<string>)field.GetValue(null)!).Order(StringComparer.Ordinal))
             {

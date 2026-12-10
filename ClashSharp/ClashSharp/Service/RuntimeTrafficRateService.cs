@@ -15,11 +15,7 @@ internal interface IRuntimeTrafficConnections
 /// <summary>Calculates upload and download rates from successive core-wide traffic counters.</summary>
 internal sealed class RuntimeTrafficRateService
 {
-#if UNIT_TESTS
-    public static RuntimeTrafficRateService Instance => throw new NotSupportedException("Use explicit RuntimeTrafficRateService dependencies in tests.");
-#else
     public static RuntimeTrafficRateService Instance { get; } = new(new RuntimeTrafficConnectionsAdapter(MihomoConnectionService.Instance));
-#endif
 
     private readonly IRuntimeTrafficConnections _connections;
     private readonly Func<DateTimeOffset> _getNow;
@@ -126,7 +122,6 @@ internal sealed class RuntimeTrafficRateService
     }
 }
 
-#if !UNIT_TESTS
 /// <summary>Adapts mihomo connection service to realtime traffic sampling.</summary>
 internal sealed class RuntimeTrafficConnectionsAdapter : IRuntimeTrafficConnections
 {
@@ -142,4 +137,3 @@ internal sealed class RuntimeTrafficConnectionsAdapter : IRuntimeTrafficConnecti
         return _connections.GetTrafficSnapshotAsync(cancellationToken);
     }
 }
-#endif

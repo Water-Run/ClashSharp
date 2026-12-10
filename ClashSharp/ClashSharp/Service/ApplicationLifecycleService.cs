@@ -22,12 +22,8 @@ internal sealed class ApplicationLifecycleService : IApplicationLifetimeRequestS
         }
     }
 
-#if UNIT_TESTS
-    public static ApplicationLifecycleService Instance { get; } = new(new IgnoringLifetimeRequestSink());
-#else
     public static ApplicationLifecycleService Instance => Volatile.Read(ref _instance)
         ?? throw new InvalidOperationException("Application lifecycle requests are unavailable before primary host startup.");
-#endif
 
     public void ExitApplication()
     {
@@ -55,13 +51,4 @@ internal sealed class ApplicationLifecycleService : IApplicationLifetimeRequestS
         return _requests.TryRequest(request);
     }
 
-#if UNIT_TESTS
-    private sealed class IgnoringLifetimeRequestSink : IApplicationLifetimeRequestSink
-    {
-        public bool TryRequest(ApplicationLifetimeRequest request)
-        {
-            return true;
-        }
-    }
-#endif
 }

@@ -228,42 +228,6 @@ internal sealed partial class ClashDataPackageService
         }
     }
 
-#if UNIT_TESTS
-    /// <summary>Imports settings and file payloads from an XML package.</summary>
-    /// <param name="packagePath">Source XML path. Must not be null or whitespace.</param>
-    /// <param name="cancellationToken">Cancels file writes.</param>
-    /// <returns>A task that completes after settings and files are imported.</returns>
-    /// <exception cref="InvalidDataException">The package format is invalid or contains unsafe file paths.</exception>
-    public async Task ImportAsync(string packagePath, CancellationToken cancellationToken)
-    {
-        DataPackageTransactionReceipt receipt = await BeginImportAsync(
-            packagePath,
-            cancellationToken).ConfigureAwait(false);
-        try
-        {
-            await receipt.CommitAsync(CancellationToken.None).ConfigureAwait(false);
-        }
-        finally
-        {
-            await receipt.DisposeAsync().ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>
-    /// Applies an imported settings/files generation while retaining its previous generation until
-    /// external runtime activation explicitly commits or rolls it back.
-    /// </summary>
-    internal async Task<DataPackageTransactionReceipt> BeginImportAsync(
-        string packagePath,
-        CancellationToken cancellationToken)
-    {
-        return await BeginImportCoreAsync(
-            packagePath,
-            admissionLease: null,
-            cancellationToken).ConfigureAwait(false);
-    }
-#endif
-
     /// <summary>Begins an import under the caller's already-drained settings lease.</summary>
     internal Task<DataPackageTransactionReceipt> BeginImportAdmittedAsync(
         string packagePath,
@@ -276,7 +240,7 @@ internal sealed partial class ClashDataPackageService
 
     private async Task<DataPackageTransactionReceipt> BeginImportCoreAsync(
         string packagePath,
-        MutationAdmissionLease? admissionLease,
+        MutationAdmissionLease admissionLease,
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(packagePath);
@@ -543,7 +507,7 @@ internal sealed partial class ClashDataPackageService
 
     private void ImportSettings(
         IReadOnlyDictionary<string, string> values,
-        MutationAdmissionLease? admissionLease)
+        MutationAdmissionLease admissionLease)
     {
         WriteSettings(admissionLease, settings =>
         {
@@ -600,7 +564,7 @@ internal sealed partial class ClashDataPackageService
 
     private void RestoreSettings(
         IReadOnlyDictionary<string, string> values,
-        MutationAdmissionLease? admissionLease)
+        MutationAdmissionLease admissionLease)
     {
         WriteSettings(admissionLease, settings =>
         {
@@ -615,16 +579,10 @@ internal sealed partial class ClashDataPackageService
     }
 
     private void WriteSettings(
-        MutationAdmissionLease? admissionLease,
+        MutationAdmissionLease admissionLease,
         Action<IClashDataPackageSettings> mutation)
     {
         ArgumentNullException.ThrowIfNull(mutation);
-        if (admissionLease is null)
-        {
-            mutation(_settings);
-            return;
-        }
-
         IClashDataPackageAdmittedSettings admittedSettings = _admittedSettings
             ?? throw new InvalidOperationException(
                 "The configured package settings store does not support admitted settings batches.");

@@ -59,6 +59,7 @@
   </Target>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="ClashSharp.Installer.Windows.Tests" />
     <ProjectReference Include="..\ClashSharp.Installer.Core\ClashSharp.Installer.Core.csproj" />
     <ProjectReference Include="..\ClashSharp.Installer.Presentation\ClashSharp.Installer.Presentation.csproj" />
     <ProjectReference Include="..\ClashSharp.Installer.Windows\ClashSharp.Installer.Windows.csproj" />

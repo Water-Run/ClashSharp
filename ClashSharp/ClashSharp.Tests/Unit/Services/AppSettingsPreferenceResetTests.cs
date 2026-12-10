@@ -18,7 +18,7 @@ public sealed class AppSettingsPreferenceResetTests
     public async Task PreferenceReset_NotifiesCompleteDefaultsWhileRetainingAdmission(SettingsResetScope scope)
     {
         MutationAdmissionBarrier barrier = new();
-        AppSettingsService settings = AppSettingsService.Instance;
+        AppSettingsService settings = new(new Dictionary<string, object>());
         settings.ConfigureMutationAdmission(barrier);
         settings.ResetAllSettings();
         Dictionary<string, object> defaults = Snapshot(settings);
@@ -69,7 +69,7 @@ public sealed class AppSettingsPreferenceResetTests
     public async Task PreferenceReset_ExclusiveOperationRejectsTheEntireGroup(SettingsResetScope scope)
     {
         MutationAdmissionBarrier barrier = new();
-        AppSettingsService settings = AppSettingsService.Instance;
+        AppSettingsService settings = new(new Dictionary<string, object>());
         settings.ConfigureMutationAdmission(barrier);
         settings.ResetAllSettings();
         SeedPreferences(settings);
@@ -96,7 +96,7 @@ public sealed class AppSettingsPreferenceResetTests
     [InlineData((SettingsResetScope)(1 << 29))]
     public void PreferenceReset_RejectsUnsupportedScopesWithoutChangingSettings(SettingsResetScope scope)
     {
-        AppSettingsService settings = AppSettingsService.Instance;
+        AppSettingsService settings = new(new Dictionary<string, object>());
         settings.ConfigureMutationAdmission(new MutationAdmissionBarrier());
         settings.ResetAllSettings();
         SeedPreferences(settings);

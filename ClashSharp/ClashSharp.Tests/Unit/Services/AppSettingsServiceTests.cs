@@ -7,11 +7,13 @@ namespace ClashSharp.Tests.Unit.Services;
 /// <summary>Tests defaults exposed by application settings.</summary>
 public sealed class AppSettingsServiceTests
 {
+    private readonly AppSettingsService _settings = new(new Dictionary<string, object>());
+
     [Fact]
     public async Task CustomAccentColor_NotifiesCompleteNormalizedSelectionBeforeExclusiveAdmission()
     {
         MutationAdmissionBarrier barrier = new();
-        AppSettingsService settings = AppSettingsService.Instance;
+        AppSettingsService settings = _settings;
         settings.ConfigureMutationAdmission(barrier);
         settings.ResetAllSettings();
         List<(AppAccentColorMode Mode, string Color)> observations = [];
@@ -61,7 +63,7 @@ public sealed class AppSettingsServiceTests
     public void CustomAccentColor_InvalidSelectionPreservesModeAndColor(string? value)
     {
         ResetSettings();
-        AppSettingsService settings = AppSettingsService.Instance;
+        AppSettingsService settings = _settings;
         List<AppSettingChangedEventArgs> changes = [];
         void OnChanged(object? sender, AppSettingChangedEventArgs change) => changes.Add(change);
         settings.SettingChanged += OnChanged;
@@ -84,7 +86,7 @@ public sealed class AppSettingsServiceTests
     public async Task CustomAccentColor_ExclusiveOperationPreservesModeAndColor()
     {
         MutationAdmissionBarrier barrier = new();
-        AppSettingsService settings = AppSettingsService.Instance;
+        AppSettingsService settings = _settings;
         settings.ConfigureMutationAdmission(barrier);
         settings.ResetAllSettings();
 
@@ -103,7 +105,7 @@ public sealed class AppSettingsServiceTests
     public async Task ConnectionTestUrlBatch_NotifiesCompleteSnapshotBeforeExclusiveAdmission()
     {
         MutationAdmissionBarrier barrier = new();
-        AppSettingsService settings = AppSettingsService.Instance;
+        AppSettingsService settings = _settings;
         settings.ConfigureMutationAdmission(barrier);
         settings.ResetAllSettings();
         List<(string Proxy1, string Proxy2, string Direct)> observations = [];
@@ -153,7 +155,7 @@ public sealed class AppSettingsServiceTests
     public void ConnectionTestUrlBatch_InvalidTargetDoesNotWriteOrNotify(int invalidIndex)
     {
         ResetSettings();
-        AppSettingsService settings = AppSettingsService.Instance;
+        AppSettingsService settings = _settings;
         string[] baseline = [settings.ConnectionTestProxyUrl1, settings.ConnectionTestProxyUrl2, settings.ConnectionTestDirectUrl];
         string[] requested = ["one.example.test", "two.example.test", "three.example.test"];
         requested[invalidIndex] = "ftp://invalid.example.test";
@@ -180,7 +182,7 @@ public sealed class AppSettingsServiceTests
     public async Task ConnectionTestUrlBatch_ExclusiveOperationRejectsAllTargets()
     {
         MutationAdmissionBarrier barrier = new();
-        AppSettingsService settings = AppSettingsService.Instance;
+        AppSettingsService settings = _settings;
         settings.ConfigureMutationAdmission(barrier);
         settings.ResetAllSettings();
         string[] baseline = [settings.ConnectionTestProxyUrl1, settings.ConnectionTestProxyUrl2, settings.ConnectionTestDirectUrl];
@@ -202,7 +204,7 @@ public sealed class AppSettingsServiceTests
     public async Task OrdinarySetter_EnteredBeforeExclusiveClose_MustDrainBeforeExclusiveLease()
     {
         MutationAdmissionBarrier barrier = new();
-        AppSettingsService settings = AppSettingsService.Instance;
+        AppSettingsService settings = _settings;
         settings.ConfigureMutationAdmission(barrier);
         settings.ResetAllSettings();
         ValueTask<MutationAdmissionLease> pendingExclusive = default;
@@ -241,7 +243,7 @@ public sealed class AppSettingsServiceTests
     public async Task ExclusiveAdmission_RejectsOrdinarySetter_ButAcceptsOneAdmittedBatch()
     {
         MutationAdmissionBarrier barrier = new();
-        AppSettingsService settings = AppSettingsService.Instance;
+        AppSettingsService settings = _settings;
         settings.ConfigureMutationAdmission(barrier);
         settings.ResetAllSettings();
         await using (MutationAdmissionLease exclusive = await barrier.CloseAndDrainAsync(
@@ -268,7 +270,7 @@ public sealed class AppSettingsServiceTests
     public async Task AdmittedBatch_WhenValidationFails_DoesNotApplyAnyStagedKey()
     {
         MutationAdmissionBarrier barrier = new();
-        AppSettingsService settings = AppSettingsService.Instance;
+        AppSettingsService settings = _settings;
         settings.ConfigureMutationAdmission(barrier);
         settings.ResetAllSettings();
         int baselinePort = settings.MixedPort;
@@ -297,7 +299,7 @@ public sealed class AppSettingsServiceTests
     {
         ResetSettings();
 
-        Assert.Equal(10000, AppSettingsService.Instance.MixedPort);
+        Assert.Equal(10000, _settings.MixedPort);
     }
 
     /// <summary>Verifies the default connection test URL matches the configured Clash# probe endpoint.</summary>
@@ -306,7 +308,7 @@ public sealed class AppSettingsServiceTests
     {
         ResetSettings();
 
-        Assert.Equal("https://www.google.com/generate_204", AppSettingsService.Instance.ConnectionTestUrl);
+        Assert.Equal("https://www.google.com/generate_204", _settings.ConnectionTestUrl);
     }
 
     /// <summary>Verifies the default language follows the operating system.</summary>
@@ -315,7 +317,7 @@ public sealed class AppSettingsServiceTests
     {
         ResetSettings();
 
-        Assert.Equal(AppLanguage.AutoDetect, AppSettingsService.Instance.DisplayLanguage);
+        Assert.Equal(AppLanguage.AutoDetect, _settings.DisplayLanguage);
     }
 
     /// <summary>Verifies startup behavior defaults to preserving the previous user mode.</summary>
@@ -324,7 +326,7 @@ public sealed class AppSettingsServiceTests
     {
         ResetSettings();
 
-        Assert.Equal(StartupBehaviorMode.LastSetting, AppSettingsService.Instance.StartupBehaviorMode);
+        Assert.Equal(StartupBehaviorMode.LastSetting, _settings.StartupBehaviorMode);
     }
 
     /// <summary>Verifies startup conflict checks are enabled unless the user disables them.</summary>
@@ -333,7 +335,7 @@ public sealed class AppSettingsServiceTests
     {
         ResetSettings();
 
-        Assert.True(AppSettingsService.Instance.StartupConflictCheckEnabled);
+        Assert.True(_settings.StartupConflictCheckEnabled);
     }
 
     /// <summary>Verifies the startup guide prompt is enabled for first-run onboarding by default.</summary>
@@ -351,7 +353,7 @@ public sealed class AppSettingsServiceTests
     {
         ResetSettings();
 
-        Assert.Equal(AppThemeMode.FollowSystem, AppSettingsService.Instance.AppThemeMode);
+        Assert.Equal(AppThemeMode.FollowSystem, _settings.AppThemeMode);
     }
 
     /// <summary>Verifies the app follows the Windows accent color by default.</summary>
@@ -378,7 +380,7 @@ public sealed class AppSettingsServiceTests
     {
         ResetSettings();
 
-        Assert.False(AppSettingsService.Instance.LaunchAtStartupEnabled);
+        Assert.False(_settings.LaunchAtStartupEnabled);
     }
 
     /// <summary>Verifies mainland China URL blocking is controlled independently from display mode.</summary>
@@ -387,7 +389,7 @@ public sealed class AppSettingsServiceTests
     {
         ResetSettings();
 
-        Assert.False(AppSettingsService.Instance.MainlandChinaUrlBlockingEnabled);
+        Assert.False(_settings.MainlandChinaUrlBlockingEnabled);
     }
 
     /// <summary>Verifies the built-in mainland China display defaults to flag replacement plus text completion.</summary>
@@ -396,7 +398,7 @@ public sealed class AppSettingsServiceTests
     {
         ResetSettings();
 
-        Assert.Equal(MainlandChinaFeatureMode.FlagReplacementAndTextCompletion, AppSettingsService.Instance.MainlandChinaFeatureMode);
+        Assert.Equal(MainlandChinaFeatureMode.FlagReplacementAndTextCompletion, _settings.MainlandChinaFeatureMode);
     }
 
     /// <summary>Verifies the persisted hero layout default matches the effective eight-slot product layout.</summary>
@@ -407,7 +409,7 @@ public sealed class AppSettingsServiceTests
 
         Assert.Equal(
             "CoreStatus,SystemProxy,TransparentProxy,CurrentNode,UploadRate,DownloadRate,TotalTraffic,Availability",
-            AppSettingsService.Instance.MasterHeroStatusLayout);
+            _settings.MasterHeroStatusLayout);
     }
 
     /// <summary>Verifies direct hero layout writes use the same registry normalization as data packages.</summary>
@@ -417,11 +419,11 @@ public sealed class AppSettingsServiceTests
         ResetSettings();
         try
         {
-            AppSettingsService.Instance.MasterHeroStatusLayout = " Latency,CoreStatus,LATENCY ";
+            _settings.MasterHeroStatusLayout = " Latency,CoreStatus,LATENCY ";
 
             Assert.Equal(
                 "Latency,CoreStatus,SystemProxy,TransparentProxy,CurrentNode,UploadRate,DownloadRate,TotalTraffic",
-                AppSettingsService.Instance.MasterHeroStatusLayout);
+                _settings.MasterHeroStatusLayout);
         }
         finally
         {
@@ -436,12 +438,12 @@ public sealed class AppSettingsServiceTests
         ResetSettings();
         try
         {
-            AppSettingsService.Instance.MasterInfoTileLayout =
+            _settings.MasterInfoTileLayout =
                 " Latency, core,LATENCY, memory-usage ";
 
             Assert.Equal(
                 "latency,core,memory-usage",
-                AppSettingsService.Instance.MasterInfoTileLayout);
+                _settings.MasterInfoTileLayout);
         }
         finally
         {
@@ -456,12 +458,12 @@ public sealed class AppSettingsServiceTests
         ResetSettings();
         try
         {
-            AppSettingsService.Instance.MasterInfoTileLayout = "latency,core";
+            _settings.MasterInfoTileLayout = "latency,core";
 
             Assert.Throws<ArgumentException>(
-                () => AppSettingsService.Instance.MasterInfoTileLayout = "core,../unknown");
+                () => _settings.MasterInfoTileLayout = "core,../unknown");
 
-            Assert.Equal("latency,core", AppSettingsService.Instance.MasterInfoTileLayout);
+            Assert.Equal("latency,core", _settings.MasterInfoTileLayout);
         }
         finally
         {
@@ -473,36 +475,36 @@ public sealed class AppSettingsServiceTests
     [Fact]
     public void ResetAllSettings_RestoresDefaults()
     {
-        AppSettingsService.Instance.MixedPort = 12000;
-        AppSettingsService.Instance.ConnectionTestUrl = "https://example.com/generate_204";
-        AppSettingsService.Instance.MainlandChinaUrlBlockingEnabled = true;
-        AppSettingsService.Instance.DisplayLanguage = AppLanguage.German;
-        AppSettingsService.Instance.AppThemeMode = AppThemeMode.Dark;
+        _settings.MixedPort = 12000;
+        _settings.ConnectionTestUrl = "https://example.com/generate_204";
+        _settings.MainlandChinaUrlBlockingEnabled = true;
+        _settings.DisplayLanguage = AppLanguage.German;
+        _settings.AppThemeMode = AppThemeMode.Dark;
         WriteAppAccentColorMode("Custom");
         WriteAppAccentColorValue("#FF2D7D9A");
-        AppSettingsService.Instance.LaunchAtStartupEnabled = true;
-        AppSettingsService.Instance.StartupBehaviorMode = StartupBehaviorMode.StartRuleProxy;
-        AppSettingsService.Instance.StartupConflictCheckEnabled = false;
-        AppSettingsService.Instance.MasterHeroStatusLayout =
+        _settings.LaunchAtStartupEnabled = true;
+        _settings.StartupBehaviorMode = StartupBehaviorMode.StartRuleProxy;
+        _settings.StartupConflictCheckEnabled = false;
+        _settings.MasterHeroStatusLayout =
             "Latency,ActiveConnections,CurrentMode,ActiveProfile,MihomoService,StartupLaunch,SystemProxy,Availability";
         WriteShowStartupGuideOnStartup(false);
 
-        AppSettingsService.Instance.ResetAllSettings();
+        _settings.ResetAllSettings();
 
-        Assert.Equal(10000, AppSettingsService.Instance.MixedPort);
-        Assert.Equal("https://www.google.com/generate_204", AppSettingsService.Instance.ConnectionTestUrl);
-        Assert.False(AppSettingsService.Instance.MainlandChinaUrlBlockingEnabled);
-        Assert.Equal(MainlandChinaFeatureMode.FlagReplacementAndTextCompletion, AppSettingsService.Instance.MainlandChinaFeatureMode);
-        Assert.Equal(AppLanguage.AutoDetect, AppSettingsService.Instance.DisplayLanguage);
-        Assert.Equal(AppThemeMode.FollowSystem, AppSettingsService.Instance.AppThemeMode);
+        Assert.Equal(10000, _settings.MixedPort);
+        Assert.Equal("https://www.google.com/generate_204", _settings.ConnectionTestUrl);
+        Assert.False(_settings.MainlandChinaUrlBlockingEnabled);
+        Assert.Equal(MainlandChinaFeatureMode.FlagReplacementAndTextCompletion, _settings.MainlandChinaFeatureMode);
+        Assert.Equal(AppLanguage.AutoDetect, _settings.DisplayLanguage);
+        Assert.Equal(AppThemeMode.FollowSystem, _settings.AppThemeMode);
         Assert.Equal("FollowSystem", ReadAppAccentColorModeName());
         Assert.Equal("#FF0078D4", ReadAppAccentColorValue());
-        Assert.False(AppSettingsService.Instance.LaunchAtStartupEnabled);
-        Assert.Equal(StartupBehaviorMode.LastSetting, AppSettingsService.Instance.StartupBehaviorMode);
-        Assert.True(AppSettingsService.Instance.StartupConflictCheckEnabled);
+        Assert.False(_settings.LaunchAtStartupEnabled);
+        Assert.Equal(StartupBehaviorMode.LastSetting, _settings.StartupBehaviorMode);
+        Assert.True(_settings.StartupConflictCheckEnabled);
         Assert.Equal(
             "CoreStatus,SystemProxy,TransparentProxy,CurrentNode,UploadRate,DownloadRate,TotalTraffic,Availability",
-            AppSettingsService.Instance.MasterHeroStatusLayout);
+            _settings.MasterHeroStatusLayout);
         Assert.True(ReadShowStartupGuideOnStartup());
     }
 
@@ -517,15 +519,15 @@ public sealed class AppSettingsServiceTests
             changes.Add(e);
         }
 
-        AppSettingsService.Instance.SettingChanged += OnSettingChanged;
+        _settings.SettingChanged += OnSettingChanged;
         try
         {
-            AppSettingsService.Instance.MixedPort = 12001;
-            AppSettingsService.Instance.MixedPort = 12001;
+            _settings.MixedPort = 12001;
+            _settings.MixedPort = 12001;
         }
         finally
         {
-            AppSettingsService.Instance.SettingChanged -= OnSettingChanged;
+            _settings.SettingChanged -= OnSettingChanged;
             ResetSettings();
         }
 
@@ -543,85 +545,85 @@ public sealed class AppSettingsServiceTests
         void OnSettingChanged(object? sender, AppSettingChangedEventArgs e)
         {
             Task<int> concurrentRead = Task.Run(
-                () => AppSettingsService.Instance.MixedPort);
+                () => _settings.MixedPort);
             Assert.True(
                 concurrentRead.Wait(TimeSpan.FromSeconds(5)),
                 "A settings change subscriber was invoked while the settings lock was held.");
             Assert.Equal(12002, concurrentRead.GetAwaiter().GetResult());
         }
 
-        AppSettingsService.Instance.SettingChanged += OnSettingChanged;
+        _settings.SettingChanged += OnSettingChanged;
         try
         {
-            AppSettingsService.Instance.MixedPort = 12002;
+            _settings.MixedPort = 12002;
         }
         finally
         {
-            AppSettingsService.Instance.SettingChanged -= OnSettingChanged;
+            _settings.SettingChanged -= OnSettingChanged;
             ResetSettings();
         }
     }
 
-    /// <summary>Restores process-wide application settings before a default-value assertion.</summary>
-    private static void ResetSettings()
+    /// <summary>Restores the fixture's settings before a default-value assertion.</summary>
+    private void ResetSettings()
     {
-        AppSettingsService.Instance.ResetAllSettings();
+        _settings.ResetAllSettings();
     }
 
     /// <summary>Reads the startup guide setting by name so the red test can describe the new contract before implementation.</summary>
     /// <returns>The stored startup guide setting value.</returns>
-    private static bool ReadShowStartupGuideOnStartup()
+    private bool ReadShowStartupGuideOnStartup()
     {
         System.Reflection.PropertyInfo? property = typeof(AppSettingsService).GetProperty("ShowStartupGuideOnStartup");
         Assert.NotNull(property);
-        return Assert.IsType<bool>(property.GetValue(AppSettingsService.Instance));
+        return Assert.IsType<bool>(property.GetValue(_settings));
     }
 
     /// <summary>Writes the startup guide setting by name so reset behavior can be specified before implementation.</summary>
     /// <param name="value">Value to write.</param>
-    private static void WriteShowStartupGuideOnStartup(bool value)
+    private void WriteShowStartupGuideOnStartup(bool value)
     {
         System.Reflection.PropertyInfo? property = typeof(AppSettingsService).GetProperty("ShowStartupGuideOnStartup");
         Assert.NotNull(property);
-        property.SetValue(AppSettingsService.Instance, value);
+        property.SetValue(_settings, value);
     }
 
     /// <summary>Reads the accent color mode by name so the red test can describe the new contract before implementation.</summary>
     /// <returns>The enum value name.</returns>
-    private static string ReadAppAccentColorModeName()
+    private string ReadAppAccentColorModeName()
     {
         System.Reflection.PropertyInfo? property = typeof(AppSettingsService).GetProperty("AppAccentColorMode");
         Assert.NotNull(property);
-        object? value = property.GetValue(AppSettingsService.Instance);
+        object? value = property.GetValue(_settings);
         Assert.NotNull(value);
         return value.ToString() ?? string.Empty;
     }
 
     /// <summary>Writes the accent color mode by name through the future enum property.</summary>
     /// <param name="name">Enum value name.</param>
-    private static void WriteAppAccentColorMode(string name)
+    private void WriteAppAccentColorMode(string name)
     {
         System.Reflection.PropertyInfo? property = typeof(AppSettingsService).GetProperty("AppAccentColorMode");
         Assert.NotNull(property);
         object value = Enum.Parse(property.PropertyType, name);
-        property.SetValue(AppSettingsService.Instance, value);
+        property.SetValue(_settings, value);
     }
 
     /// <summary>Reads the custom accent color value through reflection.</summary>
     /// <returns>The persisted ARGB hex color.</returns>
-    private static string ReadAppAccentColorValue()
+    private string ReadAppAccentColorValue()
     {
         System.Reflection.PropertyInfo? property = typeof(AppSettingsService).GetProperty("AppAccentColorValue");
         Assert.NotNull(property);
-        return Assert.IsType<string>(property.GetValue(AppSettingsService.Instance));
+        return Assert.IsType<string>(property.GetValue(_settings));
     }
 
     /// <summary>Writes the custom accent color value through reflection.</summary>
     /// <param name="value">ARGB hex color string.</param>
-    private static void WriteAppAccentColorValue(string value)
+    private void WriteAppAccentColorValue(string value)
     {
         System.Reflection.PropertyInfo? property = typeof(AppSettingsService).GetProperty("AppAccentColorValue");
         Assert.NotNull(property);
-        property.SetValue(AppSettingsService.Instance, value);
+        property.SetValue(_settings, value);
     }
 }

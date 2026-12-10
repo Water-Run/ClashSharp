@@ -1,4 +1,3 @@
-using System.Reflection;
 using ClashSharp.ApplicationModel.Mutations;
 using ClashSharp.ApplicationModel.Settings;
 using ClashSharp.Hosting.Compatibility;
@@ -99,8 +98,7 @@ public sealed class StartupSettingsOperationAdapterTests
 
     private static AppSettingsService PrepareSettings(MutationAdmissionBarrier admission, bool preference)
     {
-        AppSettingsService settings = AppSettingsService.Instance;
-        Assert.Null(typeof(AppSettingsService).GetField("_localSettings", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(settings));
+        AppSettingsService settings = new(new Dictionary<string, object>());
         settings.ConfigureMutationAdmission(admission);
         settings.LaunchAtStartupEnabled = preference;
         return settings;

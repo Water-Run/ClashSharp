@@ -144,32 +144,6 @@ internal sealed partial class ClashDataPackageService
 
     private readonly Action<DataPackageTransactionCheckpoint>? _checkpoint;
 
-#if UNIT_TESTS
-    /// <summary>
-    /// Resets persisted settings through the same durable generation boundary used by package imports.
-    /// A crash before the reset generation is recorded rolls back; a crash afterwards completes it.
-    /// </summary>
-    public async Task ResetSettingsAsync(CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        DataPackageTransactionReceipt receipt = BeginResetSettings();
-        try
-        {
-            await receipt.CommitAsync(CancellationToken.None).ConfigureAwait(false);
-        }
-        finally
-        {
-            await receipt.DisposeAsync().ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>Applies default settings while retaining a durable rollback generation.</summary>
-    internal DataPackageTransactionReceipt BeginResetSettings()
-    {
-        return BeginResetSettingsCore(admissionLease: null);
-    }
-#endif
-
     /// <summary>Applies defaults under the caller's already-drained settings lease.</summary>
     internal DataPackageTransactionReceipt BeginResetSettingsAdmitted(
         MutationAdmissionLease admissionLease)
@@ -212,7 +186,7 @@ internal sealed partial class ClashDataPackageService
     }
 
     private DataPackageTransactionReceipt BeginResetSettingsCore(
-        MutationAdmissionLease? admissionLease,
+        MutationAdmissionLease admissionLease,
         SettingsResetScope scope = SettingsResetScope.All,
         bool? transparentProxyEnabled = null)
     {
@@ -303,14 +277,6 @@ internal sealed partial class ClashDataPackageService
         }
     }
 
-#if UNIT_TESTS
-    /// <summary>Completes or rolls back a retained package/reset transaction after an abnormal exit.</summary>
-    public Task ReconcilePendingTransactionAsync(CancellationToken cancellationToken)
-    {
-        return ReconcilePendingTransactionCoreAsync(admissionLease: null, cancellationToken);
-    }
-#endif
-
     /// <summary>Reconciles a pending package transaction under an exclusive recovery lease.</summary>
     internal Task ReconcilePendingTransactionAdmittedAsync(
         MutationAdmissionLease admissionLease,
@@ -321,7 +287,7 @@ internal sealed partial class ClashDataPackageService
     }
 
     private Task ReconcilePendingTransactionCoreAsync(
-        MutationAdmissionLease? admissionLease,
+        MutationAdmissionLease admissionLease,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -334,7 +300,7 @@ internal sealed partial class ClashDataPackageService
     private async Task<DataPackageTransactionReceipt> BeginValidatedImportAsync(
         IReadOnlyList<ImportFilePayload> files,
         IReadOnlyDictionary<string, string> importedSettings,
-        MutationAdmissionLease? admissionLease,
+        MutationAdmissionLease admissionLease,
         CancellationToken cancellationToken)
     {
         FileStream transactionLock = AcquireTransactionLock();
@@ -489,7 +455,7 @@ internal sealed partial class ClashDataPackageService
     private DataPackageTransactionReceipt CreateReceipt(
         Guid operationId,
         IDisposable transactionLease,
-        MutationAdmissionLease? admissionLease) =>
+        MutationAdmissionLease admissionLease) =>
         new(operationId, transactionLease, (rollback, cancellationToken) =>
             CompleteRetainedTransactionUnderLockAsync(
                 operationId,
@@ -500,7 +466,7 @@ internal sealed partial class ClashDataPackageService
     private Task CompleteRetainedTransactionUnderLockAsync(
         Guid operationId,
         bool rollback,
-        MutationAdmissionLease? admissionLease,
+        MutationAdmissionLease admissionLease,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

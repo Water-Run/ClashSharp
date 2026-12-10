@@ -93,10 +93,10 @@ public sealed partial class SettingsViewModelTests
     }
 
     private static SettingsViewModel CreateReplacementViewModel(FakeSettingsStore store,
-        Func<CancellationToken, Task<SettingsDataReplacementResult>> replace) =>
-        CreateMaintenanceViewModel(store, _ => throw new InvalidOperationException("Legacy appearance path used."),
-            () => throw new InvalidOperationException("Legacy reset path used."), () => { },
-            requestResetRecoveryRestart: () => throw new InvalidOperationException("Restart already belongs to the replacement port."),
-            beginDestructiveRuntimeMutationAsync: _ => throw new InvalidOperationException("Legacy destructive scope used."),
-            replaceAllSettingsAsync: replace);
+        Func<CancellationToken, Task<SettingsDataReplacementResult>> replace)
+    {
+        SettingsViewModel page = CreateTestPage(store, replaceAllSettingsAsync: replace);
+        page.Load();
+        return page;
+    }
 }

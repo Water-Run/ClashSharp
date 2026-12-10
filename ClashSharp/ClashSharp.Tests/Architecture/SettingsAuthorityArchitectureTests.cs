@@ -107,22 +107,9 @@ public sealed class SettingsAuthorityArchitectureTests
             StringComparison.Ordinal);
 
         string settingsViewModel = PartialTypeSource.Read(ApplicationRoot, "ViewModel/SettingsViewModel");
-        Assert.Contains("SettingsResetCoordinator", settingsViewModel, StringComparison.Ordinal);
-        Assert.DoesNotContain("resetReceipt.CommitAsync", settingsViewModel, StringComparison.Ordinal);
-        Assert.DoesNotContain("resetReceipt.RollbackAsync", settingsViewModel, StringComparison.Ordinal);
-        string resetOperation = ReadApplicationSource("ViewModel/SettingsViewModel.ResetOperation.cs");
-        Assert.Contains(
-            "runtimeMutation.BeginResetSettings()",
-            resetOperation,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "runtimeMutation.BeginResetStartupSettings()",
-            resetOperation,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "runtimeMutation.BeginResetNetworkSettings(scope, transparentProxyEnabled)",
-            resetOperation,
-            StringComparison.Ordinal);
+        Assert.Contains("ResetThroughDataReplacementAsync(cancellationToken)", settingsViewModel, StringComparison.Ordinal);
+        Assert.Contains("_runtimeGroupReset.ResetRuntimeGroupAsync(", settingsViewModel, StringComparison.Ordinal);
+        Assert.DoesNotContain("BeginResetSettings()", settingsViewModel, StringComparison.Ordinal);
 
         string runtimeAdapter = ReadApplicationSource(
             "AppHost/Compatibility/SettingsRuntimeMutationAdapter.cs");
@@ -132,11 +119,16 @@ public sealed class SettingsAuthorityArchitectureTests
         Assert.Contains("runtimeGroupReset: context.RuntimeGroupReset", pageComposition, StringComparison.Ordinal);
         Assert.DoesNotContain("AsyncLocal", runtimeAdapter, StringComparison.Ordinal);
 
-        string dataPackages = ReadApplicationSource("Service/ClashDataPackageService.cs");
-        string dataTransactions = ReadApplicationSource(
-            "Service/ClashDataPackageService.Transaction.cs");
-        Assert.Contains("#if UNIT_TESTS", dataPackages, StringComparison.Ordinal);
-        Assert.Contains("#if UNIT_TESTS", dataTransactions, StringComparison.Ordinal);
+        // Every transaction mutation entry point on the shipped package service must receive admission.
+        var mutations = typeof(ClashSharp.Service.ClashDataPackageService).GetMethods(
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)
+            .Where(method => !method.IsPrivate && (method.Name.StartsWith("Begin", StringComparison.Ordinal)
+                || method.Name.StartsWith("Reconcile", StringComparison.Ordinal)
+                || method.Name.StartsWith("Import", StringComparison.Ordinal)
+                || method.Name.StartsWith("Reset", StringComparison.Ordinal)));
+        Assert.NotEmpty(mutations);
+        Assert.All(mutations, method => Assert.Contains(method.GetParameters(),
+            parameter => parameter.ParameterType == typeof(ClashSharp.ApplicationModel.Mutations.MutationAdmissionLease)));
     }
 
     [Fact]

@@ -210,9 +210,9 @@ public sealed class RepositoryTopologyTests
             $"Volatile source banners or redundant nullable directives found:{Environment.NewLine}{string.Join(Environment.NewLine, offenders)}");
     }
 
-    /// <summary>Verifies tests and the app reference the production Core and Infrastructure projects.</summary>
+    /// <summary>Verifies the tests exercise production assemblies without compiling copies of their source.</summary>
     [Fact]
-    public void ProductionProjects_AreReferencedWithoutActiveConnectionSourceLink()
+    public void TestProjects_ConsumeProductionAssembliesThroughProjectReferences()
     {
         string testProjectPath = Path.Combine(RepositoryRoot, "ClashSharp", "ClashSharp.Tests", "ClashSharp.Tests.csproj");
         string appProjectPath = Path.Combine(RepositoryRoot, "ClashSharp", "ClashSharp", "ClashSharp.csproj");
@@ -226,10 +226,16 @@ public sealed class RepositoryTopologyTests
         AssertProjectReference(appProject, "ClashSharp.Infrastructure");
         AssertProjectReference(appProject, "ClashSharp.Application");
 
-        IEnumerable<string> compileIncludes = testProject.Descendants("Compile")
-            .Select(element => (string?)element.Attribute("Include"))
-            .OfType<string>();
-        Assert.DoesNotContain(compileIncludes, include => include.EndsWith("Model\\ActiveConnection.cs", StringComparison.Ordinal));
+        AssertProjectReference(testProject, "ClashSharp");
+        Assert.Equal("ClashSharp", typeof(ClashSharp.ViewModel.SettingsViewModel).Assembly.GetName().Name);
+        string solutionRoot = Path.Combine(RepositoryRoot, "ClashSharp");
+        foreach (string directory in Directory.EnumerateDirectories(solutionRoot, "*.Tests"))
+        {
+            string projectPath = Directory.GetFiles(directory, "*.csproj").Single();
+            XDocument project = XDocument.Load(projectPath);
+            Assert.DoesNotContain(project.Descendants("Compile").Concat(project.Descendants("Page")),
+                element => ((string?)element.Attribute("Include"))?.Replace('\\', '/').Contains("../", StringComparison.Ordinal) == true);
+        }
     }
 
     /// <summary>Verifies executable integration probes cannot be published or packed as products.</summary>
@@ -651,7 +657,8 @@ public sealed class RepositoryTopologyTests
         IEnumerable<string> includes = project.Descendants("ProjectReference")
             .Select(element => (string?)element.Attribute("Include"))
             .OfType<string>();
-        Assert.Contains(includes, include => include.Contains(projectName, StringComparison.Ordinal));
+        Assert.Contains(includes, include => string.Equals(
+            Path.GetFileNameWithoutExtension(include.Replace('\\', '/')), projectName, StringComparison.Ordinal));
     }
 
     private static string FindRepositoryRoot()

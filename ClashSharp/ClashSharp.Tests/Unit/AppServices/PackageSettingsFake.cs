@@ -8,8 +8,14 @@ using ClashSharp.Settings;
 namespace ClashSharp.Tests.Unit.AppServices;
 
 /// <summary>An in-memory settings store standing in for the persisted one; "persistence" is the object itself.</summary>
-internal sealed class PackageSettingsFake : IClashDataPackageSettings
+internal sealed class PackageSettingsFake : IClashDataPackageSettings, IClashDataPackageAdmittedSettings
 {
+    public void WriteAdmitted(ClashSharp.ApplicationModel.Mutations.MutationAdmissionLease lease, Action<IClashDataPackageSettings> mutation)
+    {
+        Assert.True(lease.IsExclusive);
+        mutation(this);
+    }
+
     internal const string DefaultHeroLayout =
         "CoreStatus,SystemProxy,TransparentProxy,CurrentNode,UploadRate,DownloadRate,TotalTraffic,Availability";
 

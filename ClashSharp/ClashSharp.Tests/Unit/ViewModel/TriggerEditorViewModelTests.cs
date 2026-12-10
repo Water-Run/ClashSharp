@@ -56,7 +56,7 @@ public sealed partial class TriggerEditorViewModelTests
     {
         RecordingDefinitionStore store = new(Catalog(3, CompleteDefinition("alpha", "Alpha")));
         TestApplicationErrorSink errors = new();
-        TriggerPresentationFactory factory = new(store, ClashSharpUi::ClashSharp.Service.AppSettingsService.Instance);
+        TriggerPresentationFactory factory = new(store, new ClashSharpUi::ClashSharp.Service.AppSettingsService(new Dictionary<string, object>()));
         TriggersViewModel firstPage = factory.CreateViewModel(Localize, errors);
         Assert.True(await firstPage.LoadAsync(CancellationToken.None));
         TriggerEditorViewModel draft = existingTask

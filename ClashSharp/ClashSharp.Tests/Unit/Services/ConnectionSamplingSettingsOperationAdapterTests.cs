@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Threading.Channels;
 using ClashSharp.ApplicationModel.Mutations;
 using ClashSharp.ApplicationModel.Settings;
@@ -131,8 +130,7 @@ public sealed class ConnectionSamplingSettingsOperationAdapterTests
 
     private static AppSettingsService Prepare(MutationAdmissionBarrier admission, bool enabled)
     {
-        AppSettingsService settings = AppSettingsService.Instance;
-        Assert.Null(typeof(AppSettingsService).GetField("_localSettings", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(settings));
+        AppSettingsService settings = new(new Dictionary<string, object>());
         settings.ConfigureMutationAdmission(admission);
         using MutationAdmissionLease lease = admission.AcquireOrdinary();
         settings.WriteAdmitted(lease, editor =>

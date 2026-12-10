@@ -88,11 +88,11 @@ public sealed partial class SettingsViewModelTests
 
     private static SettingsViewModel CreateFallbackStatusViewModel(Func<CancellationToken, Task<bool>> observe, Func<string, string> getString)
     {
-        SettingsViewModel viewModel = new(
-            new FakeSettingsStore(), _ => { }, _ => { }, () => { }, _ => { }, getString,
-            () => new SettingsProxyInformation("config.yaml", true, "mihomo.exe"),
-            new FakeApplicationErrorSink(), () => { }, () => { }, observe,
-            _ => Task.CompletedTask, _ => Task.CompletedTask, (_, _) => Task.FromResult(204));
+        SettingsViewModel viewModel = CreateTestPage(
+            new FakeSettingsStore(),
+            getString: getString,
+            getProxyInformation: () => new SettingsProxyInformation("config.yaml", true, "mihomo.exe"),
+            isStartupRestoreFallbackRegistered: observe);
         viewModel.Load();
         return viewModel;
     }
@@ -133,7 +133,7 @@ public sealed partial class SettingsViewModelTests
     public async Task ExternalRuntimeChange_RefreshesCommittedControlsWithoutResettingRestartBaseline()
     {
         FakeSettingsStore store = new();
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
         await viewModel.SetDisplayLanguageIndexAsync((int)AppLanguage.French + 1);
         Assert.True(viewModel.IsDisplayLanguageRestartPending);
@@ -187,7 +187,7 @@ public sealed partial class SettingsViewModelTests
             ConnectionTestDirectUrl = "https://direct.example",
         };
 
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
 
         viewModel.Load();
 
@@ -232,11 +232,13 @@ public sealed partial class SettingsViewModelTests
         FakeSettingsStore store = new();
         int applyCount = 0;
         AppLanguage? notifiedLanguage = null;
-        SettingsViewModel viewModel = new(store, language =>
+        SettingsViewModel viewModel = CreateTestPage(
+            store,
+            applyLanguage: language =>
         {
             applyCount++;
             notifiedLanguage = language;
-        }, () => { });
+        });
 
         bool changed = await viewModel.SetDisplayLanguageIndexAsync((int)AppLanguage.German + 1);
 
@@ -254,7 +256,7 @@ public sealed partial class SettingsViewModelTests
     {
         FakeSettingsStore store = new() { DisplayLanguage = AppLanguage.English };
         AppLanguage? notifiedLanguage = null;
-        SettingsViewModel viewModel = new(store, language => notifiedLanguage = language, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store, applyLanguage: language => notifiedLanguage = language);
 
         bool changed = await viewModel.SetDisplayLanguageIndexAsync(0);
 
@@ -271,7 +273,7 @@ public sealed partial class SettingsViewModelTests
     public async Task SetDisplayLanguageIndex_DoesNotRelocalizeOptionsBeforeRestart()
     {
         FakeSettingsStore store = new() { DisplayLanguage = AppLanguage.English };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, key => key);
+        SettingsViewModel viewModel = CreateTestPage(store);
         IReadOnlyList<string> originalOptions = viewModel.DisplayLanguageOptions;
 
         bool changed = await viewModel.SetDisplayLanguageIndexAsync(0);
@@ -298,7 +300,7 @@ public sealed partial class SettingsViewModelTests
     public async Task SetDisplayLanguageIndex_DoesNotMutateLanguageOptionCollection()
     {
         FakeSettingsStore store = new() { DisplayLanguage = AppLanguage.English };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, key => key);
+        SettingsViewModel viewModel = CreateTestPage(store);
         INotifyCollectionChanged collection = Assert.IsAssignableFrom<INotifyCollectionChanged>(viewModel.DisplayLanguageOptions);
         List<int> countsDuringRefresh = [];
         List<NotifyCollectionChangedAction> collectionActions = [];
@@ -325,7 +327,7 @@ public sealed partial class SettingsViewModelTests
     public async Task SetDisplayLanguageIndex_KeepsSelectorOptionsStableUntilRestart()
     {
         FakeSettingsStore store = new() { DisplayLanguage = AppLanguage.English };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, key => key);
+        SettingsViewModel viewModel = CreateTestPage(store);
         IReadOnlyList<string> languageOptions = viewModel.DisplayLanguageOptions;
         IReadOnlyList<string> themeOptions = viewModel.AppThemeModeOptions;
         IReadOnlyList<string> accentOptions = viewModel.AppAccentColorModeOptions;
@@ -367,7 +369,7 @@ public sealed partial class SettingsViewModelTests
     {
         FakeSettingsStore store = new() { DisplayLanguage = AppLanguage.German };
         int applyCount = 0;
-        SettingsViewModel viewModel = new(store, _ => applyCount++, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store, applyLanguage: _ => applyCount++);
         viewModel.Load();
         List<string?> changedProperties = [];
         viewModel.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
@@ -384,7 +386,7 @@ public sealed partial class SettingsViewModelTests
     public void TransparentProxyEnabled_Setter_PersistsAndRaisesPropertyChanged()
     {
         FakeSettingsStore store = new() { TransparentProxyEnabled = true };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
         List<string?> changedProperties = [];
         viewModel.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
@@ -402,7 +404,7 @@ public sealed partial class SettingsViewModelTests
     {
         FakeSettingsStore store = new() { TransparentProxyEnabled = false };
         FakeMihomoServiceController service = new(new MihomoServiceStatus(false, false, "Not installed"));
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, service);
+        SettingsViewModel viewModel = CreateTestPage(store, mihomoServiceController: service);
         viewModel.Load();
 
         viewModel.TransparentProxyEnabled = true;
@@ -419,7 +421,7 @@ public sealed partial class SettingsViewModelTests
     {
         FakeSettingsStore store = new() { TransparentProxyEnabled = true };
         FakeMihomoServiceController service = new(new MihomoServiceStatus(false, false, "Not installed"));
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, service);
+        SettingsViewModel viewModel = CreateTestPage(store, mihomoServiceController: service);
 
         viewModel.Load();
 
@@ -435,7 +437,7 @@ public sealed partial class SettingsViewModelTests
         FakeSettingsStore store = new() { TransparentProxyEnabled = true };
         FakeMihomoServiceController service = new(MihomoServiceStatus.Unknown("Not checked"));
 
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, service);
+        SettingsViewModel viewModel = CreateTestPage(store, mihomoServiceController: service);
         viewModel.Load();
 
         Assert.True(store.TransparentProxyEnabled);
@@ -454,7 +456,7 @@ public sealed partial class SettingsViewModelTests
         };
         FakeMihomoServiceController service = new(unconfirmed);
 
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, service);
+        SettingsViewModel viewModel = CreateTestPage(store, mihomoServiceController: service);
         viewModel.Load();
 
         Assert.True(store.TransparentProxyEnabled);
@@ -473,7 +475,7 @@ public sealed partial class SettingsViewModelTests
         };
         FakeMihomoServiceController service = new(unprovisioned);
 
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, service);
+        SettingsViewModel viewModel = CreateTestPage(store, mihomoServiceController: service);
         viewModel.Load();
 
         Assert.True(store.TransparentProxyEnabled);
@@ -491,7 +493,7 @@ public sealed partial class SettingsViewModelTests
         FakeSettingsStore store = new() { TransparentProxyEnabled = true };
         FakeMihomoServiceController service = new(default);
 
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, service);
+        SettingsViewModel viewModel = CreateTestPage(store, mihomoServiceController: service);
         viewModel.Load();
 
         Assert.Equal("MihomoService.Status.Unknown", viewModel.MihomoServiceStatusText);
@@ -520,7 +522,7 @@ public sealed partial class SettingsViewModelTests
     {
         FakeSettingsStore store = new();
         AppThemeMode? appliedTheme = null;
-        SettingsViewModel viewModel = new(store, _ => { }, theme => appliedTheme = theme, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store, applyTheme: theme => appliedTheme = theme);
 
         bool changed = await viewModel.SetAppThemeModeIndexAsync((int)AppThemeMode.Dark);
 
@@ -536,7 +538,7 @@ public sealed partial class SettingsViewModelTests
     {
         FakeSettingsStore store = new() { LaunchAtStartupEnabled = false };
         bool? appliedValue = null;
-        SettingsViewModel viewModel = new(store, _ => { }, _ => { }, () => { }, launch => appliedValue = launch);
+        SettingsViewModel viewModel = CreateTestPage(store, applyLaunchAtStartup: launch => appliedValue = launch);
 
         viewModel.LaunchAtStartupEnabled = true;
 
@@ -709,7 +711,9 @@ public sealed partial class SettingsViewModelTests
     public async Task SetDisplayLanguageIndex_InvalidIndex_DoesNotPersist(int index)
     {
         FakeSettingsStore store = new() { DisplayLanguage = AppLanguage.English };
-        SettingsViewModel viewModel = new(store, _ => throw new InvalidOperationException("Should not notify."), () => { });
+        SettingsViewModel viewModel = CreateTestPage(
+            store,
+            applyLanguage: _ => throw new InvalidOperationException("Should not notify."));
 
         bool changed = await viewModel.SetDisplayLanguageIndexAsync(index);
 
@@ -727,7 +731,7 @@ public sealed partial class SettingsViewModelTests
     public void SetMixedPort_ValidatesAndRoundsInput(double input, int expectedPort, bool expectedResult)
     {
         FakeSettingsStore store = new() { MixedPort = 10000 };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
 
         bool changed = viewModel.SetMixedPort(input);
@@ -742,7 +746,7 @@ public sealed partial class SettingsViewModelTests
     public void MixedPortValue_Setter_PersistsValidRoundedPort()
     {
         FakeSettingsStore store = new() { MixedPort = 10000 };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
 
         viewModel.MixedPortValue = 7891.5d;
 
@@ -960,7 +964,7 @@ public sealed partial class SettingsViewModelTests
     {
         FakeSettingsStore store = new();
         int restartCount = 0;
-        SettingsViewModel viewModel = new(store, _ => { }, () => restartCount++);
+        SettingsViewModel viewModel = CreateTestPage(store, restartConnectionSampling: () => restartCount++);
 
         viewModel.SetConnectionSamplingEnabled(false);
         bool intervalChanged = viewModel.SetConnectionSamplingIntervalSeconds(60d);
@@ -1059,7 +1063,7 @@ public sealed partial class SettingsViewModelTests
         bool expectedResult)
     {
         FakeSettingsStore store = new() { StartupBehaviorMode = StartupBehaviorMode.LastSetting };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
 
         bool changed = await viewModel.SetStartupBehaviorModeIndexAsync(index);
 
@@ -1074,7 +1078,7 @@ public sealed partial class SettingsViewModelTests
     public async Task StartupConflictCheckEnabled_Setter_PersistsAndRaisesPropertyChanged()
     {
         FakeSettingsStore store = new() { StartupConflictCheckEnabled = true };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
         List<string?> changedProperties = [];
         viewModel.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
@@ -1095,7 +1099,7 @@ public sealed partial class SettingsViewModelTests
             NotificationEnabled = true,
             NotificationLevel = NotificationLevel.Default,
         };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
         List<string?> changedProperties = [];
         viewModel.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
@@ -1121,7 +1125,7 @@ public sealed partial class SettingsViewModelTests
             TriggersEnabled = true,
             TriggerNotificationsEnabled = true,
         };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
 
         await viewModel.SetTriggersEnabledAsync(false);
         await viewModel.SetTriggerNotificationsEnabledAsync(false);
@@ -1140,7 +1144,7 @@ public sealed partial class SettingsViewModelTests
         {
             TriggersEnabled = true,
         };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
 
         await viewModel.SetTriggersEnabledAsync(false);
 
@@ -1157,7 +1161,7 @@ public sealed partial class SettingsViewModelTests
             CloseBehaviorMode = CloseBehaviorMode.MinimizeToTray,
             TrayVisibleFeatureIds = "status,mode,pages",
         };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
 
         bool changed = await viewModel.SetCloseBehaviorModeIndexAsync((int)CloseBehaviorMode.ConfirmExit);
         await viewModel.SetTrayUseMonochromeInactiveIconAsync(false);
@@ -1179,7 +1183,7 @@ public sealed partial class SettingsViewModelTests
         {
             TrayUseMonochromeInactiveIcon = true,
         };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, key => key);
+        SettingsViewModel viewModel = CreateTestPage(store);
 
         await viewModel.SetTrayUseMonochromeInactiveIconAsync(false);
 
@@ -1195,7 +1199,7 @@ public sealed partial class SettingsViewModelTests
     [Fact]
     public void OptionLists_ExposeNonEmptyText()
     {
-        SettingsViewModel viewModel = new(new FakeSettingsStore(), _ => { }, () => { }, key => key);
+        SettingsViewModel viewModel = CreateTestPage(new FakeSettingsStore());
 
         Assert.Equal(9, viewModel.DisplayLanguageOptions.Count);
         Assert.All(viewModel.DisplayLanguageOptions, Assert.NotEmpty);
@@ -1216,7 +1220,7 @@ public sealed partial class SettingsViewModelTests
     public void StartupSettings_ExposeSectionConflictCheckAndGuideBindings()
     {
         FakeSettingsStore store = new();
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, key => key);
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
 
         Assert.Equal("Settings.Section.Startup", ReadProperty<string>(viewModel, "StartupSectionTitleText"));
@@ -1232,7 +1236,7 @@ public sealed partial class SettingsViewModelTests
     public void AccentColorSettings_ExposeSystemAndCustomColorBindings()
     {
         FakeSettingsStore store = new();
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, key => key);
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
 
         Assert.Equal("Settings.AppAccentColor.Title", ReadProperty<string>(viewModel, "AppAccentColorTitleText"));
@@ -1249,7 +1253,7 @@ public sealed partial class SettingsViewModelTests
     public async Task AccentColorSettings_PersistCustomModeAndColor()
     {
         FakeSettingsStore store = new();
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, key => key);
+        SettingsViewModel viewModel = CreateTestPage(store);
 
         bool modeChanged = await viewModel.SetAppAccentColorModeIndexAsync(1);
         bool colorChanged = await viewModel.SetAppAccentColorValueAsync("#FF2D7D9A");
@@ -1267,7 +1271,7 @@ public sealed partial class SettingsViewModelTests
     public async Task CustomAccentColor_PublishesCompleteSelectionAndOneRestartNotification()
     {
         FakeSettingsStore store = new();
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, key => key);
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
         List<string?> notifications = [];
         viewModel.PropertyChanged += (_, change) =>
@@ -1300,7 +1304,7 @@ public sealed partial class SettingsViewModelTests
             ? new ArgumentException("Invalid test color.")
             : new IOException("Injected test write failure.");
         FakeSettingsStore store = new() { CustomAccentColorWriteFailure = failure };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, key => key);
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
         List<string?> notifications = [];
         viewModel.PropertyChanged += (_, change) => notifications.Add(change.PropertyName);
@@ -1326,7 +1330,7 @@ public sealed partial class SettingsViewModelTests
             AppAccentColorMode = AppAccentColorMode.Custom,
             AppAccentColorValue = "#FF2D7D9A",
         };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, key => key);
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
         List<string?> notifications = [];
         viewModel.PropertyChanged += (_, change) => notifications.Add(change.PropertyName);
@@ -1343,7 +1347,7 @@ public sealed partial class SettingsViewModelTests
     public async Task AccentColorSettings_RestartPendingTracksChangesUntilReverted()
     {
         FakeSettingsStore store = new();
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, key => key);
+        SettingsViewModel viewModel = CreateTestPage(store);
 
         await viewModel.SetAppAccentColorModeIndexAsync((int)AppAccentColorMode.Custom);
         await viewModel.SetAppAccentColorValueAsync("#FF00AA00");
@@ -1395,7 +1399,7 @@ public sealed partial class SettingsViewModelTests
         {
             MainlandChinaFeatureMode = MainlandChinaFeatureMode.FlagTextCompletionAndKeywordFilter,
         };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
 
         bool changed = await viewModel.SetMainlandChinaFeatureModeIndexAsync(index);
@@ -1415,7 +1419,7 @@ public sealed partial class SettingsViewModelTests
             MainlandChinaFeatureMode = MainlandChinaFeatureMode.FlagReplacementOnly,
             MainlandChinaUrlBlockingEnabled = false,
         };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
 
         await viewModel.SetMainlandChinaUrlBlockingEnabledAsync(true);
 
@@ -1433,7 +1437,7 @@ public sealed partial class SettingsViewModelTests
             MainlandChinaFeatureMode = MainlandChinaFeatureMode.FlagReplacementOnly,
             MainlandChinaUrlBlockingEnabled = false,
         };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, key => key);
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
 
         await viewModel.SetMainlandChinaFeatureModeIndexAsync((int)MainlandChinaFeatureMode.FlagTextCompletionAndKeywordFilter);
@@ -1458,7 +1462,7 @@ public sealed partial class SettingsViewModelTests
     public async Task SetConnectionTestUrl_PersistsNonEmptyUrl()
     {
         FakeSettingsStore store = new() { ConnectionTestProxyUrl1 = "https://www.google.com/generate_204" };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
 
         bool changed = await viewModel.SetConnectionTestUrlAsync(" example.com/generate_204 ");
 
@@ -1477,7 +1481,7 @@ public sealed partial class SettingsViewModelTests
             ConnectionTestProxyUrl2 = "https://old-two.example",
             ConnectionTestDirectUrl = "https://old-direct.example",
         };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
 
         bool changed = await viewModel.SetConnectionTestUrlsAsync("google.com", " github.com ", "baidu.com");
 
@@ -1511,7 +1515,7 @@ public sealed partial class SettingsViewModelTests
         int invalidIndex)
     {
         FakeSettingsStore store = new();
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, key => key);
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
 
         Assert.Equal(invalidIndex, SettingsViewModel.GetInvalidConnectionTestUrlIndex(
@@ -1532,7 +1536,7 @@ public sealed partial class SettingsViewModelTests
     public async Task ConnectionTestUrls_ValidDraftDoesNotPersistUntilSaved()
     {
         FakeSettingsStore store = new();
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
 
         Assert.Equal(-1, SettingsViewModel.GetInvalidConnectionTestUrlIndex(
@@ -1562,7 +1566,7 @@ public sealed partial class SettingsViewModelTests
             ConnectionTestDirectUrl = "https://old-direct.example.test",
             ConnectionTestUrlWriteFailure = failure,
         };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
 
         IOException observed = await Assert.ThrowsAsync<IOException>(async () =>
@@ -1591,7 +1595,7 @@ public sealed partial class SettingsViewModelTests
     [Fact]
     public void DataPackageSettings_ExposeScopeAndCommandBindings()
     {
-        SettingsViewModel viewModel = new(new FakeSettingsStore(), _ => { }, () => { }, key => key);
+        SettingsViewModel viewModel = CreateTestPage(new FakeSettingsStore());
 
         Assert.Equal("Settings.BackupRestore.Title", ReadProperty<string>(viewModel, "DataPackageTitleText"));
         Assert.Equal("Settings.BackupRestore.Description", ReadProperty<string>(viewModel, "DataPackageDescriptionText"));
@@ -1605,7 +1609,7 @@ public sealed partial class SettingsViewModelTests
     [Fact]
     public void ConnectionTestUrlSummary_UsesKnownLocalizedProviderNames()
     {
-        SettingsViewModel defaultViewModel = new(new FakeSettingsStore(), _ => { }, () => { }, key => key);
+        SettingsViewModel defaultViewModel = CreateTestPage(new FakeSettingsStore());
         defaultViewModel.Load();
 
         Assert.Equal(
@@ -1618,7 +1622,7 @@ public sealed partial class SettingsViewModelTests
             ConnectionTestProxyUrl2 = "https://example.test/path",
             ConnectionTestDirectUrl = "https://www.baidu.com",
         };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { }, key => key);
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
 
         Assert.Equal(
@@ -1635,7 +1639,7 @@ public sealed partial class SettingsViewModelTests
     public void SetConnectionSamplingIntervalSeconds_ValidatesUserFacingRange(double input, int expectedInterval, bool expectedResult)
     {
         FakeSettingsStore store = new() { ConnectionSamplingIntervalSeconds = 30 };
-        SettingsViewModel viewModel = new(store, _ => { }, () => { });
+        SettingsViewModel viewModel = CreateTestPage(store);
         viewModel.Load();
 
         bool changed = viewModel.SetConnectionSamplingIntervalSeconds(input);
@@ -1765,296 +1769,6 @@ public sealed partial class SettingsViewModelTests
         Assert.False(ReadProperty<bool>(viewModel, "IsConnectionTestRunning"));
     }
 
-    /// <summary>Verifies reset-all converges every external participant to the durable defaults.</summary>
-    [Fact]
-    public async Task ResetAllSettings_AppliesEveryExternalParticipantAndReloadsDefaults()
-    {
-        FakeSettingsStore store = new()
-        {
-            DisplayLanguage = AppLanguage.German,
-            AppThemeMode = AppThemeMode.Dark,
-            AppAccentColorMode = AppAccentColorMode.Custom,
-            AppAccentColorValue = "#FF00AA00",
-            LaunchAtStartupEnabled = true,
-            ConnectionSamplingEnabled = false,
-            ConnectionSamplingIntervalSeconds = 90,
-            CurrentMode = ClashSharpMode.RuleTakeover,
-            ActiveProfileId = "profile-before-reset",
-            TransparentProxyEnabled = false,
-            MixedPort = 7890,
-            ConnectionTestProxyUrl1 = "https://example.com/old",
-        };
-        bool resetCalled = false;
-        List<AppLanguage> languages = [];
-        List<AppThemeMode> themes = [];
-        List<(AppAccentColorMode Mode, string Value)> accents = [];
-        List<bool> startupRegistrations = [];
-        List<(bool Enabled, int IntervalSeconds)> samplingStates = [];
-        List<(bool TunEnabled, int MixedPort)> networkStates = [];
-        SettingsViewModel viewModel = CreateMaintenanceViewModel(
-            store,
-            languages.Add,
-            resetAllSettings: () =>
-            {
-                resetCalled = true;
-                ResetExternalSettingsToDefaults(store);
-                store.ConnectionTestProxyUrl1 = "https://example.com/reset";
-            },
-            clearAllData: () => { },
-            applyTheme: themes.Add,
-            applyAccentColor: (mode, value) => accents.Add((mode, value)),
-            applyConnectionSamplingAsync: (_, _, _) =>
-            {
-                samplingStates.Add((store.ConnectionSamplingEnabled, store.ConnectionSamplingIntervalSeconds));
-                return Task.CompletedTask;
-            },
-            applyLaunchAtStartupAsync: (enabled, _) =>
-            {
-                startupRegistrations.Add(enabled);
-                return Task.CompletedTask;
-            },
-            applyNetworkSettingsAsync: (tunEnabled, mixedPort, _) =>
-            {
-                networkStates.Add((tunEnabled, mixedPort));
-                return Task.CompletedTask;
-            });
-
-        await viewModel.ResetAllSettingsAsync(CancellationToken.None);
-
-        Assert.True(resetCalled);
-        Assert.Equal([AppLanguage.AutoDetect], languages);
-        Assert.Equal([AppThemeMode.FollowSystem], themes);
-        Assert.Equal([(AppAccentColorMode.FollowSystem, "#FF0078D4")], accents);
-        Assert.Equal([false], startupRegistrations);
-        Assert.Equal([(true, 30)], samplingStates);
-        Assert.Equal([(true, 10000)], networkStates);
-        Assert.Equal(AppLanguage.AutoDetect, viewModel.DisplayLanguage);
-        Assert.Equal(AppThemeMode.FollowSystem, viewModel.AppThemeMode);
-        Assert.Equal(AppAccentColorMode.FollowSystem, viewModel.AppAccentColorMode);
-        Assert.False(viewModel.LaunchAtStartupEnabled);
-        Assert.True(viewModel.ConnectionSamplingEnabled);
-        Assert.Equal(30, viewModel.ConnectionSamplingIntervalSeconds);
-        Assert.True(viewModel.TransparentProxyEnabled);
-        Assert.Equal(10000, viewModel.MixedPort);
-        Assert.Equal("https://example.com/reset", viewModel.ConnectionTestUrl);
-        Assert.False(viewModel.IsResetRecoveryRequired);
-        Assert.False(viewModel.HasOperationError);
-    }
-
-    /// <summary>Verifies caller cancellation cannot interrupt participants after durable reset begins.</summary>
-    [Fact]
-    public async Task ResetAllSettings_CallerCancelsAfterDurableReset_CompletesWithNonCancelableParticipants()
-    {
-        FakeSettingsStore store = new()
-        {
-            DisplayLanguage = AppLanguage.French,
-            LaunchAtStartupEnabled = true,
-            TransparentProxyEnabled = false,
-            MixedPort = 7890,
-        };
-        using CancellationTokenSource cancellation = new();
-        List<string> participants = [];
-        SettingsViewModel viewModel = CreateMaintenanceViewModel(
-            store,
-            _ => participants.Add("language"),
-            resetAllSettings: () =>
-            {
-                ResetExternalSettingsToDefaults(store);
-                cancellation.Cancel();
-            },
-            clearAllData: () => { },
-            applyTheme: _ => participants.Add("theme"),
-            applyAccentColor: (_, _) => participants.Add("accent"),
-            applyLaunchAtStartupAsync: (_, token) =>
-            {
-                Assert.False(token.CanBeCanceled);
-                participants.Add("startup");
-                return Task.CompletedTask;
-            },
-            applyConnectionSamplingAsync: (_, _, token) =>
-            {
-                Assert.False(token.CanBeCanceled);
-                participants.Add("sampling");
-                return Task.CompletedTask;
-            },
-            applyNetworkSettingsAsync: (_, _, token) =>
-            {
-                Assert.False(token.CanBeCanceled);
-                participants.Add("network");
-                return Task.CompletedTask;
-            });
-
-        await viewModel.ResetAllSettingsAsync(cancellation.Token);
-
-        Assert.True(cancellation.IsCancellationRequested);
-        Assert.Equal(["language", "theme", "accent", "startup", "sampling", "network"], participants);
-        Assert.False(viewModel.IsResetRecoveryRequired);
-    }
-
-    /// <summary>Verifies a participant failure restores and re-applies the previous external baseline.</summary>
-    [Fact]
-    public async Task ResetAllSettings_ParticipantFails_CompensatesEveryExternalSetting()
-    {
-        FakeSettingsStore store = CreateNonDefaultExternalSettings();
-        store.ConnectionTestProxyUrl1 = "https://example.com/before";
-        List<bool> startupRegistrations = [];
-        List<(bool TunEnabled, int MixedPort)> networkStates = [];
-        bool restartRequested = false;
-        SettingsViewModel viewModel = CreateMaintenanceViewModel(
-            store,
-            _ => { },
-            resetAllSettings: () =>
-            {
-                ResetExternalSettingsToDefaults(store);
-                store.ConnectionTestProxyUrl1 = "https://example.com/reset";
-            },
-            clearAllData: () => { },
-            restartApplication: () => restartRequested = true,
-            applyLaunchAtStartupAsync: (enabled, _) =>
-            {
-                startupRegistrations.Add(enabled);
-                return !enabled && startupRegistrations.Count == 1
-                    ? Task.FromException(new InvalidOperationException("default startup registration failed"))
-                    : Task.CompletedTask;
-            },
-            applyNetworkSettingsAsync: (tunEnabled, mixedPort, _) =>
-            {
-                networkStates.Add((tunEnabled, mixedPort));
-                return Task.CompletedTask;
-            });
-
-        await Assert.ThrowsAsync<InvalidOperationException>(
-            () => viewModel.ResetAllSettingsAsync(CancellationToken.None));
-
-        Assert.Equal([false, true], startupRegistrations);
-        Assert.Equal([(true, 10000), (false, 7890)], networkStates);
-        AssertExternalSettingsMatchNonDefaultBaseline(store);
-        Assert.Equal("https://example.com/reset", store.ConnectionTestProxyUrl1);
-        Assert.False(restartRequested);
-        Assert.False(viewModel.IsResetRecoveryRequired);
-        Assert.True(viewModel.HasOperationError);
-    }
-
-    /// <summary>Verifies production-style reset rollback restores the complete retained settings generation.</summary>
-    [Fact]
-    public async Task ResetAllSettings_ParticipantFails_RollsBackRetainedCompleteGeneration()
-    {
-        FakeSettingsStore store = CreateNonDefaultExternalSettings();
-        store.ConnectionTestProxyUrl1 = "https://example.com/before";
-        TrackingSettingsResetReceipt? receipt = null;
-        int startupCalls = 0;
-        SettingsViewModel viewModel = CreateMaintenanceViewModel(
-            store,
-            _ => { },
-            resetAllSettings: () => throw new InvalidOperationException("legacy reset must not run"),
-            clearAllData: () => { },
-            applyLaunchAtStartupAsync: (_, _) =>
-            {
-                startupCalls++;
-                return startupCalls == 1
-                    ? Task.FromException(new InvalidOperationException("activation failed"))
-                    : Task.CompletedTask;
-            },
-            beginResetSettings: () =>
-            {
-                FakeSettingsStoreSnapshot baseline = FakeSettingsStoreSnapshot.Capture(store);
-                ResetExternalSettingsToDefaults(store);
-                store.ConnectionTestProxyUrl1 = "https://example.com/reset";
-                receipt = new TrackingSettingsResetReceipt(
-                    rollback: () => baseline.Restore(store));
-                return receipt;
-            });
-
-        await Assert.ThrowsAsync<InvalidOperationException>(
-            () => viewModel.ResetAllSettingsAsync(CancellationToken.None));
-
-        Assert.NotNull(receipt);
-        Assert.Equal(0, receipt.CommitCalls);
-        Assert.Equal(1, receipt.RollbackCalls);
-        Assert.True(receipt.Disposed);
-        Assert.Equal("https://example.com/before", store.ConnectionTestProxyUrl1);
-        AssertExternalSettingsMatchNonDefaultBaseline(store);
-    }
-
-    /// <summary>Verifies cleanup failure after a commit decision never changes the reset to rollback.</summary>
-    [Fact]
-    public async Task ResetAllSettings_CommitCleanupFails_DoesNotRollbackActivatedDefaults()
-    {
-        FakeSettingsStore store = CreateNonDefaultExternalSettings();
-        TrackingSettingsResetReceipt? receipt = null;
-        SettingsViewModel viewModel = CreateMaintenanceViewModel(
-            store,
-            _ => { },
-            resetAllSettings: () => throw new InvalidOperationException("legacy reset must not run"),
-            clearAllData: () => { },
-            beginResetSettings: () =>
-            {
-                ResetExternalSettingsToDefaults(store);
-                receipt = new TrackingSettingsResetReceipt(
-                    commitFailure: new IOException("cleanup unavailable"));
-                return receipt;
-            });
-
-        AggregateException failure = await Assert.ThrowsAsync<AggregateException>(
-            () => viewModel.ResetAllSettingsAsync(CancellationToken.None));
-
-        Assert.Contains("could not be finalized", failure.Message, StringComparison.Ordinal);
-        Assert.NotNull(receipt);
-        Assert.Equal(2, receipt.CommitCalls);
-        Assert.Equal(0, receipt.RollbackCalls);
-        Assert.True(receipt.Disposed);
-        Assert.Equal(AppLanguage.AutoDetect, store.DisplayLanguage);
-        Assert.False(store.LaunchAtStartupEnabled);
-        Assert.Equal(10000, store.MixedPort);
-    }
-
-    /// <summary>Verifies failed compensation exposes recovery state and requests a forced restart.</summary>
-    [Fact]
-    public async Task ResetAllSettings_CompensationFails_RequiresRecoveryAndRequestsRestart()
-    {
-        FakeSettingsStore store = CreateNonDefaultExternalSettings();
-        bool restartRequested = false;
-        SettingsViewModel viewModel = CreateMaintenanceViewModel(
-            store,
-            _ => { },
-            resetAllSettings: () => ResetExternalSettingsToDefaults(store),
-            clearAllData: () => { },
-            restartApplication: () => restartRequested = true,
-            applyLaunchAtStartupAsync: (_, _) =>
-                Task.FromException(new InvalidOperationException("startup registration unavailable")));
-
-        AggregateException failure = await Assert.ThrowsAsync<AggregateException>(
-            () => viewModel.ResetAllSettingsAsync(CancellationToken.None));
-
-        Assert.Contains("restart recovery is required", failure.Message, StringComparison.Ordinal);
-        Assert.True(restartRequested);
-        Assert.True(viewModel.IsResetRecoveryRequired);
-        Assert.True(viewModel.HasOperationError);
-    }
-
-    /// <summary>Verifies a rejected mandatory restart remains visible in the recovery failure graph.</summary>
-    [Fact]
-    public async Task ResetAllSettings_RecoveryRestartRejected_ReportsTheRejectedRequest()
-    {
-        FakeSettingsStore store = CreateNonDefaultExternalSettings();
-        SettingsViewModel viewModel = CreateMaintenanceViewModel(
-            store,
-            _ => { },
-            resetAllSettings: () => ResetExternalSettingsToDefaults(store),
-            clearAllData: () => { },
-            applyLaunchAtStartupAsync: (_, _) =>
-                Task.FromException(new InvalidOperationException("startup registration unavailable")),
-            requestResetRecoveryRestart: () => false);
-
-        AggregateException failure = await Assert.ThrowsAsync<AggregateException>(
-            () => viewModel.ResetAllSettingsAsync(CancellationToken.None));
-
-        Assert.Contains(
-            failure.Flatten().InnerExceptions,
-            exception => exception.Message.Contains("restart request was rejected", StringComparison.Ordinal));
-        Assert.True(viewModel.IsResetRecoveryRequired);
-    }
-
     /// <summary>Verifies cancellation before the commit point leaves durable settings untouched.</summary>
     [Fact]
     public async Task ResetAllSettings_PreCanceled_DoesNotStartDurableReset()
@@ -2108,43 +1822,6 @@ public sealed partial class SettingsViewModelTests
         pendingRequeue.SetResult();
         await reset;
         Assert.True(resetCalled);
-    }
-
-    /// <summary>Verifies reset owns one destructive runtime scope through commit and compensation participants.</summary>
-    [Fact]
-    public async Task ResetAllSettings_HoldsOneDestructiveRuntimeScopeAcrossEveryParticipant()
-    {
-        FakeSettingsStore store = CreateNonDefaultExternalSettings();
-        TrackingDestructiveRuntimeScope? scope = null;
-        int acquisitionCount = 0;
-        SettingsViewModel viewModel = CreateMaintenanceViewModel(
-            store,
-            _ => Assert.True(scope?.IsActive),
-            resetAllSettings: () =>
-            {
-                Assert.True(scope?.IsActive);
-                ResetExternalSettingsToDefaults(store);
-            },
-            clearAllData: () => { },
-            applyTheme: _ => Assert.True(scope?.IsActive),
-            applyAccentColor: (_, _) => Assert.True(scope?.IsActive),
-            beginDestructiveRuntimeMutationAsync: cancellationToken =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                acquisitionCount++;
-                scope = new TrackingDestructiveRuntimeScope
-                {
-                    Reset = () => ResetExternalSettingsToDefaults(store),
-                };
-                return ValueTask.FromResult<ISettingsDestructiveRuntimeScope>(scope);
-            });
-
-        await viewModel.ResetAllSettingsAsync(CancellationToken.None);
-
-        Assert.Equal(1, acquisitionCount);
-        Assert.NotNull(scope);
-        Assert.False(scope.IsActive);
-        Assert.Equal(["startup", "sampling", "network"], scope.Calls);
     }
 
     /// <summary>
@@ -2267,12 +1944,11 @@ public sealed partial class SettingsViewModelTests
         AppLanguage? appliedLanguage = null;
         AppThemeMode? appliedTheme = null;
         int samplingRestarts = 0;
-        SettingsViewModel viewModel = new(
+        SettingsViewModel viewModel = CreateTestPage(
             store,
-            language => appliedLanguage = language,
-            theme => appliedTheme = theme,
-            () => samplingRestarts++,
-            _ => { });
+            applyLanguage: language => appliedLanguage = language,
+            applyTheme: theme => appliedTheme = theme,
+            restartConnectionSampling: () => samplingRestarts++);
         viewModel.Load();
 
         await viewModel.ResetBasicSettingsToDefaultsAsync();
@@ -2560,13 +2236,9 @@ public sealed partial class SettingsViewModelTests
         Func<string, string>? getString = null,
         SettingsDiagnosticsViewModel? diagnosticsViewModel = null)
     {
-        SettingsViewModel viewModel = new(
+        SettingsViewModel viewModel = CreateTestPage(
             new FakeSettingsStore(),
-            _ => { },
-            _ => { },
-            () => { },
-            _ => { },
-            getString ?? (key => key switch
+            getString: getString ?? (key => key switch
             {
                 "Settings.ConnectionTest.Succeeded.Format" => "success {0}",
                 "Settings.ConnectionTest.Failed.Format" => "failed {0}",
@@ -2576,18 +2248,9 @@ public sealed partial class SettingsViewModelTests
                 "Settings.ConnectionTest.PartialPassed.Format" => "{0}/{1}",
                 _ => key,
             }),
-            () => new SettingsProxyInformation("config.yaml", true, "mihomo.exe"),
-            new FakeApplicationErrorSink(),
-            () => { },
-            () => { },
-            _ => Task.FromResult(false),
-            _ => Task.CompletedTask,
-            _ => Task.CompletedTask,
+            getProxyInformation: () => new SettingsProxyInformation("config.yaml", true, "mihomo.exe"),
             testConnectionAsync: testConnectionAsync,
-            resetAllSettings: () => { },
-            clearAllData: () => { },
             checkStartupConflictsAsync: NoStartupConflictsAsync,
-            notifyConnectionTestTimeout: _ => { },
             appendLog: appendLog ?? ((_, _, _, _) => { }),
             diagnosticsViewModel: diagnosticsViewModel);
         viewModel.Load();
@@ -2612,21 +2275,11 @@ public sealed partial class SettingsViewModelTests
         Func<bool, int, CancellationToken, Task>? applyNetworkSettingsAsync = null,
         Func<string, string>? getString = null)
     {
-        SettingsViewModel viewModel = new(
+        SettingsViewModel viewModel = CreateTestPage(
             store,
-            _ => { },
-            _ => { },
-            () => { },
-            _ => { },
-            getString ?? (key => key),
-            () => new SettingsProxyInformation("config.yaml", true, "mihomo.exe"),
-            errorSink ?? new FakeApplicationErrorSink(),
-            () => { },
-            () => { },
-            _ => Task.FromResult(false),
-            _ => Task.CompletedTask,
-            _ => Task.CompletedTask,
-            (_, _) => Task.FromResult(204),
+            getString: getString ?? (key => key),
+            getProxyInformation: () => new SettingsProxyInformation("config.yaml", true, "mihomo.exe"),
+            errorSink: errorSink ?? new FakeApplicationErrorSink(),
             applyConnectionSamplingAsync: applyConnectionSamplingAsync,
             applyLaunchAtStartupAsync: applyLaunchAtStartupAsync,
             applyNetworkSettingsAsync: applyNetworkSettingsAsync);
@@ -2647,54 +2300,17 @@ public sealed partial class SettingsViewModelTests
     }
 
     private static SettingsViewModel CreateMaintenanceViewModel(
-        FakeSettingsStore store,
-        Action<AppLanguage> applyLanguage,
-        Action resetAllSettings,
-        Action clearAllData,
-        Action<AppThemeMode>? applyTheme = null,
-        Action<AppAccentColorMode, string>? applyAccentColor = null,
-        Func<bool, int, CancellationToken, Task>? applyConnectionSamplingAsync = null,
-        Func<bool, CancellationToken, Task>? applyLaunchAtStartupAsync = null,
-        Func<bool, int, CancellationToken, Task>? applyNetworkSettingsAsync = null,
-        Action? restartApplication = null,
-        Func<bool>? requestResetRecoveryRestart = null,
-        Func<CancellationToken, ValueTask<ISettingsDestructiveRuntimeScope>>?
-            beginDestructiveRuntimeMutationAsync = null,
-        Func<ISettingsResetTransactionReceipt>? beginResetSettings = null,
-        IMihomoServiceController? mihomoServiceController = null,
-        Func<CancellationToken, Task<ClashSharp.ApplicationModel.Settings.SettingsDataReplacementResult>>? replaceAllSettingsAsync = null)
+        FakeSettingsStore store, Action<AppLanguage> applyLanguage, Action resetAllSettings, Action clearAllData)
     {
-        SettingsViewModel viewModel = new(
-            store,
-            applyLanguage,
-            applyTheme ?? (_ => { }),
-            () => { },
-            _ => { },
-            key => key,
-            () => new SettingsProxyInformation("config.yaml", true, "mihomo.exe"),
-            new FakeApplicationErrorSink(),
-            () => { },
-            restartApplication ?? (() => { }),
-            _ => Task.FromResult(false),
-            _ => Task.CompletedTask,
-            _ => Task.CompletedTask,
-            testConnectionAsync: (_, _) => Task.FromResult(204),
-            applyAccentColor: applyAccentColor,
-            resetAllSettings: resetAllSettings,
-            clearAllData: clearAllData,
-            checkStartupConflictsAsync: NoStartupConflictsAsync,
-            notifyConnectionTestTimeout: _ => { },
-            appendLog: (_, _, _, _) => { },
-            applyConnectionSamplingAsync: applyConnectionSamplingAsync,
-            applyLaunchAtStartupAsync: applyLaunchAtStartupAsync,
-            applyNetworkSettingsAsync: applyNetworkSettingsAsync,
-            requestResetRecoveryRestart: requestResetRecoveryRestart,
-            beginDestructiveRuntimeMutationAsync: beginDestructiveRuntimeMutationAsync,
-            beginResetSettings: beginResetSettings,
-            mihomoServiceController: mihomoServiceController,
-            replaceAllSettingsAsync: replaceAllSettingsAsync);
-        viewModel.Load();
-        return viewModel;
+        SettingsViewModel page = CreateTestPage(store, applyLanguage: applyLanguage, clearAllData: clearAllData,
+            replaceAllSettingsAsync: token =>
+            {
+                token.ThrowIfCancellationRequested();
+                resetAllSettings();
+                return Task.FromResult(new SettingsDataReplacementResult(false, []));
+            });
+        page.Load();
+        return page;
     }
 
     private static FakeSettingsStore CreateNonDefaultExternalSettings()
@@ -2713,168 +2329,6 @@ public sealed partial class SettingsViewModelTests
             TransparentProxyEnabled = false,
             MixedPort = 7890,
         };
-    }
-
-    private sealed class TrackingDestructiveRuntimeScope : ISettingsDestructiveRuntimeScope
-    {
-        public Action? Reset { get; init; }
-
-        public bool IsActive { get; private set; } = true;
-
-        public List<string> Calls { get; } = [];
-
-        public Task<ISettingsDataPackageTransactionReceipt> BeginImportAsync(
-            string packagePath,
-            CancellationToken cancellationToken)
-        {
-            throw new NotSupportedException();
-        }
-
-        public ISettingsResetTransactionReceipt BeginResetSettings()
-        {
-            Assert.True(IsActive);
-            Reset?.Invoke();
-            return new TrackingSettingsResetReceipt();
-        }
-
-        public ISettingsResetTransactionReceipt BeginResetStartupSettings()
-        {
-            throw new NotSupportedException();
-        }
-
-        public ISettingsResetTransactionReceipt BeginResetNetworkSettings(
-            SettingsResetScope scope,
-            bool transparentProxyEnabled)
-        {
-            throw new NotSupportedException();
-        }
-
-        public Task RestoreDurableSettingsAsync(SettingsExternalDurableSnapshot snapshot, CancellationToken cancellationToken)
-        {
-            Assert.True(IsActive);
-            Assert.False(cancellationToken.CanBeCanceled);
-            return Task.CompletedTask;
-        }
-
-        public Task ApplyLaunchAtStartupAsync(bool isEnabled, CancellationToken cancellationToken)
-        {
-            _ = isEnabled;
-            AssertActive(cancellationToken);
-            Calls.Add("startup");
-            return Task.CompletedTask;
-        }
-
-        public Task RestartConnectionSamplingAsync(CancellationToken cancellationToken)
-        {
-            AssertActive(cancellationToken);
-            Calls.Add("sampling");
-            return Task.CompletedTask;
-        }
-
-        public Task ApplyNetworkSettingsAsync(
-            bool transparentProxyEnabled,
-            int mixedPort,
-            CancellationToken cancellationToken)
-        {
-            _ = transparentProxyEnabled;
-            _ = mixedPort;
-            AssertActive(cancellationToken);
-            Calls.Add("network");
-            return Task.CompletedTask;
-        }
-
-        public ValueTask DisposeAsync()
-        {
-            Assert.True(IsActive);
-            IsActive = false;
-            return ValueTask.CompletedTask;
-        }
-
-        private void AssertActive(CancellationToken cancellationToken)
-        {
-            Assert.True(IsActive);
-            Assert.False(cancellationToken.CanBeCanceled);
-        }
-    }
-
-    private sealed class TrackingSettingsResetReceipt(
-        Action? rollback = null,
-        Exception? commitFailure = null,
-        Exception? disposeFailure = null) : ISettingsResetTransactionReceipt
-    {
-        public int CommitCalls { get; private set; }
-
-        public int RollbackCalls { get; private set; }
-
-        public bool Disposed { get; private set; }
-
-        public Task CommitAsync(CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            CommitCalls++;
-            return commitFailure is null
-                ? Task.CompletedTask
-                : Task.FromException(commitFailure);
-        }
-
-        public Task RollbackAsync(CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            RollbackCalls++;
-            rollback?.Invoke();
-            return Task.CompletedTask;
-        }
-
-        public ValueTask DisposeAsync()
-        {
-            Disposed = true;
-            return disposeFailure is null ? ValueTask.CompletedTask : ValueTask.FromException(disposeFailure);
-        }
-    }
-
-    private sealed record FakeSettingsStoreSnapshot(
-        AppLanguage DisplayLanguage,
-        AppThemeMode AppThemeMode,
-        AppAccentColorMode AppAccentColorMode,
-        string AppAccentColorValue,
-        bool LaunchAtStartupEnabled,
-        bool ConnectionSamplingEnabled,
-        int ConnectionSamplingIntervalSeconds,
-        ClashSharpMode CurrentMode,
-        string ActiveProfileId,
-        bool TransparentProxyEnabled,
-        int MixedPort,
-        string ConnectionTestUrl)
-    {
-        public static FakeSettingsStoreSnapshot Capture(FakeSettingsStore store) => new(
-            store.DisplayLanguage,
-            store.AppThemeMode,
-            store.AppAccentColorMode,
-            store.AppAccentColorValue,
-            store.LaunchAtStartupEnabled,
-            store.ConnectionSamplingEnabled,
-            store.ConnectionSamplingIntervalSeconds,
-            store.CurrentMode,
-            store.ActiveProfileId,
-            store.TransparentProxyEnabled,
-            store.MixedPort,
-            store.ConnectionTestProxyUrl1);
-
-        public void Restore(FakeSettingsStore store)
-        {
-            store.DisplayLanguage = DisplayLanguage;
-            store.AppThemeMode = AppThemeMode;
-            store.AppAccentColorMode = AppAccentColorMode;
-            store.AppAccentColorValue = AppAccentColorValue;
-            store.LaunchAtStartupEnabled = LaunchAtStartupEnabled;
-            store.ConnectionSamplingEnabled = ConnectionSamplingEnabled;
-            store.ConnectionSamplingIntervalSeconds = ConnectionSamplingIntervalSeconds;
-            store.CurrentMode = CurrentMode;
-            store.ActiveProfileId = ActiveProfileId;
-            store.TransparentProxyEnabled = TransparentProxyEnabled;
-            store.MixedPort = MixedPort;
-            store.ConnectionTestProxyUrl1 = ConnectionTestUrl;
-        }
     }
 
     private static void ResetExternalSettingsToDefaults(FakeSettingsStore store)
@@ -2911,26 +2365,10 @@ public sealed partial class SettingsViewModelTests
         FakeSettingsStore store,
         Func<int, CancellationToken, Task<IReadOnlyList<StartupConflictIssue>>> checkStartupConflictsAsync)
     {
-        SettingsViewModel viewModel = new(
+        SettingsViewModel viewModel = CreateTestPage(
             store,
-            _ => { },
-            _ => { },
-            () => { },
-            _ => { },
-            key => key,
-            () => new SettingsProxyInformation("config.yaml", true, "mihomo.exe"),
-            new FakeApplicationErrorSink(),
-            () => { },
-            () => { },
-            _ => Task.FromResult(false),
-            _ => Task.CompletedTask,
-            _ => Task.CompletedTask,
-            testConnectionAsync: (_, _) => Task.FromResult(204),
-            resetAllSettings: () => { },
-            clearAllData: () => { },
-            checkStartupConflictsAsync: checkStartupConflictsAsync,
-            notifyConnectionTestTimeout: _ => { },
-            appendLog: (_, _, _, _) => { });
+            getProxyInformation: () => new SettingsProxyInformation("config.yaml", true, "mihomo.exe"),
+            checkStartupConflictsAsync: checkStartupConflictsAsync);
         viewModel.Load();
         return viewModel;
     }
@@ -2940,27 +2378,11 @@ public sealed partial class SettingsViewModelTests
         Func<AppAccentColorMode, string, bool> isAccentColorRestartPending,
         Func<AppLanguage, bool>? isDisplayLanguageRestartPending = null)
     {
-        SettingsViewModel viewModel = new(
+        SettingsViewModel viewModel = CreateTestPage(
             store,
-            _ => { },
-            _ => { },
-            () => { },
-            _ => { },
-            key => key,
-            () => new SettingsProxyInformation("config.yaml", true, "mihomo.exe"),
-            new FakeApplicationErrorSink(),
-            () => { },
-            () => { },
-            _ => Task.FromResult(false),
-            _ => Task.CompletedTask,
-            _ => Task.CompletedTask,
-            testConnectionAsync: (_, _) => Task.FromResult(204),
-            resetAllSettings: () => { },
-            clearAllData: () => { },
+            getProxyInformation: () => new SettingsProxyInformation("config.yaml", true, "mihomo.exe"),
             checkStartupConflictsAsync: NoStartupConflictsAsync,
             isAccentColorRestartPending: isAccentColorRestartPending,
-            notifyConnectionTestTimeout: _ => { },
-            appendLog: (_, _, _, _) => { },
             isDisplayLanguageRestartPending: isDisplayLanguageRestartPending);
         viewModel.Load();
         return viewModel;

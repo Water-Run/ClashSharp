@@ -75,10 +75,6 @@ internal sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Applies requested TUN and mixed-port values through the verified runtime transaction.</summary>
     private readonly Func<bool, int, CancellationToken, Task> _applyNetworkSettingsAsync;
 
-    /// <summary>Drains process-wide mutations for full settings commit and compensation.</summary>
-    private readonly Func<CancellationToken, ValueTask<ISettingsDestructiveRuntimeScope>>
-        _beginDestructiveRuntimeMutationAsync;
-
     private bool _pendingLaunchAtStartup;
 
     private int _launchAtStartupRevision;
@@ -128,21 +124,12 @@ internal sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Runtime log sink used for settings actions that produce diagnostics.</summary>
     private readonly Action<string, string, string, string?> _appendLog;
 
-    /// <summary>Callback that resets persisted settings.</summary>
-    private readonly Action _resetAllSettings;
-
-    /// <summary>Starts a reset generation while retaining the complete previous settings snapshot.</summary>
-    private readonly Func<ISettingsResetTransactionReceipt> _beginResetSettings;
-
     /// <summary>Callback that clears all local application data.</summary>
     private readonly Func<CancellationToken, Task> _clearAllDataAsync;
 
     private readonly Action _exitApplication;
 
     private readonly Action _restartApplication;
-
-    /// <summary>Requests the mandatory process restart used after reset compensation cannot converge.</summary>
-    private readonly Func<bool> _requestResetRecoveryRestart;
 
     private readonly Func<CancellationToken, Task<bool>> _isStartupRestoreFallbackRegistered;
 
@@ -165,188 +152,12 @@ internal sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Mihomo service controller used by transparent proxy settings.</summary>
     private readonly IMihomoServiceController _mihomoServiceController;
 
-#if UNIT_TESTS
-    private static IReadOnlyList<(AppLanguage Language, string DisplayName)> TestSupportedLanguages { get; } =
-        Array.AsReadOnly<(AppLanguage Language, string DisplayName)>(
-        [
-            (AppLanguage.AutoDetect, "Auto"),
-            (AppLanguage.SimplifiedChinese, "简体中文"),
-            (AppLanguage.TraditionalChinese, "繁體中文"),
-            (AppLanguage.English, "English"),
-            (AppLanguage.Russian, "Русский"),
-            (AppLanguage.French, "Français"),
-            (AppLanguage.German, "Deutsch"),
-            (AppLanguage.Persian, "فارسی"),
-            (AppLanguage.Korean, "한국어"),
-        ]);
-
-    private static void NoOpLifecycleAction()
-    {
-    }
-
-    private static Task<int> SuccessfulConnectionTestAsync(Uri uri, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(uri);
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(204);
-    }
-
-    /// <summary>Initializes a test-facing settings view model with the smallest dependency set.</summary>
-    public SettingsViewModel(
-        ISettingsStore settings,
-        Action<AppLanguage> applyLanguage,
-        Action restartConnectionSampling)
-        : this(
-            settings,
-            applyLanguage,
-            _ => { },
-            restartConnectionSampling,
-            _ => { },
-            key => key,
-            () => new SettingsProxyInformation(string.Empty, false, string.Empty),
-            TestOnlyApplicationErrorSink.Shared,
-            NoOpLifecycleAction,
-            NoOpLifecycleAction,
-            static _ => Task.FromResult(false),
-            static _ => Task.CompletedTask,
-            static _ => Task.CompletedTask,
-            SuccessfulConnectionTestAsync)
-    {
-    }
-
-    /// <summary>Initializes a test-facing settings view model with language and theme callbacks.</summary>
-    public SettingsViewModel(
-        ISettingsStore settings,
-        Action<AppLanguage> applyLanguage,
-        Action<AppThemeMode> applyTheme,
-        Action restartConnectionSampling)
-        : this(
-            settings,
-            applyLanguage,
-            applyTheme,
-            restartConnectionSampling,
-            _ => { },
-            key => key,
-            () => new SettingsProxyInformation(string.Empty, false, string.Empty),
-            TestOnlyApplicationErrorSink.Shared,
-            NoOpLifecycleAction,
-            NoOpLifecycleAction,
-            static _ => Task.FromResult(false),
-            static _ => Task.CompletedTask,
-            static _ => Task.CompletedTask,
-            SuccessfulConnectionTestAsync)
-    {
-    }
-
-    /// <summary>Initializes a test-facing settings view model with an explicit mihomo service controller.</summary>
-    public SettingsViewModel(
-        ISettingsStore settings,
-        Action<AppLanguage> applyLanguage,
-        Action restartConnectionSampling,
-        IMihomoServiceController mihomoServiceController)
-        : this(
-            settings,
-            applyLanguage,
-            _ => { },
-            restartConnectionSampling,
-            _ => { },
-            key => key,
-            () => new SettingsProxyInformation(string.Empty, false, string.Empty),
-            TestOnlyApplicationErrorSink.Shared,
-            NoOpLifecycleAction,
-            NoOpLifecycleAction,
-            static _ => Task.FromResult(false),
-            static _ => Task.CompletedTask,
-            static _ => Task.CompletedTask,
-            SuccessfulConnectionTestAsync,
-            mihomoServiceController: mihomoServiceController)
-    {
-    }
-
-    /// <summary>Initializes a test-facing settings view model with a localization resolver.</summary>
-    public SettingsViewModel(
-        ISettingsStore settings,
-        Action<AppLanguage> applyLanguage,
-        Action restartConnectionSampling,
-        Func<string, string> getString)
-        : this(
-            settings,
-            applyLanguage,
-            _ => { },
-            restartConnectionSampling,
-            _ => { },
-            getString,
-            () => new SettingsProxyInformation(string.Empty, false, string.Empty),
-            TestOnlyApplicationErrorSink.Shared,
-            NoOpLifecycleAction,
-            NoOpLifecycleAction,
-            static _ => Task.FromResult(false),
-            static _ => Task.CompletedTask,
-            static _ => Task.CompletedTask,
-            SuccessfulConnectionTestAsync)
-    {
-    }
-
-    /// <summary>Initializes a test-facing settings view model with launch-at-startup behavior.</summary>
-    public SettingsViewModel(
-        ISettingsStore settings,
-        Action<AppLanguage> applyLanguage,
-        Action<AppThemeMode> applyTheme,
-        Action restartConnectionSampling,
-        Action<bool> applyLaunchAtStartup)
-        : this(
-            settings,
-            applyLanguage,
-            applyTheme,
-            restartConnectionSampling,
-            applyLaunchAtStartup,
-            key => key,
-            () => new SettingsProxyInformation(string.Empty, false, string.Empty),
-            TestOnlyApplicationErrorSink.Shared,
-            NoOpLifecycleAction,
-            NoOpLifecycleAction,
-            static _ => Task.FromResult(false),
-            static _ => Task.CompletedTask,
-            static _ => Task.CompletedTask,
-            SuccessfulConnectionTestAsync)
-    {
-    }
-
-    /// <summary>Initializes a test-facing settings view model with proxy information.</summary>
-    public SettingsViewModel(
-        ISettingsStore settings,
-        Action<AppLanguage> applyLanguage,
-        Action restartConnectionSampling,
-        Func<string, string> getString,
-        Func<SettingsProxyInformation> getProxyInformation,
-        SettingsDiagnosticsViewModel? diagnosticsViewModel = null)
-        : this(
-            settings,
-            applyLanguage,
-            _ => { },
-            restartConnectionSampling,
-            _ => { },
-            getString,
-            getProxyInformation,
-            TestOnlyApplicationErrorSink.Shared,
-            NoOpLifecycleAction,
-            NoOpLifecycleAction,
-            static _ => Task.FromResult(false),
-            static _ => Task.CompletedTask,
-            static _ => Task.CompletedTask,
-            SuccessfulConnectionTestAsync,
-            diagnosticsViewModel)
-    {
-    }
-#endif
 
     /// <summary>Initializes a new settings view model with localization, theme, startup, and proxy information providers.</summary>
     public SettingsViewModel(
         ISettingsStore settings,
         Action<AppLanguage> applyLanguage,
         Action<AppThemeMode> applyTheme,
-        Action restartConnectionSampling,
-        Action<bool> applyLaunchAtStartup,
         Func<string, string> getString,
         Func<SettingsProxyInformation> getProxyInformation,
         IApplicationErrorSink errorSink,
@@ -356,106 +167,22 @@ internal sealed partial class SettingsViewModel : ObservableObject
         Func<CancellationToken, Task> registerStartupRestoreFallback,
         Func<CancellationToken, Task> removeStartupRestoreFallbackRegistration,
         Func<Uri, CancellationToken, Task<int>> testConnectionAsync,
+        Func<bool, CancellationToken, Task> applyLaunchAtStartupAsync,
+        Func<bool, int, CancellationToken, Task> applyConnectionSamplingAsync,
+        Func<bool, int, CancellationToken, Task> applyNetworkSettingsAsync,
+        Func<CancellationToken, Task<SettingsDataReplacementResult>> replaceAllSettingsAsync,
+        ISettingsRuntimeGroupReset runtimeGroupReset,
+        IReadOnlyList<(AppLanguage Language, string DisplayName)> supportedLanguages,
         SettingsDiagnosticsViewModel? diagnosticsViewModel = null,
         IMihomoServiceController? mihomoServiceController = null,
         Action<AppAccentColorMode, string>? applyAccentColor = null,
-        Action? resetAllSettings = null,
         Action? clearAllData = null,
         Func<int, CancellationToken, Task<IReadOnlyList<StartupConflictIssue>>>? checkStartupConflictsAsync = null,
         Func<AppAccentColorMode, string, bool>? isAccentColorRestartPending = null,
         Action<string>? notifyConnectionTestTimeout = null,
         Action<string, string, string, string?>? appendLog = null,
-        Func<bool, int, CancellationToken, Task>? applyConnectionSamplingAsync = null,
-        Func<bool, CancellationToken, Task>? applyLaunchAtStartupAsync = null,
         Func<CancellationToken, Task>? clearAllDataAsync = null,
-        IReadOnlyList<(AppLanguage Language, string DisplayName)>? supportedLanguages = null,
-        Func<bool, int, CancellationToken, Task>? applyNetworkSettingsAsync = null,
-        Func<bool>? requestResetRecoveryRestart = null,
-        Func<CancellationToken, ValueTask<ISettingsDestructiveRuntimeScope>>?
-            beginDestructiveRuntimeMutationAsync = null,
-        Func<ISettingsResetTransactionReceipt>? beginResetSettings = null,
         Func<AppLanguage, bool>? isDisplayLanguageRestartPending = null,
-        Func<CancellationToken, Task<SettingsDataReplacementResult>>? replaceAllSettingsAsync = null,
-        ISettingsRuntimeGroupReset? runtimeGroupReset = null,
-        Action? requireSettingsRestart = null,
-        IUserOperationNotifications? notifications = null)
-        : this(
-            settings,
-            applyLanguage,
-            applyTheme,
-            restartConnectionSampling,
-            applyLaunchAtStartup,
-            getString,
-            getProxyInformation,
-            errorSink,
-            diagnosticsViewModel,
-            mihomoServiceController,
-            applyAccentColor,
-            testConnectionAsync,
-            resetAllSettings,
-            clearAllData,
-            checkStartupConflictsAsync,
-            isAccentColorRestartPending,
-            notifyConnectionTestTimeout,
-            appendLog,
-            applyConnectionSamplingAsync,
-            applyLaunchAtStartupAsync,
-            clearAllDataAsync,
-            exitApplication,
-            restartApplication,
-            isStartupRestoreFallbackRegistered,
-            registerStartupRestoreFallback,
-            removeStartupRestoreFallbackRegistration,
-            supportedLanguages,
-            applyNetworkSettingsAsync,
-            requestResetRecoveryRestart,
-            beginDestructiveRuntimeMutationAsync,
-            beginResetSettings,
-            isDisplayLanguageRestartPending,
-            replaceAllSettingsAsync,
-            runtimeGroupReset,
-            requireSettingsRestart,
-            notifications)
-    {
-    }
-
-    /// <summary>Initializes a new settings view model with localization, theme, startup, lifecycle, and proxy information providers.</summary>
-    private SettingsViewModel(
-        ISettingsStore settings,
-        Action<AppLanguage> applyLanguage,
-        Action<AppThemeMode> applyTheme,
-        Action restartConnectionSampling,
-        Action<bool> applyLaunchAtStartup,
-        Func<string, string> getString,
-        Func<SettingsProxyInformation> getProxyInformation,
-        IApplicationErrorSink errorSink,
-        SettingsDiagnosticsViewModel? diagnosticsViewModel,
-        IMihomoServiceController? mihomoServiceController,
-        Action<AppAccentColorMode, string>? applyAccentColor,
-        Func<Uri, CancellationToken, Task<int>>? testConnectionAsync,
-        Action? resetAllSettings,
-        Action? clearAllData,
-        Func<int, CancellationToken, Task<IReadOnlyList<StartupConflictIssue>>>? checkStartupConflictsAsync,
-        Func<AppAccentColorMode, string, bool>? isAccentColorRestartPending,
-        Action<string>? notifyConnectionTestTimeout,
-        Action<string, string, string, string?>? appendLog,
-        Func<bool, int, CancellationToken, Task>? applyConnectionSamplingAsync,
-        Func<bool, CancellationToken, Task>? applyLaunchAtStartupAsync,
-        Func<CancellationToken, Task>? clearAllDataAsync,
-        Action? exitApplication,
-        Action? restartApplication,
-        Func<CancellationToken, Task<bool>>? isStartupRestoreFallbackRegistered,
-        Func<CancellationToken, Task>? registerStartupRestoreFallback,
-        Func<CancellationToken, Task>? removeStartupRestoreFallbackRegistration,
-        IReadOnlyList<(AppLanguage Language, string DisplayName)>? supportedLanguages,
-        Func<bool, int, CancellationToken, Task>? applyNetworkSettingsAsync,
-        Func<bool>? requestResetRecoveryRestart,
-        Func<CancellationToken, ValueTask<ISettingsDestructiveRuntimeScope>>?
-            beginDestructiveRuntimeMutationAsync = null,
-        Func<ISettingsResetTransactionReceipt>? beginResetSettings = null,
-        Func<AppLanguage, bool>? isDisplayLanguageRestartPending = null,
-        Func<CancellationToken, Task<SettingsDataReplacementResult>>? replaceAllSettingsAsync = null,
-        ISettingsRuntimeGroupReset? runtimeGroupReset = null,
         Action? requireSettingsRestart = null,
         IUserOperationNotifications? notifications = null)
     {
@@ -463,91 +190,19 @@ internal sealed partial class SettingsViewModel : ObservableObject
         _requireSettingsRestart = requireSettingsRestart ?? (() => { });
         _operationNotifications = new(notifications);
         _userNotifications = notifications;
-#if UNIT_TESTS
-        _replaceAllSettingsAsync = replaceAllSettingsAsync;
-        _runtimeGroupReset = runtimeGroupReset;
-#else
         _replaceAllSettingsAsync = replaceAllSettingsAsync ?? throw new ArgumentNullException(nameof(replaceAllSettingsAsync));
         _runtimeGroupReset = runtimeGroupReset ?? throw new ArgumentNullException(nameof(runtimeGroupReset));
-#endif
         _errorSink = errorSink ?? throw new ArgumentNullException(nameof(errorSink));
         _applyLanguage = applyLanguage ?? throw new ArgumentNullException(nameof(applyLanguage));
         _applyTheme = applyTheme ?? throw new ArgumentNullException(nameof(applyTheme));
         _applyAccentColor = applyAccentColor ?? ((_, _) => { });
-        ArgumentNullException.ThrowIfNull(applyLaunchAtStartup);
-        ArgumentNullException.ThrowIfNull(restartConnectionSampling);
-#if UNIT_TESTS
-        _applyLaunchAtStartupAsync = applyLaunchAtStartupAsync ?? (async (isEnabled, cancellationToken) =>
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            applyLaunchAtStartup(isEnabled);
-            await settings.ApplyChangesAsync([CreatePreferenceChange(SettingsRegistry.Keys.LaunchAtStartupEnabled, isEnabled)], cancellationToken);
-        });
-#else
         _applyLaunchAtStartupAsync = applyLaunchAtStartupAsync
             ?? throw new ArgumentNullException(nameof(applyLaunchAtStartupAsync));
-#endif
-#if UNIT_TESTS
-        _applyConnectionSamplingAsync = applyConnectionSamplingAsync ?? (async (enabled, intervalSeconds, cancellationToken) =>
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            restartConnectionSampling();
-            await settings.ApplyChangesAsync(
-                [CreatePreferenceChange(SettingsRegistry.Keys.ConnectionSamplingEnabled, enabled),
-                 CreatePreferenceChange(SettingsRegistry.Keys.ConnectionSamplingIntervalSeconds, intervalSeconds)], cancellationToken);
-        });
-#else
         _applyConnectionSamplingAsync = applyConnectionSamplingAsync
             ?? throw new ArgumentNullException(nameof(applyConnectionSamplingAsync));
-#endif
-#if UNIT_TESTS
-        _applyNetworkSettingsAsync = applyNetworkSettingsAsync
-            ?? ((transparentProxyEnabled, mixedPort, cancellationToken) => settings.ApplyChangesAsync(
-                [CreatePreferenceChange(SettingsRegistry.Keys.TransparentProxyEnabled, transparentProxyEnabled),
-                 CreatePreferenceChange(SettingsRegistry.Keys.MixedPort, mixedPort)], cancellationToken));
-#else
         _applyNetworkSettingsAsync = applyNetworkSettingsAsync
             ?? throw new ArgumentNullException(nameof(applyNetworkSettingsAsync));
-#endif
-        _resetAllSettings = resetAllSettings ?? (() => { });
-        _beginResetSettings = beginResetSettings
-            ?? new Func<ISettingsResetTransactionReceipt>(
-                () => new LegacySettingsResetTransactionReceipt(_resetAllSettings));
-#if UNIT_TESTS
-        _beginDestructiveRuntimeMutationAsync = beginDestructiveRuntimeMutationAsync
-            ?? (cancellationToken =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                return ValueTask.FromResult<ISettingsDestructiveRuntimeScope>(
-                    new PassthroughDestructiveRuntimeScope(
-                        _applyLaunchAtStartupAsync,
-                        cancellationToken => _applyConnectionSamplingAsync(
-                            settings.ConnectionSamplingEnabled,
-                            settings.ConnectionSamplingIntervalSeconds,
-                            cancellationToken),
-                        _applyNetworkSettingsAsync,
-                        () => _beginResetSettings(),
-                        (snapshot, token) => settings.ApplyChangesAsync(
-                            [CreatePreferenceChange(SettingsRegistry.Keys.DisplayLanguage, snapshot.DisplayLanguage),
-                             CreatePreferenceChange(SettingsRegistry.Keys.AppThemeMode, snapshot.AppThemeMode),
-                             CreatePreferenceChange(SettingsRegistry.Keys.AppAccentColorMode, snapshot.AppAccentColorMode),
-                             CreatePreferenceChange(SettingsRegistry.Keys.AppAccentColorValue, snapshot.AppAccentColorValue),
-                             CreatePreferenceChange(SettingsRegistry.Keys.LaunchAtStartupEnabled, snapshot.LaunchAtStartupEnabled),
-                             CreatePreferenceChange(SettingsRegistry.Keys.ConnectionSamplingEnabled, snapshot.ConnectionSamplingEnabled),
-                             CreatePreferenceChange(SettingsRegistry.Keys.ConnectionSamplingIntervalSeconds, snapshot.ConnectionSamplingIntervalSeconds),
-                             CreatePreferenceChange(SettingsRegistry.Keys.CurrentMode, snapshot.CurrentMode),
-                             CreatePreferenceChange(SettingsRegistry.Keys.ActiveProfileId, snapshot.ActiveProfileId),
-                             CreatePreferenceChange(SettingsRegistry.Keys.TransparentProxyEnabled, snapshot.TransparentProxyEnabled),
-                             CreatePreferenceChange(SettingsRegistry.Keys.MixedPort, snapshot.MixedPort)], token)));
-            });
-#else
-        _beginDestructiveRuntimeMutationAsync = beginDestructiveRuntimeMutationAsync
-            ?? (_ => throw new InvalidOperationException("Legacy runtime reset scopes are unavailable in production."));
-#endif
         _getString = getString ?? throw new ArgumentNullException(nameof(getString));
-#if UNIT_TESTS
-        supportedLanguages ??= TestSupportedLanguages;
-#endif
         ArgumentNullException.ThrowIfNull(supportedLanguages);
         _supportedLanguages = Array.AsReadOnly(supportedLanguages.ToArray());
         _getProxyInformation = getProxyInformation ?? throw new ArgumentNullException(nameof(getProxyInformation));
@@ -562,11 +217,6 @@ internal sealed partial class SettingsViewModel : ObservableObject
         });
         _exitApplication = exitApplication ?? throw new ArgumentNullException(nameof(exitApplication));
         _restartApplication = restartApplication ?? throw new ArgumentNullException(nameof(restartApplication));
-        _requestResetRecoveryRestart = requestResetRecoveryRestart ?? (() =>
-        {
-            _restartApplication();
-            return true;
-        });
         _isStartupRestoreFallbackRegistered = isStartupRestoreFallbackRegistered
             ?? throw new ArgumentNullException(nameof(isStartupRestoreFallbackRegistered));
         _registerStartupRestoreFallback = registerStartupRestoreFallback
@@ -610,25 +260,6 @@ internal sealed partial class SettingsViewModel : ObservableObject
         ResetDiagnosticStatusText();
     }
 
-#if UNIT_TESTS
-    private sealed class TestOnlyApplicationErrorSink : IApplicationErrorSink
-    {
-        private TestOnlyApplicationErrorSink()
-        {
-        }
-
-        public static TestOnlyApplicationErrorSink Shared { get; } = new();
-
-        public Task ReportAsync(
-            ApplicationError applicationError,
-            CancellationToken cancellationToken)
-        {
-            ArgumentNullException.ThrowIfNull(applicationError);
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.CompletedTask;
-        }
-    }
-#endif
 
     /// <summary>Backing field for <see cref="DisplayLanguage"/>.</summary>
     private AppLanguage _displayLanguage;

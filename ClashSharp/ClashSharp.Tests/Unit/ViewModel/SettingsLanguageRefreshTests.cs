@@ -23,7 +23,9 @@ public sealed partial class SettingsViewModelTests
         int writes = 0;
         FakeSettingsStore store = new() { DisplayLanguage = initial };
         store.BeforePreferenceApply = (_, _) => { writes++; return Task.CompletedTask; };
-        SettingsViewModel page = new(store, _ => { }, () => { }, key => LocalizationResources.Translations[applied].GetValueOrDefault(key, key));
+        SettingsViewModel page = CreateTestPage(
+            store,
+            getString: key => LocalizationResources.Translations[applied].GetValueOrDefault(key, key));
         page.Load();
         await page.SetAppAccentColorModeIndexAsync((int)AppAccentColorMode.Custom);
         Assert.True(page.IsAppAccentColorRestartPending);
@@ -60,7 +62,9 @@ public sealed partial class SettingsViewModelTests
     {
         AppLanguage applied = AppLanguage.English;
         FakeSettingsStore store = new() { DisplayLanguage = AppLanguage.German };
-        SettingsViewModel page = new(store, _ => { }, () => { }, key => LocalizationResources.Translations[applied].GetValueOrDefault(key, key));
+        SettingsViewModel page = CreateTestPage(
+            store,
+            getString: key => LocalizationResources.Translations[applied].GetValueOrDefault(key, key));
         page.Load();
         string displayedTitle = page.PageTitleText;
         page.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(page.PageTitleText)) { displayedTitle = page.PageTitleText; } };
@@ -79,7 +83,9 @@ public sealed partial class SettingsViewModelTests
         FakeSettingsStore store = new() { DisplayLanguage = applied };
         TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         store.BeforePreferenceApply = (_, _) => release.Task;
-        SettingsViewModel page = new(store, _ => { }, () => { }, key => LocalizationResources.Translations[applied].GetValueOrDefault(key, key));
+        SettingsViewModel page = CreateTestPage(
+            store,
+            getString: key => LocalizationResources.Translations[applied].GetValueOrDefault(key, key));
         page.Load();
         Task command = page.ApplyPreferenceAsync(SettingsRegistry.Keys.RateUnit, RateUnit.Bits, CancellationToken.None);
         store.DisplayLanguage = applied = AppLanguage.German;
@@ -100,7 +106,7 @@ public sealed partial class SettingsViewModelTests
     {
         int themeApplications = 0;
         FakeSettingsStore store = new();
-        SettingsViewModel page = new(store, _ => { }, _ => themeApplications++, () => { }, _ => { });
+        SettingsViewModel page = CreateTestPage(store, applyTheme: _ => themeApplications++);
         page.Load();
         store.AppThemeMode = AppThemeMode.Dark;
 
@@ -125,7 +131,9 @@ public sealed partial class SettingsViewModelTests
         AppLanguage applied = initial;
         FakeSettingsStore store = new() { DisplayLanguage = initial };
         store.AfterPreferenceCommit = () => { applied = store.DisplayLanguage; return Task.CompletedTask; };
-        SettingsViewModel page = new(store, _ => { }, () => { }, key => LocalizationResources.Translations[applied].GetValueOrDefault(key, key));
+        SettingsViewModel page = CreateTestPage(
+            store,
+            getString: key => LocalizationResources.Translations[applied].GetValueOrDefault(key, key));
         page.Load();
         await page.SetAppAccentColorModeIndexAsync((int)AppAccentColorMode.Custom);
         await page.ApplyPreferenceAsync(SettingsRegistry.Keys.RateUnit, RateUnit.Bits, CancellationToken.None);
@@ -165,7 +173,9 @@ public sealed partial class SettingsViewModelTests
         IOException failure = new("notification failed after language application");
         FakeSettingsStore store = new() { DisplayLanguage = applied };
         store.AfterPreferenceCommit = () => { applied = store.DisplayLanguage; return Task.FromException(failure); };
-        SettingsViewModel page = new(store, _ => { }, () => { }, key => LocalizationResources.Translations[applied].GetValueOrDefault(key, key));
+        SettingsViewModel page = CreateTestPage(
+            store,
+            getString: key => LocalizationResources.Translations[applied].GetValueOrDefault(key, key));
         page.Load();
         string displayedTitle = page.PageTitleText;
         page.PropertyChanged += (_, args) =>

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using ClashSharp.ApplicationModel.Mutations;
 using ClashSharp.Model;
 using ClashSharp.Service;
 using ClashSharp.Settings;
@@ -94,6 +95,7 @@ public sealed class ClashDataPackageContractTests
     [Fact]
     public async Task ExportThenImport_ReproducesEverySettingAndEveryPortableFileByteForByte()
     {
+        using MutationAdmissionLease lease = await PackageTestOperations.AcquireLeaseAsync();
         Random random = new(Seed);
         for (int iteration = 0; iteration < 25; iteration++)
         {
@@ -127,7 +129,7 @@ public sealed class ClashDataPackageContractTests
 
             PackageSettingsFake imported = PackageSettingsFake.Random(random);
             WriteFile(target.Path, "mihomo/config.yaml", "target-owned"u8.ToArray());
-            await new ClashDataPackageService(imported, target.Path).ImportAsync(package, CancellationToken.None);
+            await new ClashDataPackageService(imported, target.Path).ImportAndCommitAsync(package, lease);
 
             Assert.True(exported.Snapshot().OrderBy(static pair => pair.Key, StringComparer.Ordinal)
                 .SequenceEqual(imported.Snapshot().OrderBy(static pair => pair.Key, StringComparer.Ordinal)), $"#{iteration} settings differ");
@@ -261,6 +263,7 @@ public sealed class ClashDataPackageContractTests
     [MemberData(nameof(UnsafeTargets))]
     public async Task UnsafeFileTarget_IsRejectedBeforeAnyEffectInEveryScope(string target)
     {
+        using MutationAdmissionLease lease = await PackageTestOperations.AcquireLeaseAsync();
         foreach (ClashDataPackageScope scope in Scopes)
         {
             using ScratchDirectory directory = new();
@@ -271,7 +274,7 @@ public sealed class ClashDataPackageContractTests
             string package = BuildPackage(directory.Path, scope, ChangeLanguage, [("mihomo/ok.yaml", Payload), (target, Payload)]);
 
             Exception failure = await Assert.ThrowsAnyAsync<Exception>(() => new ClashDataPackageService(settings, directory.Path)
-                .ImportAsync(package, CancellationToken.None));
+                .ImportAndCommitAsync(package, lease));
 
             Assert.True(failure is InvalidDataException or XmlException or ArgumentException, failure.GetType().Name);
             Assert.True(before.SameAs(Capture(directory.Path, settings, Path.GetFileName(package))), before.Describe(Capture(directory.Path, settings, Path.GetFileName(package))));
@@ -290,11 +293,12 @@ public sealed class ClashDataPackageContractTests
     [MemberData(nameof(SafeTargets))]
     public async Task SafeFileTarget_IsWrittenExactlyWhereDeclaredAndNowhereElse(string target)
     {
+        using MutationAdmissionLease lease = await PackageTestOperations.AcquireLeaseAsync();
         using ScratchDirectory directory = new();
         PackageSettingsFake settings = new() { DisplayLanguage = AppLanguage.English };
         string package = BuildPackage(directory.Path, ClashDataPackageScope.SettingsAndProxyConfiguration, ChangeLanguage, [(target, Payload)]);
 
-        await new ClashDataPackageService(settings, directory.Path).ImportAsync(package, CancellationToken.None);
+        await new ClashDataPackageService(settings, directory.Path).ImportAndCommitAsync(package, lease);
 
         string expected = Path.GetFullPath(Path.Combine(directory.Path, target.Replace('/', Path.DirectorySeparatorChar)));
         Assert.True(File.Exists(expected), expected);
@@ -316,6 +320,7 @@ public sealed class ClashDataPackageContractTests
     [MemberData(nameof(RuntimeOwnedTargets))]
     public async Task RuntimeOwnedTarget_IsSilentlySkippedAndTheLiveFileIsNeverReplaced(string target)
     {
+        using MutationAdmissionLease lease = await PackageTestOperations.AcquireLeaseAsync();
         using ScratchDirectory directory = new();
         string live = Path.Combine(directory.Path, target.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(live)!);
@@ -323,7 +328,7 @@ public sealed class ClashDataPackageContractTests
         PackageSettingsFake settings = new() { DisplayLanguage = AppLanguage.English };
         string package = BuildPackage(directory.Path, ClashDataPackageScope.SettingsAndProxyConfiguration, ChangeLanguage, [(target, Payload), ("mihomo/ok.yaml", Payload)]);
 
-        await new ClashDataPackageService(settings, directory.Path).ImportAsync(package, CancellationToken.None);
+        await new ClashDataPackageService(settings, directory.Path).ImportAndCommitAsync(package, lease);
 
         Assert.Equal("live", await File.ReadAllTextAsync(live));
         Assert.True(File.Exists(Path.Combine(directory.Path, "mihomo", "ok.yaml")));
@@ -333,6 +338,7 @@ public sealed class ClashDataPackageContractTests
     [Fact]
     public async Task DuplicateTargets_AreRejectedEvenWhenTheyDifferOnlyByCaseOrSeparator()
     {
+        using MutationAdmissionLease lease = await PackageTestOperations.AcquireLeaseAsync();
         string[][] pairs =
         [
             ["mihomo/a.yaml", "mihomo/a.yaml"], ["mihomo/a.yaml", "MIHOMO/A.YAML"], ["mihomo/a.yaml", "mihomo\\a.yaml"], ["ProfileCatalog.json", "profilecatalog.JSON"],
@@ -343,7 +349,7 @@ public sealed class ClashDataPackageContractTests
             PackageSettingsFake settings = new() { DisplayLanguage = AppLanguage.English };
             string package = BuildPackage(directory.Path, ClashDataPackageScope.SettingsAndProxyConfiguration, ChangeLanguage, [(pair[0], Payload), (pair[1], Payload)]);
 
-            await Assert.ThrowsAsync<InvalidDataException>(() => new ClashDataPackageService(settings, directory.Path).ImportAsync(package, CancellationToken.None));
+            await Assert.ThrowsAsync<InvalidDataException>(() => new ClashDataPackageService(settings, directory.Path).ImportAndCommitAsync(package, lease));
 
             Assert.Equal(AppLanguage.English, settings.DisplayLanguage);
             Assert.False(Directory.Exists(Path.Combine(directory.Path, "mihomo")));
@@ -353,6 +359,7 @@ public sealed class ClashDataPackageContractTests
     [Fact]
     public async Task EntryAndCountLimits_AreExactAndEnforcedBeforeAnyMutation()
     {
+        using MutationAdmissionLease lease = await PackageTestOperations.AcquireLeaseAsync();
         using ScratchDirectory directory = new();
         PackageSettingsFake settings = new() { DisplayLanguage = AppLanguage.English };
         ClashDataPackageService service = new(settings, directory.Path);
@@ -360,24 +367,24 @@ public sealed class ClashDataPackageContractTests
 
         byte[] atLimit = new byte[EntryLimit];
         string accepted = BuildPackage(directory.Path, ClashDataPackageScope.SettingsAndProxyConfiguration, ChangeLanguage, [("mihomo/big.bin", atLimit)]);
-        await service.ImportAsync(accepted, CancellationToken.None);
+        await service.ImportAndCommitAsync(accepted, lease);
         Assert.Equal(EntryLimit, new FileInfo(Path.Combine(directory.Path, "mihomo", "big.bin")).Length);
         File.Delete(Path.Combine(directory.Path, "mihomo", "big.bin"));
         settings.DisplayLanguage = AppLanguage.English;
 
         string tooBig = BuildPackage(directory.Path, ClashDataPackageScope.SettingsAndProxyConfiguration, ChangeLanguage, [("mihomo/big.bin", new byte[EntryLimit + 1])]);
-        await Assert.ThrowsAsync<InvalidDataException>(() => service.ImportAsync(tooBig, CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.ImportAndCommitAsync(tooBig, lease));
         Assert.False(File.Exists(Path.Combine(directory.Path, "mihomo", "big.bin")));
         Assert.Equal(AppLanguage.English, settings.DisplayLanguage);
 
         // Entries that are skipped as runtime-owned still count against the entry budget.
         string[] owned(int count) => [.. Enumerable.Range(0, count).Select(static index => "mihomo/cache.db-" + index.ToString(System.Globalization.CultureInfo.InvariantCulture))];
         string manyAccepted = BuildPackage(directory.Path, ClashDataPackageScope.SettingsAndProxyConfiguration, ChangeLanguage, owned(4096).Select(static path => (path, Payload)));
-        await service.ImportAsync(manyAccepted, CancellationToken.None);
+        await service.ImportAndCommitAsync(manyAccepted, lease);
         Assert.Equal(AppLanguage.French, settings.DisplayLanguage);
         settings.DisplayLanguage = AppLanguage.English;
         string tooMany = BuildPackage(directory.Path, ClashDataPackageScope.SettingsAndProxyConfiguration, ChangeLanguage, owned(4097).Select(static path => (path, Payload)));
-        await Assert.ThrowsAsync<InvalidDataException>(() => service.ImportAsync(tooMany, CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.ImportAndCommitAsync(tooMany, lease));
         Assert.Equal(AppLanguage.English, settings.DisplayLanguage);
     }
 
@@ -421,6 +428,7 @@ public sealed class ClashDataPackageContractTests
     [MemberData(nameof(MalformedDocuments))]
     public async Task MalformedPackage_IsRejectedWithoutSideEffectsOrDisclosure(string name)
     {
+        using MutationAdmissionLease lease = await PackageTestOperations.AcquireLeaseAsync();
         using ScratchDirectory directory = new();
         await File.WriteAllTextAsync(Path.Combine(directory.Path, "secret.txt"), "TOP-SECRET-CONTENT");
         PackageSettingsFake settings = new() { DisplayLanguage = AppLanguage.English };
@@ -428,7 +436,7 @@ public sealed class ClashDataPackageContractTests
         await File.WriteAllTextAsync(package, MalformedText(name, directory.Path));
         State before = Capture(directory.Path, settings, "malformed.xml");
 
-        Exception failure = await Assert.ThrowsAnyAsync<Exception>(() => new ClashDataPackageService(settings, directory.Path).ImportAsync(package, CancellationToken.None));
+        Exception failure = await Assert.ThrowsAnyAsync<Exception>(() => new ClashDataPackageService(settings, directory.Path).ImportAndCommitAsync(package, lease));
 
         Assert.DoesNotContain("TOP-SECRET-CONTENT", failure.ToString(), StringComparison.Ordinal);
         Assert.True(before.SameAs(Capture(directory.Path, settings, "malformed.xml")));
@@ -442,11 +450,12 @@ public sealed class ClashDataPackageContractTests
     [Fact]
     public async Task MissingPackage_AndOversizedPackageAreRejectedBeforeAnyRead()
     {
+        using MutationAdmissionLease lease = await PackageTestOperations.AcquireLeaseAsync();
         using ScratchDirectory directory = new();
         PackageSettingsFake settings = new();
         await Assert.ThrowsAsync<FileNotFoundException>(() => new ClashDataPackageService(settings, directory.Path)
-            .ImportAsync(Path.Combine(directory.Path, "missing.xml"), CancellationToken.None));
-        await Assert.ThrowsAsync<ArgumentException>(() => new ClashDataPackageService(settings, directory.Path).ImportAsync(" ", CancellationToken.None));
+            .ImportAndCommitAsync(Path.Combine(directory.Path, "missing.xml"), lease));
+        await Assert.ThrowsAsync<ArgumentException>(() => new ClashDataPackageService(settings, directory.Path).ImportAndCommitAsync(" ", lease));
         Assert.Throws<FileNotFoundException>(() => ClashDataPackageService.ReadImportScope(Path.Combine(directory.Path, "missing.xml")));
     }
 
@@ -493,6 +502,7 @@ public sealed class ClashDataPackageContractTests
     [Fact]
     public async Task InvalidSettingValue_IsRejectedForEverySettingWithoutPartialApplication()
     {
+        using MutationAdmissionLease lease = await PackageTestOperations.AcquireLeaseAsync();
         int checkedCases = 0;
         foreach ((string name, string invalid) in InvalidSettingValues())
         {
@@ -509,12 +519,12 @@ public sealed class ClashDataPackageContractTests
             if (unknownName)
             {
                 // Unknown names are ignored for forward compatibility; known ones in the same package still apply.
-                await new ClashDataPackageService(settings, directory.Path).ImportAsync(package, CancellationToken.None);
+                await new ClashDataPackageService(settings, directory.Path).ImportAndCommitAsync(package, lease);
                 Assert.Equal(AppLanguage.French, settings.DisplayLanguage);
                 continue;
             }
 
-            Exception? rejected = await Record.ExceptionAsync(() => new ClashDataPackageService(settings, directory.Path).ImportAsync(package, CancellationToken.None));
+            Exception? rejected = await Record.ExceptionAsync(() => new ClashDataPackageService(settings, directory.Path).ImportAndCommitAsync(package, lease));
             Assert.True(rejected is not null, $"{name}='{invalid}' was accepted");
             Assert.True(before.SameAs(Capture(directory.Path, settings, Path.GetFileName(package))), $"{name}='{invalid}' leaked state: {before.Describe(Capture(directory.Path, settings, Path.GetFileName(package)))}");
             AssertTransactionClean(directory.Path);
@@ -527,13 +537,14 @@ public sealed class ClashDataPackageContractTests
     [Fact]
     public async Task MissingSettingsAreLeftAloneAndUnknownSettingsAreIgnored()
     {
+        using MutationAdmissionLease lease = await PackageTestOperations.AcquireLeaseAsync();
         using ScratchDirectory directory = new();
         Random random = new(Seed + 2);
         PackageSettingsFake settings = PackageSettingsFake.Random(random);
         Dictionary<string, string> before = settings.Snapshot();
         string package = BuildPackage(directory.Path, ClashDataPackageScope.Settings, [("FutureSetting", "x"), (nameof(IClashDataPackageSettings.MixedPort), "4242")], []);
 
-        await new ClashDataPackageService(settings, directory.Path).ImportAsync(package, CancellationToken.None);
+        await new ClashDataPackageService(settings, directory.Path).ImportAndCommitAsync(package, lease);
 
         Dictionary<string, string> after = settings.Snapshot();
         Assert.Equal("4242", after[nameof(IClashDataPackageSettings.MixedPort)]);
@@ -607,16 +618,17 @@ public sealed class ClashDataPackageContractTests
 
     private static async Task<State> ExpectedNewAsync(Flow flow)
     {
+        using MutationAdmissionLease lease = await PackageTestOperations.AcquireLeaseAsync();
         using World world = new();
         await world.BuildPackageAsync();
         ClashDataPackageService service = new(world.Settings, world.Directory);
         if (flow == Flow.Reset)
         {
-            await service.ResetSettingsAsync(CancellationToken.None);
+            await service.ResetAndCommitAsync(lease);
         }
         else
         {
-            await service.ImportAsync(world.Package!, CancellationToken.None);
+            await service.ImportAndCommitAsync(world.Package!, lease);
         }
 
         return world.Capture();
@@ -641,16 +653,17 @@ public sealed class ClashDataPackageContractTests
 
     private static async Task<(bool ReceiptIssued, Exception? Failure)> RunFlowAsync(Flow flow, ClashDataPackageService service, string package)
     {
+        using MutationAdmissionLease lease = await PackageTestOperations.AcquireLeaseAsync();
         bool receiptIssued = false;
         try
         {
             if (flow == Flow.Reset)
             {
-                await service.ResetSettingsAsync(CancellationToken.None);
+                await service.ResetAndCommitAsync(lease);
                 return (false, null);
             }
 
-            DataPackageTransactionReceipt receipt = await service.BeginImportAsync(package, CancellationToken.None);
+            DataPackageTransactionReceipt receipt = await service.BeginImportAdmittedAsync(package, lease, CancellationToken.None);
             receiptIssued = true;
             await using (receipt)
             {
@@ -692,6 +705,7 @@ public sealed class ClashDataPackageContractTests
     [MemberData(nameof(FlowFaultMatrix))]
     public async Task EveryCheckpointOccurrence_LeavesExactlyTheOldOrTheNewGenerationAfterRecovery(Flow flow, Fault fault)
     {
+        using MutationAdmissionLease lease = await PackageTestOperations.AcquireLeaseAsync();
         // Phase 1: record the checkpoint sequence of a healthy run, and the two valid end states.
         List<DataPackageTransactionCheckpoint> sequence;
         State oldState;
@@ -751,7 +765,7 @@ public sealed class ClashDataPackageContractTests
             }
 
             ClashDataPackageService recovering = new(world.Settings, world.Directory);
-            await recovering.ReconcilePendingTransactionAsync(CancellationToken.None);
+            await recovering.ReconcilePendingTransactionAdmittedAsync(lease, CancellationToken.None);
             State recovered = world.Capture();
             bool isOld = recovered.SameAs(oldState);
             bool isNew = recovered.SameAs(newState);
@@ -759,7 +773,7 @@ public sealed class ClashDataPackageContractTests
             AssertTransactionClean(world.Directory);
 
             // Recovery is idempotent and never flips an outcome that was already decided.
-            await recovering.ReconcilePendingTransactionAsync(CancellationToken.None);
+            await recovering.ReconcilePendingTransactionAdmittedAsync(lease, CancellationToken.None);
             Assert.True(world.Capture().SameAs(recovered), $"{context}: second recovery changed the state");
             if (fault == Fault.Exception)
             {
@@ -793,14 +807,15 @@ public sealed class ClashDataPackageContractTests
     [Fact]
     public async Task Import_ConcurrentAttemptsNeverInterleaveAndALostRaceChangesNothing()
     {
+        using MutationAdmissionLease lease = await PackageTestOperations.AcquireLeaseAsync();
         using World world = new();
         await world.BuildPackageAsync();
         ClashDataPackageService first = new(world.Settings, world.Directory);
         ClashDataPackageService second = new(world.Settings, world.Directory);
         State oldState = world.Capture();
 
-        DataPackageTransactionReceipt receipt = await first.BeginImportAsync(world.Package!, CancellationToken.None);
-        Exception failure = await Assert.ThrowsAnyAsync<Exception>(() => second.BeginImportAsync(world.Package!, CancellationToken.None));
+        DataPackageTransactionReceipt receipt = await first.BeginImportAdmittedAsync(world.Package!, lease, CancellationToken.None);
+        Exception failure = await Assert.ThrowsAnyAsync<Exception>(() => second.BeginImportAdmittedAsync(world.Package!, lease, CancellationToken.None));
 
         Assert.True(failure is IOException or InvalidOperationException or TimeoutException, failure.GetType().Name);
         await receipt.RollbackAsync(CancellationToken.None);
@@ -808,7 +823,7 @@ public sealed class ClashDataPackageContractTests
         Assert.True(world.Capture().SameAs(oldState));
         AssertTransactionClean(world.Directory);
 
-        await second.ImportAsync(world.Package!, CancellationToken.None);
+        await second.ImportAndCommitAsync(world.Package!, lease);
         Assert.False(world.Capture().SameAs(oldState));
     }
 }

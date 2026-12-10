@@ -7,7 +7,7 @@ namespace ClashSharp.ViewModel;
 
 internal sealed partial class SettingsViewModel
 {
-    private readonly Func<CancellationToken, Task<SettingsDataReplacementResult>>? _replaceAllSettingsAsync;
+    private readonly Func<CancellationToken, Task<SettingsDataReplacementResult>> _replaceAllSettingsAsync;
     private bool _dataReplacementRestartPending;
     private bool _dataReplacementHasWarnings;
 
@@ -18,7 +18,7 @@ internal sealed partial class SettingsViewModel
     {
         RestartRequiredSettingsBaseline baseline = CaptureRestartRequiredSettingsBaseline();
         SettingsDataReplacementResult result;
-        try { result = await _replaceAllSettingsAsync!(cancellationToken); }
+        try { result = await _replaceAllSettingsAsync(cancellationToken); }
         catch (SettingsDataReplacementRecoveryException)
         {
             // The replacement port has already requested startup recovery. Do not issue another restart

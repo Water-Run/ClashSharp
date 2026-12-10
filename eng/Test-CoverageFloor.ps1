@@ -4,8 +4,8 @@
 .SYNOPSIS
 Enforces per-area line-coverage floors on the main test project's Cobertura report.
 .DESCRIPTION
-The main test project compiles many application sources into the test assembly, so the report must be
-produced with eng/coverage.runsettings (it includes the test assembly and excludes the tests' own files).
+The main tests exercise referenced production assemblies. Generate the report with
+eng/coverage.runsettings to exclude the test assembly and generated sources.
 Lines are merged per source file across assemblies by taking the highest hit count, then grouped by
 project folder; the application project is split by its first sub-folder (ClashSharp/Service and so on).
 Every area in the floors file must have lines in the report and must reach its floor.
