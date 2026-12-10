@@ -164,6 +164,10 @@
     <Compile Include="..\ClashSharp\Service\RegionCatalog.Data.cs" Link="Service\RegionCatalog.Data.cs" />
     <Compile Include="..\ClashSharp\Service\RegionDisplayServiceFactory.cs" Link="Service\RegionDisplayServiceFactory.cs" />
     <Compile Include="..\ClashSharp\Service\MihomoControllerClient.cs" Link="Service\MihomoControllerClient.cs" />
+    <Compile Include="..\ClashSharp\Service\MihomoControllerClient.Streaming.cs" Link="Service\MihomoControllerClient.Streaming.cs" />
+    <Compile Include="..\ClashSharp\Service\MihomoControllerClient.ProxiesAndProviders.cs" Link="Service\MihomoControllerClient.ProxiesAndProviders.cs" />
+    <Compile Include="..\ClashSharp\Service\MihomoControllerClient.ServiceRoute.cs" Link="Service\MihomoControllerClient.ServiceRoute.cs" />
+    <Compile Include="..\ClashSharp\Service\MihomoControllerClient.Parsing.cs" Link="Service\MihomoControllerClient.Parsing.cs" />
     <Compile Include="..\ClashSharp\Service\MihomoControllerEndpoint.cs" Link="Service\MihomoControllerEndpoint.cs" />
     <Compile Include="..\ClashSharp\Service\MihomoAppControllerTransport.cs" Link="Service\MihomoAppControllerTransport.cs" />
     <Compile Include="..\ClashSharp\Service\WindowsTcpOwnerVerifier.cs" Link="Service\WindowsTcpOwnerVerifier.cs" />
