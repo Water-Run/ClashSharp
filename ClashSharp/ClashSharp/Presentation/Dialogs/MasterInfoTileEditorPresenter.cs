@@ -61,10 +61,10 @@ internal sealed class MasterInfoTileEditorPresenter(
 
         IReadOnlyList<MasterInfoTilePresetEntry> templateEntries = _viewModel.InfoTilePresetEntries;
         IReadOnlyList<MasterInfoTilePreset> presets = [];
-        MasterInfoTileEditorDraft draft = new(_viewModel,
+        MasterInfoTileEditorSession session = new(_viewModel,
             () => optionList.SelectedOptions.Select(static option => option.Id));
         bool applyingTemplate = false;
-        bool restoreTemplatesEnabled = true;
+        HyperlinkButton restoreTemplates = new() { Padding = new Thickness(0) };
         MasterInfoTilePresetControls templates = new(_getString, InfoTileEditorScrollGutter);
 
         StackPanel panel = new()
@@ -136,7 +136,7 @@ internal sealed class MasterInfoTileEditorPresenter(
                     templates.Picker.Items.Add(item);
                 }
 
-                List<string> selected = draft.GetOrder();
+                List<string> selected = session.GetOrder();
                 SelectTemplate(presets.FirstOrDefault(preset => preset.Id == selectId)
                     ?? presets.FirstOrDefault(preset => preset.TileIds.SequenceEqual(selected, StringComparer.Ordinal)));
             }
@@ -164,7 +164,7 @@ internal sealed class MasterInfoTileEditorPresenter(
             applyingTemplate = true;
             try
             {
-                draft.PreferOrder(order);
+                session.PreferOrder(order);
                 HashSet<string> selected = order.ToHashSet(StringComparer.Ordinal);
                 foreach (SearchableOptionItem option in optionList.Options) { option.IsChecked = selected.Contains(option.Id); }
                 SelectTemplate(presets.FirstOrDefault(preset => preset.TileIds.SequenceEqual(order, StringComparer.Ordinal)));
@@ -186,33 +186,34 @@ internal sealed class MasterInfoTileEditorPresenter(
             templates.Picker.IsEnabled = enabled;
             templates.Save.IsEnabled = enabled;
             templates.ConfirmSave.IsEnabled = enabled;
-            restoreTemplatesEnabled = enabled;
+            restoreTemplates.IsEnabled = enabled;
             templates.Delete.IsEnabled = enabled && templates.Picker.SelectedItem is not null;
         }
 
-        async Task<bool> PersistTemplatesAsync(Func<Task<IReadOnlyList<MasterInfoTilePresetEntry>>> change, string? selectId)
-        {
-            SetTemplateControlsEnabled(false);
-            try
+        Task<bool> PersistTemplatesAsync(Func<Task<IReadOnlyList<MasterInfoTilePresetEntry>>> change, string? selectId) =>
+            session.TryChangePresetAsync(async () =>
             {
-                templateEntries = await change();
-                RebuildTemplates(selectId);
-                return true;
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                return false;
-            }
-            catch (Exception exception) when (!ExceptionGraphClassifier.IsProcessFatal(exception))
-            {
-                await _errorSink.ReportAsync(new ApplicationError("master-tile-templates", exception), CancellationToken.None);
-                return false;
-            }
-            finally
-            {
-                SetTemplateControlsEnabled(true);
-            }
-        }
+                SetTemplateControlsEnabled(false);
+                try
+                {
+                    templateEntries = await change();
+                    RebuildTemplates(selectId);
+                    return true;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return false;
+                }
+                catch (Exception exception) when (!ExceptionGraphClassifier.IsProcessFatal(exception))
+                {
+                    await _errorSink.ReportAsync(new ApplicationError("master-tile-templates", exception), CancellationToken.None);
+                    return false;
+                }
+                finally
+                {
+                    SetTemplateControlsEnabled(true);
+                }
+            });
 
         templates.SaveFlyout.Opening += (_, _) =>
         {
@@ -230,7 +231,7 @@ internal sealed class MasterInfoTileEditorPresenter(
                 return;
             }
 
-            List<string> selected = draft.GetOrder();
+            List<string> selected = session.GetOrder();
             if (selected.Count == 0)
             {
                 templates.ShowError(_getString("Master.Preset.EmptySelection"));
@@ -254,8 +255,11 @@ internal sealed class MasterInfoTileEditorPresenter(
                 next.Add(template);
             }
 
-            draft.PreferOrder(selected);
-            if (await PersistTemplatesAsync(() => _viewModel.SaveInfoTilePresetsAsync(next, cancellationToken), "custom:" + name))
+            if (await PersistTemplatesAsync(() =>
+            {
+                session.PreferOrder(selected);
+                return _viewModel.SaveInfoTilePresetsAsync(next, cancellationToken);
+            }, "custom:" + name))
             {
                 templates.SaveFlyout.Hide();
             }
@@ -289,11 +293,10 @@ internal sealed class MasterInfoTileEditorPresenter(
         AutomationProperties.SetAutomationId(restoreLayout, "RestoreRecommendedTilesButton");
         restoreLayout.Click += (_, _) => ApplyTemplate(_viewModel.RecommendedInfoTileIds);
         TextBlock restoreTemplatesLabel = new() { Text = _getString("Master.Preset.RestoreDefaults"), TextWrapping = TextWrapping.WrapWholeWords };
-        HyperlinkButton restoreTemplates = new() { Content = restoreTemplatesLabel, Padding = new Thickness(0) };
+        restoreTemplates.Content = restoreTemplatesLabel;
         AutomationProperties.SetAutomationId(restoreTemplates, "RestoreDefaultInfoTilePresetsButton");
         restoreTemplates.Click += async (_, _) =>
         {
-            if (!restoreTemplatesEnabled) { return; }
             await PersistTemplatesAsync(() => _viewModel.RestoreDefaultInfoTilePresetsAsync(cancellationToken), null);
         };
         Grid selectionActions = BuildSelectionActions(showAll, hideAll, selectionCount, restoreLayout, restoreTemplates);
@@ -363,7 +366,7 @@ internal sealed class MasterInfoTileEditorPresenter(
             UpdateEditorBounds();
         });
 
-        ContentDialogResult result;
+        ContentDialogResult result = ContentDialogResult.None;
         UpdateEditorBounds();
         dialog.Loaded += EditorLoaded;
         selectionActions.SizeChanged += ActionsSizeChanged;
@@ -377,9 +380,8 @@ internal sealed class MasterInfoTileEditorPresenter(
             dialog.Loaded -= EditorLoaded;
             selectionActions.SizeChanged -= ActionsSizeChanged;
             dialogRoot.Changed -= ResizeEditor;
+            await session.CompleteAsync(result == ContentDialogResult.Primary, cancellationToken);
         }
-
-        await draft.CompleteAsync(result == ContentDialogResult.Primary, cancellationToken);
     }
 
     private static Grid BuildSelectionActions(Button showAll, Button hideAll, TextBlock selectionCount, HyperlinkButton restoreLayout, HyperlinkButton restoreTemplates)

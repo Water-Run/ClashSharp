@@ -1,12 +1,64 @@
 using System.Collections.ObjectModel;
 using ClashSharp.Model;
 using ClashSharp.Presentation.Lifecycle;
+using ClashSharp.Settings;
 using ClashSharp.ViewModel;
 
 namespace ClashSharp.Tests.Unit.ViewModel;
 
 public sealed partial class MasterControlViewModelTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ClosingEditorDrainsOneAcceptedTemplateWriteBeforeFinishingTheTileDraft(bool saveLayout)
+    {
+        FakeMasterInfoTileLayoutService store = new() { SavedLayout = ["core", "latency"] };
+        MasterControlViewModel model = CreateViewModel(infoTileLayout: store);
+        await model.LoadAsync(CancellationToken.None);
+        MasterInfoTileEditorSession editor = new(model, () => ["latency"]);
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<bool> write = editor.TryChangePresetAsync(async () =>
+        {
+            Assert.False(await editor.TryChangePresetAsync(UnexpectedWrite));
+            await release.Task;
+            await model.SaveInfoTilePresetsAsync([MasterInfoTilePresetEntry.Custom("Latency", ["latency"])], CancellationToken.None);
+            return true;
+        });
+        try
+        {
+            Assert.False(await editor.TryChangePresetAsync(UnexpectedWrite));
+            Task closing = editor.CompleteAsync(saveLayout, CancellationToken.None);
+            Assert.False(closing.IsCompleted);
+            Assert.Equal(0, store.SaveCount);
+            release.SetResult();
+            await closing.WaitAsync(TestTimeouts.Completion);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await write;
+        }
+        Assert.True(await write);
+        Assert.Equal("Latency", Assert.Single(store.SavedPresets).Name);
+        Assert.Equal(saveLayout ? 1 : 0, store.SaveCount);
+        string[] expectedLayout = saveLayout ? ["latency"] : ["core", "latency"];
+        Assert.Equal(expectedLayout, store.SavedLayout);
+        Assert.False(await editor.TryChangePresetAsync(UnexpectedWrite));
+
+        static Task<bool> UnexpectedWrite() => throw new InvalidOperationException("Duplicate or late preset mutation.");
+    }
+
+    [Fact]
+    public async Task FailedTemplateWriteCanBeRetriedWhileTheEditorIsOpen()
+    {
+        MasterInfoTileEditorSession editor = new(CreateViewModel(), () => []);
+        await Assert.ThrowsAsync<IOException>(() =>
+            editor.TryChangePresetAsync(() => Task.FromException<bool>(new IOException("Test write failed."))));
+        Assert.True(await editor.TryChangePresetAsync(() => Task.FromResult(true)));
+        await editor.CompleteAsync(save: false, CancellationToken.None);
+    }
+
     [Fact]
     public async Task TileEditorUsesTemplateOrderAndAppendsNewChecksInUnfilteredListOrder()
     {
@@ -14,7 +66,7 @@ public sealed partial class MasterControlViewModelTests
         MasterControlViewModel model = CreateViewModel(infoTileLayout: store);
         await model.LoadAsync(CancellationToken.None);
         string[] selected = ["memory-usage", "core", "latency"];
-        MasterInfoTileEditorDraft draft = new(model, () => selected);
+        MasterInfoTileEditorSession draft = new(model, () => selected);
         Assert.Equal(store.SavedLayout, draft.GetOrder());
 
         string[] template = ["latency", "core"];
@@ -36,7 +88,7 @@ public sealed partial class MasterControlViewModelTests
         FakeMasterInfoTileLayoutService store = new() { SavedLayout = ["core", "latency"] };
         MasterControlViewModel model = CreateViewModel(infoTileLayout: store);
         await model.LoadAsync(CancellationToken.None);
-        MasterInfoTileEditorDraft draft = new(model, () => throw new InvalidOperationException("A dismissed draft was read."));
+        MasterInfoTileEditorSession draft = new(model, () => throw new InvalidOperationException("A dismissed draft was read."));
         using CancellationTokenSource lifetime = new();
         if (cancel) { lifetime.Cancel(); }
 

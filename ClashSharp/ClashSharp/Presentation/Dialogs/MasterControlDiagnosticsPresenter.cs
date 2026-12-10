@@ -54,8 +54,8 @@ internal sealed class MasterControlDiagnosticsPresenter(
         finally
         {
             dialog.Opened -= OnOpened;
-            await lifetime.CancelAsync();
-            await operation;
+            try { await lifetime.CancelAsync(); }
+            finally { await operation; }
         }
 
         void OnOpened(ContentDialog sender, ContentDialogOpenedEventArgs args) => operation = RunAsync();

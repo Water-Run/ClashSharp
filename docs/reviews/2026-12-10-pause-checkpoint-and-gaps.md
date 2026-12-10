@@ -90,6 +90,8 @@ Windows Server 2025 作业已通过只读载荷检查，回执制品为 `1637854
 
 `MasterControl.xaml.cs` 从 1,958 行缩至 537 行。页面负责加载与卸载、布局应用和命令分发。磁贴编辑器、状态栏编辑器和网络诊断对话框由各自的 presenter 管理。鼠标拖拽的输入处理和预览动画由网格控制器与预览组件管理。编辑器关闭时只在用户选择保存后提交可见磁贴顺序，模板的显式保存与删除各自持久化。
 
+模板写入占用当前对话框的保存操作。名称框的 Enter 与按钮事件同时到达时，只接收第一笔写入。关闭编辑器会等待已接受的写入完成，取消只丢弃可见磁贴草稿。写入失败后仍可在同一对话框重试。
+
 释放鼠标时，排序会核对发起拖拽的页面生命周期和数据代际，再对要写入的顺序取快照。写入退出后从当前已提交布局恢复显示。页面重载数据时取消旧手势。回归用例覆盖取消编辑、模板顺序、新勾选磁贴的排列、失效页面、代际切换、排队期间顺序变化及存储失败。[排序会话测试](../../ClashSharp/ClashSharp.Tests/Unit/Presentation/MasterInfoTileReorderSessionTests.cs)和[编辑草稿测试](../../ClashSharp/ClashSharp.Tests/Unit/ViewModel/MasterControlLayoutPersistenceTests.cs)
 
 独立桌面上的原生探针验证模板名称与选中项在重新本地化后保留，拖拽预览保持按下位置的偏移，动画清理后能再次显示。实际鼠标捕获、边缘滚动、窗口外释放、触摸和笔操作仍需在已安装应用上验收。[原生检查](../../ClashSharp/ClashSharp.DialogProbe/TileLayoutProbe.cs)
