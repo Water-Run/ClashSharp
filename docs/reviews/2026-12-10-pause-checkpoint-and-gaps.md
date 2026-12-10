@@ -67,3 +67,13 @@
 2. 根据验收反馈修复问题。修复后补充探针或测试，再更新两本账本。
 3. 处理 B 组工程缺口，优先 P1-11 和两个 code-behind 文件，后者需要真机交互验证。
 4. 完成 C 组发布前事项后再考虑公开发布。
+
+## 恢复后的签名候选
+
+产品源码 `63e7cb57` 来自[完整 CI 48492206014](https://github.com/Water-Run/ClashSharp/actions/runs/48492206014)。[内部签名工作流 48496263540](https://github.com/Water-Run/ClashSharp/actions/runs/48496263540) 生成制品 `16379575123`。本地归档位于 `artifacts/deliverables/20261210-63e7cb57/internal-candidate.zip`，共 481,524,595 字节。下载后计算的 SHA-256 与生产及独立审计回执一致。
+
+```text
+0e3f2c0470f01df3640496339874f44395389c7bfacd13f7bdfd7a90607bb43e
+```
+
+Windows Server 2025 作业已通过只读载荷检查，回执制品为 `16378540819`。该候选使用一次性内部签名身份，可用于全新安装验收。长期签名身份下的升级、修复、卸载和已安装界面交互仍待实机验证。
