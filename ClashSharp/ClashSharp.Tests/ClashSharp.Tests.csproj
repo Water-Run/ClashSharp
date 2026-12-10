@@ -128,6 +128,11 @@
     <Compile Include="..\ClashSharp\Service\LogStorageService.Agent.cs" Link="Service\LogStorageService.Agent.cs" />
     <Compile Include="..\ClashSharp\Service\LogStorageService.CleanupPreview.cs" Link="Service\LogStorageService.CleanupPreview.cs" />
     <Compile Include="..\ClashSharp\Service\LogStorageService.Traffic.cs" Link="Service\LogStorageService.Traffic.cs" />
+    <Compile Include="..\ClashSharp\Service\LogStorageService.Statistics.cs" Link="Service\LogStorageService.Statistics.cs" />
+    <Compile Include="..\ClashSharp\Service\LogStorageService.LogWriter.cs" Link="Service\LogStorageService.LogWriter.cs" />
+    <Compile Include="..\ClashSharp\Service\LogStorageService.LogQueries.cs" Link="Service\LogStorageService.LogQueries.cs" />
+    <Compile Include="..\ClashSharp\Service\LogStorageService.Export.cs" Link="Service\LogStorageService.Export.cs" />
+    <Compile Include="..\ClashSharp\Service\LogStorageService.Retention.cs" Link="Service\LogStorageService.Retention.cs" />
     <Compile Include="..\ClashSharp\Service\LogStorageServiceFactory.cs" Link="Service\LogStorageServiceFactory.cs" />
     <Compile Include="..\ClashSharp\Service\RuntimeTrafficRateService.cs" Link="Service\RuntimeTrafficRateService.cs" />
     <Compile Include="..\ClashSharp\Service\IApplicationActionDispatcher.cs" Link="Service\IApplicationActionDispatcher.cs" />

@@ -1647,7 +1647,7 @@ public sealed class AppResourcePackagingTests
     {
         string servicePath = FindSourceFile("ClashSharp", "ClashSharp", "Service", "LogStorageService.cs");
 
-        string serviceCode = File.ReadAllText(servicePath);
+        string serviceCode = ClashSharp.Tests.Architecture.PartialTypeSource.Read(Path.GetDirectoryName(servicePath)!, "LogStorageService");
 
         Assert.DoesNotContain("AppSettingsService.Instance", serviceCode, StringComparison.Ordinal);
         Assert.Contains("Func<string>", serviceCode, StringComparison.Ordinal);
@@ -3318,7 +3318,7 @@ public sealed class AppResourcePackagingTests
         string logsXaml = File.ReadAllText(logsXamlPath);
         string logsCode = File.ReadAllText(logsCodePath);
         string logsViewModel = File.ReadAllText(logsViewModelPath);
-        string logStorage = File.ReadAllText(logStoragePath);
+        string logStorage = ClashSharp.Tests.Architecture.PartialTypeSource.Read(Path.GetDirectoryName(logStoragePath)!, "LogStorageService");
 
         Assert.Contains("x:Name=\"LogSearchBox\"", logsXaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"LevelFilterBox\"", logsXaml, StringComparison.Ordinal);
