@@ -666,7 +666,7 @@ public sealed class AppResourcePackagingTests
     {
         string servicePath = FindSourceFile("ClashSharp", "ClashSharp", "Service", "ProfileCatalogService.cs");
 
-        string serviceCode = File.ReadAllText(servicePath);
+        string serviceCode = ClashSharp.Tests.Architecture.PartialTypeSource.Read(Path.GetDirectoryName(servicePath)!, "ProfileCatalogService");
         string subscriptionStatuses = File.ReadAllText(FindSourceFile("ClashSharp", "ClashSharp", "Service", "SubscriptionStatusText.cs"));
 
         foreach (string literal in new[]
@@ -698,7 +698,7 @@ public sealed class AppResourcePackagingTests
     {
         string servicePath = FindSourceFile("ClashSharp", "ClashSharp", "Service", "ProfileCatalogService.cs");
 
-        string serviceCode = File.ReadAllText(servicePath);
+        string serviceCode = ClashSharp.Tests.Architecture.PartialTypeSource.Read(Path.GetDirectoryName(servicePath)!, "ProfileCatalogService");
 
         Assert.DoesNotContain("AppSettingsService.Instance", serviceCode, StringComparison.Ordinal);
         Assert.DoesNotContain("CoreConfigurationService.Instance", serviceCode, StringComparison.Ordinal);
@@ -2642,7 +2642,7 @@ public sealed class AppResourcePackagingTests
     {
         string sourcePath = FindSourceFile("ClashSharp", "ClashSharp", "Service", "ProfileCatalogService.cs");
 
-        string source = File.ReadAllText(sourcePath);
+        string source = ClashSharp.Tests.Architecture.PartialTypeSource.Read(Path.GetDirectoryName(sourcePath)!, "ProfileCatalogService");
 
         Assert.Contains("MaxSubscriptionDownloadBytes", source, StringComparison.Ordinal);
         Assert.Contains("ReadSubscriptionConfigurationAsync", source, StringComparison.Ordinal);

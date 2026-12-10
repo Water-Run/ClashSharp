@@ -193,7 +193,7 @@ public sealed class SettingsAuthorityArchitectureTests
             "AppHost/Compatibility/LegacyNetworkStateCommitter.cs");
         string triggerRuntime = ReadApplicationSource("Service/TriggerActionRuntimeAdapter.cs");
         string applicationActions = ReadApplicationSource("Service/ApplicationActionService.cs");
-        string profileCatalog = ReadApplicationSource("Service/ProfileCatalogService.cs");
+        string profileCatalog = PartialTypeSource.Read(ApplicationRoot, "Service/ProfileCatalogService");
         Assert.Contains("settings.WriteAdmitted", networkCommitter, StringComparison.Ordinal);
         Assert.Contains("_settings.ApplyRuntimeChangesAdmittedAsync", triggerRuntime, StringComparison.Ordinal);
         Assert.Contains("_settings.ApplyRuntimeChangesAsync", applicationActions, StringComparison.Ordinal);
