@@ -293,6 +293,11 @@
     <Compile Include="..\ClashSharp\ViewModel\MasterControlViewModel.cs" Link="ViewModel\MasterControlViewModel.cs" />
     <Compile Include="..\ClashSharp\ViewModel\MasterControlViewModel.Diagnostics.cs" Link="ViewModel\MasterControlViewModel.Diagnostics.cs" />
     <Compile Include="..\ClashSharp\ViewModel\MasterControlViewModel.Dns.cs" Link="ViewModel\MasterControlViewModel.Dns.cs" />
+    <Compile Include="..\ClashSharp\ViewModel\MasterControlViewModel.TileLayout.cs" Link="ViewModel\MasterControlViewModel.TileLayout.cs" />
+    <Compile Include="..\ClashSharp\ViewModel\MasterControlViewModel.RuntimeRefresh.cs" Link="ViewModel\MasterControlViewModel.RuntimeRefresh.cs" />
+    <Compile Include="..\ClashSharp\ViewModel\MasterControlViewModel.TileValues.cs" Link="ViewModel\MasterControlViewModel.TileValues.cs" />
+    <Compile Include="..\ClashSharp\ViewModel\MasterControlViewModel.Toggles.cs" Link="ViewModel\MasterControlViewModel.Toggles.cs" />
+    <Compile Include="..\ClashSharp\ViewModel\MasterControlViewModel.DisplayText.cs" Link="ViewModel\MasterControlViewModel.DisplayText.cs" />
     <Compile Include="..\ClashSharp\ViewModel\IMasterControlLocalization.cs" Link="ViewModel\IMasterControlLocalization.cs" />
     <Compile Include="..\ClashSharp\ViewModel\IMasterControlCore.cs" Link="ViewModel\IMasterControlCore.cs" />
     <Compile Include="..\ClashSharp\ViewModel\IMasterControlWindowsProxy.cs" Link="ViewModel\IMasterControlWindowsProxy.cs" />

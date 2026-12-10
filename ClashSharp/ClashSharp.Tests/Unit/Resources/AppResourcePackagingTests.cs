@@ -2996,7 +2996,7 @@ public sealed class AppResourcePackagingTests
             "Adapters",
             "MasterControlActionsAdapter.cs");
 
-        string masterViewModel = File.ReadAllText(masterViewModelPath);
+        string masterViewModel = ClashSharp.Tests.Architecture.PartialTypeSource.Read(Path.GetDirectoryName(masterViewModelPath)!, "MasterControlViewModel");
         string actionService = File.ReadAllText(actionServicePath);
         string actionAdapter = File.ReadAllText(actionAdapterPath);
 
