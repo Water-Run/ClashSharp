@@ -102,6 +102,10 @@
     <Compile Include="..\ClashSharp\Service\ClashDataPackageService.cs" Link="Service\ClashDataPackageService.cs" />
     <Compile Include="..\ClashSharp\Service\ClashDataPackageService.Read.cs" Link="Service\ClashDataPackageService.Read.cs" />
     <Compile Include="..\ClashSharp\Service\ClashDataPackageService.Transaction.cs" Link="Service\ClashDataPackageService.Transaction.cs" />
+    <Compile Include="..\ClashSharp\Service\ClashDataPackageService.TransactionApply.cs" Link="Service\ClashDataPackageService.TransactionApply.cs" />
+    <Compile Include="..\ClashSharp\Service\ClashDataPackageService.TransactionManifest.cs" Link="Service\ClashDataPackageService.TransactionManifest.cs" />
+    <Compile Include="..\ClashSharp\Service\ClashDataPackageService.TransactionPaths.cs" Link="Service\ClashDataPackageService.TransactionPaths.cs" />
+    <Compile Include="..\ClashSharp\Service\ClashDataPackageService.TransactionStorage.cs" Link="Service\ClashDataPackageService.TransactionStorage.cs" />
     <Compile Include="..\ClashSharp\Service\ClashDataPackageServiceFactory.cs" Link="Service\ClashDataPackageServiceFactory.cs" />
     <Compile Include="..\ClashSharp\Service\AppDataMaintenanceService.cs" Link="Service\AppDataMaintenanceService.cs" />
     <Compile Include="..\ClashSharp\Service\MihomoControllerCredentials.cs" Link="Service\MihomoControllerCredentials.cs" />
