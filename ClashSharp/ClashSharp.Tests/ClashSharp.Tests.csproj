@@ -256,6 +256,13 @@
     <Compile Include="..\ClashSharp\ViewModel\SettingsViewModel.DataReplacement.cs" Link="ViewModel\SettingsViewModel.DataReplacement.cs" />
     <Compile Include="..\ClashSharp\ViewModel\SettingsViewModel.RuntimeGroupReset.cs" Link="ViewModel\SettingsViewModel.RuntimeGroupReset.cs" />
     <Compile Include="..\ClashSharp\ViewModel\SettingsViewModel.PreferenceChoices.cs" Link="ViewModel\SettingsViewModel.PreferenceChoices.cs" />
+    <Compile Include="..\ClashSharp\ViewModel\SettingsViewModel.TransparentProxyService.cs" Link="ViewModel\SettingsViewModel.TransparentProxyService.cs" />
+    <Compile Include="..\ClashSharp\ViewModel\SettingsViewModel.LaunchAtStartup.cs" Link="ViewModel\SettingsViewModel.LaunchAtStartup.cs" />
+    <Compile Include="..\ClashSharp\ViewModel\SettingsViewModel.NetworkRuntime.cs" Link="ViewModel\SettingsViewModel.NetworkRuntime.cs" />
+    <Compile Include="..\ClashSharp\ViewModel\SettingsViewModel.WindowsDiagnostics.cs" Link="ViewModel\SettingsViewModel.WindowsDiagnostics.cs" />
+    <Compile Include="..\ClashSharp\ViewModel\SettingsViewModel.StartupRestoreFallback.cs" Link="ViewModel\SettingsViewModel.StartupRestoreFallback.cs" />
+    <Compile Include="..\ClashSharp\ViewModel\SettingsViewModel.ConnectionTest.cs" Link="ViewModel\SettingsViewModel.ConnectionTest.cs" />
+    <Compile Include="..\ClashSharp\ViewModel\SettingsViewModel.SettingsReset.cs" Link="ViewModel\SettingsViewModel.SettingsReset.cs" />
     <Compile Include="..\ClashSharp\ViewModel\ISettingsStore.cs" Link="ViewModel\ISettingsStore.cs" />
     <Compile Include="..\ClashSharp\ViewModel\ISettingsDestructiveRuntimeScope.cs" Link="ViewModel\ISettingsDestructiveRuntimeScope.cs" />
     <Compile Include="..\ClashSharp\ViewModel\SettingsProxyInformation.cs" Link="ViewModel\SettingsProxyInformation.cs" />

@@ -106,7 +106,7 @@ public sealed class SettingsAuthorityArchitectureTests
             pageComposition,
             StringComparison.Ordinal);
 
-        string settingsViewModel = ReadApplicationSource("ViewModel/SettingsViewModel.cs");
+        string settingsViewModel = PartialTypeSource.Read(ApplicationRoot, "ViewModel/SettingsViewModel");
         Assert.Contains("SettingsResetCoordinator", settingsViewModel, StringComparison.Ordinal);
         Assert.DoesNotContain("resetReceipt.CommitAsync", settingsViewModel, StringComparison.Ordinal);
         Assert.DoesNotContain("resetReceipt.RollbackAsync", settingsViewModel, StringComparison.Ordinal);
@@ -169,7 +169,7 @@ public sealed class SettingsAuthorityArchitectureTests
         Assert.Contains("_settings.ApplyRuntimeChangesAdmittedAsync", triggers, StringComparison.Ordinal);
         Assert.Contains("SettingsRegistry.Keys.LaunchAtStartupEnabled", triggers, StringComparison.Ordinal);
         Assert.DoesNotContain("StartupSettingsCoordinator", actions + triggers, StringComparison.Ordinal);
-        string viewModel = ReadApplicationSource("ViewModel/SettingsViewModel.cs");
+        string viewModel = PartialTypeSource.Read(ApplicationRoot, "ViewModel/SettingsViewModel");
         int start = viewModel.IndexOf("public void SetLaunchAtStartupEnabled", StringComparison.Ordinal);
         int end = viewModel.IndexOf("public bool SetMixedPort", start, StringComparison.Ordinal);
         Assert.DoesNotContain("_settings.LaunchAtStartupEnabled =", viewModel[start..end], StringComparison.Ordinal);
@@ -208,7 +208,7 @@ public sealed class SettingsAuthorityArchitectureTests
         string host = ReadApplicationSource("AppHost/ClashSharpAppHostFactory.cs");
         Assert.Contains("AddSingleton<IRuntimeSettingsAuthority>", host, StringComparison.Ordinal);
         Assert.DoesNotContain("AddSingleton<ConnectionSamplingSettingsCoordinator>", host, StringComparison.Ordinal);
-        string page = ReadApplicationSource("ViewModel/SettingsViewModel.cs");
+        string page = PartialTypeSource.Read(ApplicationRoot, "ViewModel/SettingsViewModel");
         Assert.DoesNotContain("_settings.ConnectionSamplingEnabled =", page, StringComparison.Ordinal);
         Assert.DoesNotContain("_settings.ConnectionSamplingIntervalSeconds =", page, StringComparison.Ordinal);
         Assert.Contains("_applyConnectionSamplingAsync(desired.Enabled, desired.IntervalSeconds, cancellationToken)", page, StringComparison.Ordinal);

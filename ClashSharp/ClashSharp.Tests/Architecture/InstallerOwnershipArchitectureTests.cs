@@ -20,7 +20,7 @@ public sealed class InstallerOwnershipArchitectureTests
         string contract = ReadApplicationSource("ViewModel/IMihomoServiceController.cs");
         string adapter = ReadApplicationSource(
             "Presentation/Adapters/MihomoServiceControllerAdapter.cs");
-        string viewModel = ReadApplicationSource("ViewModel/SettingsViewModel.cs");
+        string viewModel = PartialTypeSource.Read(ApplicationRoot, "ViewModel/SettingsViewModel");
         string view = ReadApplicationSource("View/Settings.xaml");
         string manager = ReadApplicationSource("Service/MihomoServiceManager.cs");
 
@@ -113,7 +113,7 @@ public sealed class InstallerOwnershipArchitectureTests
         Assert.Contains("RemoveRegistrationAsync(", fallback, StringComparison.Ordinal);
         Assert.DoesNotContain("void Uninstall()", fallback, StringComparison.Ordinal);
 
-        string settingsViewModel = ReadApplicationSource("ViewModel/SettingsViewModel.cs");
+        string settingsViewModel = PartialTypeSource.Read(ApplicationRoot, "ViewModel/SettingsViewModel");
         Assert.Contains("RemoveStartupRestoreFallbackRegistrationAsync(", settingsViewModel, StringComparison.Ordinal);
         Assert.Contains("Command.RemoveRegistration", settingsViewModel, StringComparison.Ordinal);
         Assert.DoesNotContain("UninstallStartupRestoreFallback", settingsViewModel, StringComparison.Ordinal);
