@@ -2585,7 +2585,7 @@ public sealed class AppResourcePackagingTests
             FindSourceFile("ClashSharp", "ClashSharp", "Service", "MihomoCoreService.cs"));
         string serviceWorker = File.ReadAllText(
             FindSourceFile("ClashSharp", "ClashSharp.MihomoService", "MihomoWorker.cs"));
-        string serviceSupervisor = File.ReadAllText(
+        string serviceSupervisor = ClashSharp.Tests.Architecture.PartialTypeSource.ReadFile(
             FindSourceFile("ClashSharp", "ClashSharp.MihomoService", "MihomoChildSupervisor.cs"));
         string serviceProcess = File.ReadAllText(
             FindSourceFile("ClashSharp", "ClashSharp.MihomoService", "MihomoChildProcess.cs"));

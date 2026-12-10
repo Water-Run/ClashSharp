@@ -9,8 +9,15 @@ internal static class PartialTypeSource
     /// <returns>The combined source text of the partial type.</returns>
     internal static string Read(string applicationRoot, string relativeStem)
     {
-        string mainPath = Path.Combine(applicationRoot, relativeStem.Replace('/', Path.DirectorySeparatorChar) + ".cs");
-        Assert.True(File.Exists(mainPath), $"Missing application source: {relativeStem}.cs");
+        return ReadFile(Path.Combine(applicationRoot, relativeStem.Replace('/', Path.DirectorySeparatorChar) + ".cs"));
+    }
+
+    /// <summary>Concatenates a type's main <c>Name.cs</c> file and every <c>Name.*.cs</c> partial beside it.</summary>
+    /// <param name="mainPath">Full path of the type's main source file.</param>
+    /// <returns>The combined source text of the partial type, main file first, then by file name.</returns>
+    internal static string ReadFile(string mainPath)
+    {
+        Assert.True(File.Exists(mainPath), $"Missing application source: {mainPath}");
         string directory = Path.GetDirectoryName(mainPath)!;
         string name = Path.GetFileNameWithoutExtension(mainPath);
         IEnumerable<string> parts = Directory.EnumerateFiles(directory, name + ".*.cs")
