@@ -1,7 +1,6 @@
 using System.Threading;
 using System.Threading.Tasks;
 using ClashSharp.ApplicationModel.Presentation;
-using ClashSharp.Model;
 using ClashSharp.Settings;
 
 namespace ClashSharp.ViewModel;

@@ -1,12 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Input;
 using ClashSharp.ApplicationModel.Diagnostics;
 using ClashSharp.Model;
 using ClashSharp.Settings;
