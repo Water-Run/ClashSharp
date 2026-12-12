@@ -1,7 +1,6 @@
 using ClashSharp.Installer.Certificates;
 using ClashSharp.Installer.Contracts;
 using ClashSharp.Installer.Machines;
-using ClashSharp.Installer.Payloads;
 using ClashSharp.Installer.Retirement;
 using ClashSharp.Installer.Transactions;
 using ClashSharp.Installer.Windows.Certificates;

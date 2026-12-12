@@ -1,7 +1,5 @@
 using System;
 using System.IO;
-using System.Net;
-using System.Security;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;

@@ -1,12 +1,9 @@
-using System.ComponentModel;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using ClashSharp.Installer.Certificates;
 using ClashSharp.Installer.Contracts;
 using ClashSharp.Installer.Payloads;
 using ClashSharp.Installer.Windows.Files;
-using Microsoft.Win32.SafeHandles;
 
 namespace ClashSharp.Installer.Windows.Certificates;
 

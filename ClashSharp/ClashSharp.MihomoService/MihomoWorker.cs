@@ -1,6 +1,3 @@
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-
 namespace ClashSharp.MihomoService;
 
 /// <summary>Hosts IPC only; the authenticated command supervisor exclusively owns child lifecycle.</summary>

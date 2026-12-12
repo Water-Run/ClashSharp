@@ -20,7 +20,6 @@ using ClashSharp.Infrastructure.Data;
 using ClashSharp.Infrastructure.Recovery;
 using ClashSharp.Infrastructure.Security;
 using ClashSharp.Infrastructure.Settings;
-using ClashSharp.Infrastructure.Triggers;
 using ClashSharp.Presentation.Composition;
 using ClashSharp.Presentation.Navigation;
 using ClashSharp.Service;

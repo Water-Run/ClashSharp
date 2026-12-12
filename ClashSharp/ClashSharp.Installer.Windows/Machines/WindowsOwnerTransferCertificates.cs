@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using ClashSharp.Installer.Contracts;
 using ClashSharp.Installer.Ownership;
-using ClashSharp.Installer.Payloads;
 
 namespace ClashSharp.Installer.Windows.Machines;
 

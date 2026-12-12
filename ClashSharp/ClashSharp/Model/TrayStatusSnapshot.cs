@@ -1,5 +1,3 @@
-using System;
-
 namespace ClashSharp.Model;
 
 /// <summary>Runtime status displayed in the tray status submenu.</summary>

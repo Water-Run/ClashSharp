@@ -1,5 +1,3 @@
-using ClashSharp.ServiceProtocol;
-
 namespace ClashSharp.MihomoService;
 
 internal sealed partial class MihomoChildSupervisor

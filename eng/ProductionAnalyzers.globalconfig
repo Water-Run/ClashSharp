@@ -1,0 +1,5 @@
+is_global = true
+
+# Applied by Directory.Build.targets to every project that generates XML documentation.
+# Release and CI builds treat warnings as errors, so an unnecessary using fails the build.
+dotnet_diagnostic.IDE0005.severity = warning

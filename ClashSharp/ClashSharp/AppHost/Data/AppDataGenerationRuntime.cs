@@ -12,7 +12,6 @@ using ClashSharp.ApplicationModel.Startup;
 using ClashSharp.ApplicationModel.Triggers;
 using ClashSharp.Hosting.Settings;
 using ClashSharp.Model;
-using ClashSharp.Model.Triggers;
 using ClashSharp.Service;
 using ClashSharp.Settings;
 

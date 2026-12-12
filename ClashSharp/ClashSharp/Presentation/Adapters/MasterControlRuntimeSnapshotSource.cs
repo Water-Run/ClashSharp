@@ -4,7 +4,6 @@ using System.Threading.Tasks;
 using ClashSharp.Model;
 using ClashSharp.Presentation.Composition;
 using ClashSharp.Service;
-using ClashSharp.ViewModel;
 
 namespace ClashSharp.Presentation.Adapters;
 

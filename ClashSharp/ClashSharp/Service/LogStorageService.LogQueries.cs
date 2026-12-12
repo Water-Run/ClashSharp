@@ -1,11 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
-using ClashSharp.ApplicationModel.Data;
-using ClashSharp.Diagnostics;
 using ClashSharp.Model;
 using Microsoft.Data.Sqlite;
 

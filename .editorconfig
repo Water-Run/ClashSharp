@@ -54,3 +54,8 @@ dotnet_naming_style.camel_case_underscore.capitalization = camel_case
 [ClashSharp/ClashSharp.Tests/**/*.cs]
 # Method_Name_Condition is the repository's established executable-specification naming convention.
 dotnet_diagnostic.CA1707.severity = none
+
+# These sources are compiled into the WinUI app, which has no implicit usings, and into projects that
+# enable them. A using the app needs is redundant elsewhere, so IDE0005 cannot hold in every compilation.
+[ClashSharp/{ClashSharp.MihomoService/MihomoServiceConfigurationTrustValidator.cs,ClashSharp.RecoveryWatchdog/RecoveryWatchdogProtocol.cs,ClashSharp.Installer.Core/Contracts/InstallerStateLayout.cs,ClashSharp/Service/WindowsProxyMutationJournal.cs,ClashSharp/Service/WindowsProxyOwnershipRestorer.cs}]
+dotnet_diagnostic.IDE0005.severity = none

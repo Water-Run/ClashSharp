@@ -1,10 +1,5 @@
 using System.Collections.Generic;
 using System.Globalization;
-using System.Threading;
-using System.Threading.Tasks;
-using ClashSharp.ApplicationModel.Diagnostics;
-using ClashSharp.ApplicationModel.Presentation;
-using ClashSharp.ApplicationModel.Settings;
 using ClashSharp.Model;
 
 namespace ClashSharp.ViewModel;

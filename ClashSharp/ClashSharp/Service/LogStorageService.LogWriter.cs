@@ -1,10 +1,8 @@
 using System;
-using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using ClashSharp.Diagnostics;
-using ClashSharp.Model.Rules;
 using Microsoft.Data.Sqlite;
 
 namespace ClashSharp.Service;

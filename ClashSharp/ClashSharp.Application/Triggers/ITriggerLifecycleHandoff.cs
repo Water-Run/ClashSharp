@@ -1,5 +1,4 @@
 using System.Globalization;
-using ClashSharp.ApplicationModel.Lifecycle;
 
 namespace ClashSharp.ApplicationModel.Triggers;
 

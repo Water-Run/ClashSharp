@@ -1,4 +1,3 @@
-using System.Security.Principal;
 using ClashSharp.Installer.Contracts;
 using ClashSharp.Installer.Machines;
 using ClashSharp.Installer.Transactions;

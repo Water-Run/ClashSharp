@@ -2,12 +2,6 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Text.Json.Serialization;
-using System.Threading;
-using System.Threading.Tasks;
-using ClashSharp.ApplicationModel.Diagnostics;
-using ClashSharp.ApplicationModel.Mutations;
-using ClashSharp.Settings;
 
 namespace ClashSharp.Service;
 

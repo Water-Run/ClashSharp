@@ -4,11 +4,6 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
-using ClashSharp.ApplicationModel.Diagnostics;
-using ClashSharp.ApplicationModel.Mutations;
-using ClashSharp.Settings;
 
 namespace ClashSharp.Service;
 

@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Security.AccessControl;
-using System.Security.Principal;
 using ClashSharp.Installer.Contracts;
 using ClashSharp.Installer.Ownership;
 using ClashSharp.Installer.Transactions;

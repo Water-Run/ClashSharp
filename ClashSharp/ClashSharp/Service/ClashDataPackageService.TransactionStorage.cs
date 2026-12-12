@@ -3,13 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using System.Threading;
-using System.Threading.Tasks;
-using ClashSharp.ApplicationModel.Diagnostics;
-using ClashSharp.ApplicationModel.Mutations;
-using ClashSharp.Settings;
 
 namespace ClashSharp.Service;
 

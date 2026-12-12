@@ -1,5 +1,3 @@
-using ClashSharp.Settings;
-
 namespace ClashSharp.ApplicationModel.Settings;
 
 /// <summary>Opens a pinned settings authority or initializes a demonstrably unused repository from legacy preferences.</summary>

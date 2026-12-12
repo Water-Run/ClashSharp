@@ -1,5 +1,3 @@
-using ClashSharp.ViewModel;
-
 namespace ClashSharp.Presentation.Adapters;
 
 /// <summary>Captures the caller-thread state needed to create one runtime snapshot.</summary>

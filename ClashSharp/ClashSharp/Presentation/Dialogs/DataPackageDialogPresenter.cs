@@ -4,7 +4,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using ClashSharp.ApplicationModel.Diagnostics;
 using ClashSharp.ApplicationModel.Settings;
-using ClashSharp.Components;
 using ClashSharp.Model;
 using ClashSharp.Presentation.Composition;
 using Microsoft.UI.Xaml;

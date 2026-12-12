@@ -1,6 +1,4 @@
 using ClashSharp.MihomoService;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 
 MihomoServiceOptions serviceOptions = MihomoServiceOptions.Parse(args);
 HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings

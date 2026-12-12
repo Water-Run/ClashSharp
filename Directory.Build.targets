@@ -1,0 +1,11 @@
+<Project>
+  <!--
+    Production projects generate XML documentation, which IDE0005 needs to find unnecessary usings
+    during a command-line build. Test and probe projects do not, and keep the rule's IDE default.
+    Roslyn turns discovered .globalconfig files into EditorConfigFiles before this file is imported,
+    so the global configuration joins that item directly; CoreCompile reads it when it runs.
+  -->
+  <ItemGroup Condition="'$(GenerateDocumentationFile)' == 'true'">
+    <EditorConfigFiles Include="$(MSBuildThisFileDirectory)eng/ProductionAnalyzers.globalconfig" />
+  </ItemGroup>
+</Project>

@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Security.Cryptography;
 using ClashSharp.Installer.Contracts;
 using ClashSharp.Installer.Machines;
-using ClashSharp.Installer.Transactions;
 using ClashSharp.Installer.Windows.Files;
 using ClashSharp.Installer.Windows.Machines;
 using ClashSharp.Installer.Windows.Transactions;

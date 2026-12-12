@@ -1,13 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
-using System.Net.WebSockets;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
-using System.Threading.Tasks;
-using ClashSharp.ApplicationModel.Diagnostics;
 using ClashSharp.Model;
 
 namespace ClashSharp.Service;

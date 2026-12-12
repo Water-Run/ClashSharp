@@ -2,7 +2,6 @@ using ClashSharp.Installer.Machines;
 using ClashSharp.Installer.Ownership;
 using ClashSharp.Installer.Payloads;
 using ClashSharp.Installer.Retirement;
-using ClashSharp.Installer.Windows.Execution;
 using ClashSharp.Installer.Windows.Files;
 using ClashSharp.Installer.Windows.Retirement;
 using ClashSharp.Installer.Windows.Transactions;

@@ -1,5 +1,3 @@
-using System.Net.Http;
-
 namespace ClashSharp.Infrastructure.Networking;
 
 /// <summary>Reads an HTTP response status through a process-wide connection pool.</summary>

@@ -2,7 +2,6 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using ClashSharp.ApplicationModel.Data;
-using ClashSharp.Model;
 using ClashSharp.Service;
 
 namespace ClashSharp.Hosting.Data;

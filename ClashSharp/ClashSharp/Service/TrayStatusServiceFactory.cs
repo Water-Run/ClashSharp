@@ -1,5 +1,3 @@
-using ClashSharp.Model;
-
 namespace ClashSharp.Service;
 
 public sealed partial class TrayStatusService
