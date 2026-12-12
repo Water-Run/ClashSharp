@@ -342,6 +342,7 @@ public sealed partial class ConnectionsViewModelTests
     [Fact]
     public async Task RefreshConnectionsAsync_WhenSuccessful_LoadsRows()
     {
+        using TestCultureScope culture = TestCultureScope.UsEnglish();
         FakeConnectionClient client = new();
         ConnectionsViewModel viewModel = new(
             new FakeConnectionsLocalization(),

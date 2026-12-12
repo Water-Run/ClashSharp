@@ -30,6 +30,7 @@ public sealed partial class StatisticsRefreshViewModelTests
     [Fact]
     public async Task InitialRead_ShowsLoadingUntilAnEmptySnapshotIsReady()
     {
+        using TestCultureScope culture = TestCultureScope.UsEnglish();
         using ReadGate gate = new();
         StatisticsStore store = new() { ReadSummary = () => gate.Read(default) };
         StatisticsViewModel viewModel = Create(store);
@@ -170,6 +171,7 @@ public sealed partial class StatisticsRefreshViewModelTests
     [InlineData(AppLanguage.Persian)]
     public async Task Rows_UseAuthoredLabelsAndDistinguishConnectionsFromSnapshots(AppLanguage language)
     {
+        using TestCultureScope culture = TestCultureScope.UsEnglish();
         StatisticsStore store = WithRows();
         store.ReadRuleHits = () => new Dictionary<string, long> { ["MATCH"] = 0 };
         CatalogLocalization localization = new(language);

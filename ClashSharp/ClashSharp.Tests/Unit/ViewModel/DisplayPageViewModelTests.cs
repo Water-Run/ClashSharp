@@ -104,6 +104,7 @@ public sealed partial class DisplayPageViewModelTests
     [Fact]
     public async Task StatisticsViewModel_LoadAsync_LoadsSummaryAfterPureConstruction()
     {
+        using TestCultureScope culture = TestCultureScope.UsEnglish();
         FakeDisplayLocalization localization = new();
         FakeStatisticsStore statistics = new();
         FakeStatisticsProfiles profiles = new();
