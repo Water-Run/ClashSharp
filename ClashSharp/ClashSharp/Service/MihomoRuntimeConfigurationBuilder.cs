@@ -89,6 +89,7 @@ internal static class MihomoRuntimeConfigurationBuilder
         YamlMappingNode importedRoot = MihomoYamlSemanticValidator.LoadUniqueRootMappingNode(
             configurationText,
             nameof(configurationText));
+        ExpandMergeKeys(importedRoot, nameof(configurationText));
         YamlMappingNode managedRoot = new();
         AddManagedRuntimeFields(
             managedRoot,
@@ -198,6 +199,99 @@ internal static class MihomoRuntimeConfigurationBuilder
         if (transparentProxyEnabled)
         {
             root.Add(PlainScalar("tun"), BuildTunConfiguration());
+        }
+    }
+
+    /// <summary>Writes out every YAML merge key below the root the way mihomo's parser resolves it.</summary>
+    /// <remarks>
+    /// Profiles commonly share proxy, group and provider settings through <c>&lt;&lt;: *anchor</c>. mihomo resolves
+    /// those merges itself, but the LocalSystem service rejects merge keys at any depth, because a merge could hide
+    /// a forbidden key from its checks. Left in place, every such profile failed to activate whenever the service
+    /// ran the core (found in a Windows Sandbox run). Resolving them here sends the service the effective structure
+    /// it validates. As in go-yaml, keys written in the mapping win over merged ones, earlier entries of a merge
+    /// list win over later ones, and a source's own merges are resolved first. Root merge keys stay rejected by the
+    /// root reader, and a quoted <c>"&lt;&lt;"</c> is an ordinary key in go-yaml, so neither is resolved here.
+    /// </remarks>
+    private static void ExpandMergeKeys(YamlMappingNode root, string parameterName)
+    {
+        HashSet<YamlNode> expanded = new(ReferenceEqualityComparer.Instance);
+        foreach (YamlNode value in root.Children.Values)
+        {
+            ExpandMergeKeys(value, expanded, parameterName);
+        }
+    }
+
+    private static void ExpandMergeKeys(YamlNode node, HashSet<YamlNode> expanded, string parameterName)
+    {
+        // Imported aliases are shared nodes, so each one is resolved once; recursive aliases were rejected on load.
+        if (!expanded.Add(node))
+        {
+            return;
+        }
+
+        if (node is YamlSequenceNode sequence)
+        {
+            foreach (YamlNode child in sequence.Children)
+            {
+                ExpandMergeKeys(child, expanded, parameterName);
+            }
+
+            return;
+        }
+
+        if (node is not YamlMappingNode mapping)
+        {
+            return;
+        }
+
+        foreach (YamlNode value in mapping.Children.Values)
+        {
+            ExpandMergeKeys(value, expanded, parameterName);
+        }
+
+        YamlNode? mergeKey = null;
+        List<YamlMappingNode> sources = [];
+        foreach ((YamlNode key, YamlNode value) in mapping.Children)
+        {
+            if (key is not YamlScalarNode { Value: "<<", Style: ScalarStyle.Plain or ScalarStyle.Any })
+            {
+                continue;
+            }
+
+            mergeKey = key;
+            switch (value)
+            {
+                case YamlMappingNode source:
+                    sources.Add(source);
+                    break;
+                case YamlSequenceNode list when list.Children.All(static item => item is YamlMappingNode):
+                    sources.AddRange(list.Children.Cast<YamlMappingNode>());
+                    break;
+                default:
+                    throw new ArgumentException(
+                        "A YAML merge key must refer to a mapping or a list of mappings.",
+                        parameterName);
+            }
+        }
+
+        if (mergeKey is null)
+        {
+            return;
+        }
+
+        mapping.Children.Remove(mergeKey);
+        HashSet<string> present = new(
+            mapping.Children.Keys.OfType<YamlScalarNode>().Select(static key => key.Value ?? string.Empty),
+            StringComparer.Ordinal);
+        foreach (YamlMappingNode source in sources)
+        {
+            foreach ((YamlNode key, YamlNode value) in source.Children)
+            {
+                if (key is YamlScalarNode { Value: { } name } && present.Add(name))
+                {
+                    mapping.Children.Add(key, value);
+                }
+            }
         }
     }
 

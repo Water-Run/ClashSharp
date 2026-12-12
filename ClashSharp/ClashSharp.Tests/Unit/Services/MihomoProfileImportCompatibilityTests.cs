@@ -118,6 +118,63 @@ public sealed class MihomoProfileImportCompatibilityTests
         Assert.DoesNotContain("geo-auto-update: true", tun, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Profiles share proxy, group and provider settings through YAML merge keys, and the service refuses merge
+    /// keys anywhere. A Windows Sandbox run could not switch to such a profile while the service ran the core, so
+    /// the candidate now states the merged values itself, resolved as go-yaml resolves them.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Candidate_ResolvesMergeKeysTheWayTheCoreDoes(bool transparentProxy)
+    {
+        const string Source = """
+            base: &base {type: ss, port: 8388, cipher: aes-128-gcm, password: shared, udp: true}
+            fast: &fast {port: 9000, udp: false}
+            chained: &chained {<<: *base, cipher: chacha20-ietf-poly1305}
+            g: &g {type: url-test, url: 'https://www.gstatic.com/generate_204', interval: 300}
+            proxies:
+              - {name: a, server: a.example.net, <<: *base}
+              - name: b
+                port: 7000
+                <<: *base
+                server: b.example.net
+              - {name: c, server: c.example.net, <<: [*fast, *base]}
+              - {name: d, server: d.example.net, <<: *chained}
+            proxy-groups:
+              - {name: auto, <<: *g, proxies: [a, b, c, d]}
+            rules: ['MATCH,auto']
+            """;
+
+        string candidate = Candidate(Source, transparentProxy);
+
+        YamlMappingNode root = (YamlMappingNode)LoadRoot(candidate);
+        Assert.DoesNotContain(Flatten(root), pair => pair.Key is YamlScalarNode { Value: "<<" });
+        YamlSequenceNode proxies = (YamlSequenceNode)root.Children[new YamlScalarNode("proxies")];
+        Assert.Equal(("ss", "8388", "aes-128-gcm"), (Field(proxies[0], "type"), Field(proxies[0], "port"), Field(proxies[0], "cipher")));
+        Assert.Equal("7000", Field(proxies[1], "port"));
+        Assert.Equal(("9000", "false", "shared"), (Field(proxies[2], "port"), Field(proxies[2], "udp"), Field(proxies[2], "password")));
+        Assert.Equal(("chacha20-ietf-poly1305", "8388"), (Field(proxies[3], "cipher"), Field(proxies[3], "port")));
+        YamlSequenceNode groups = (YamlSequenceNode)root.Children[new YamlScalarNode("proxy-groups")];
+        Assert.Equal(("url-test", "300"), (Field(groups[0], "type"), Field(groups[0], "interval")));
+        if (transparentProxy)
+        {
+            MihomoServiceConfigurationTrustValidator.ValidatePolicyText(candidate);
+        }
+    }
+
+    /// <summary>go-yaml refuses a merge of anything but a mapping or a list of mappings, and so does the candidate.</summary>
+    [Theory]
+    [InlineData("proxies:\n  - {name: a, <<: plain}\nrules: ['MATCH,DIRECT']\n")]
+    [InlineData("x: &x [1, 2]\nproxies:\n  - {name: a, <<: *x}\nrules: ['MATCH,DIRECT']\n")]
+    public void Candidate_RefusesAMergeOfSomethingOtherThanMappings(string source)
+    {
+        Assert.Throws<ArgumentException>(() => Candidate(source, transparentProxy: true));
+    }
+
+    private static string Field(YamlNode mapping, string key) =>
+        ((YamlScalarNode)((YamlMappingNode)mapping).Children[new YamlScalarNode(key)]).Value!;
+
     private static YamlNode LoadRoot(string text)
     {
         YamlStream stream = [];
