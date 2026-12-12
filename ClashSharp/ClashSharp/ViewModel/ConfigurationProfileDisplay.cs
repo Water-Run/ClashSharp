@@ -97,5 +97,6 @@ internal sealed class ConfigurationProfileDisplay(
     public bool IsActive => Model.IsActive;
 
     /// <summary>Gives screen readers a meaningful row name; the default would be the CLR type name.</summary>
-    public override string ToString() => string.Join(", ", new[] { NameDisplay, ActiveLabelDisplay, StatusDisplay }.Where(part => !string.IsNullOrWhiteSpace(part)));
+    /// <remarks>The badge text is set on every row but shown only on the active one, so only that row names it.</remarks>
+    public override string ToString() => string.Join(", ", new[] { NameDisplay, IsActive ? ActiveLabelDisplay : null, StatusDisplay }.Where(part => !string.IsNullOrWhiteSpace(part)));
 }

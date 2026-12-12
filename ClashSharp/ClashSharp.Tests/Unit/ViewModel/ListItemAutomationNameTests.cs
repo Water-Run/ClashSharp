@@ -41,6 +41,19 @@ public sealed class ListItemAutomationNameTests
         Assert.DoesNotContain("ClashSharp.ViewModel", name, StringComparison.Ordinal);
     }
 
+    /// <summary>A Windows Sandbox run with two profiles had the screen reader call both rows current.</summary>
+    [Theory]
+    [InlineData(true, "Airport, Current, Available")]
+    [InlineData(false, "Airport, Available")]
+    public void ProfileRow_NamesTheCurrentBadgeOnlyOnTheActiveProfile(bool isActive, string expected)
+    {
+        ConfigurationProfile profile = new("airport", "Airport", "source", "available", DateTimeOffset.UnixEpoch, 4, 9, isActive);
+        ConfigurationProfileDisplay row = new(profile, "Airport", "source", "Available");
+        row.RefreshLocalization(key => key == "Profiles.Current.Badge" ? "Current" : key, text => text);
+
+        Assert.Equal(expected, row.ToString());
+    }
+
     [Theory]
     [InlineData("Core status", "Running", "Core status: Running")]
     [InlineData("Core status", "", "Core status")]
