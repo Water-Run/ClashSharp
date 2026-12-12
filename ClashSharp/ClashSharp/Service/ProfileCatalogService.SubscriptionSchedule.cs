@@ -55,8 +55,29 @@ public sealed partial class ProfileCatalogService
 
             DateTimeOffset nextAttemptAt = FindScheduleState(document, currentLink.Id)?.NextAttemptAt
                 ?? GetInitialNextAttemptAt(currentLink, now);
-            return nextAttemptAt <= now;
+            return IsAttemptDue(currentLink, nextAttemptAt, now);
         }
+    }
+
+    /// <summary>Decides whether a link is due, treating a schedule beyond any legitimate wait as due.</summary>
+    /// <remarks>
+    /// Schedules are wall-clock times. Every legitimate one is at most one update interval, or one maximum retry
+    /// delay, after the attempt that set it. A schedule further from now than that, plus an hour for ordinary clock
+    /// corrections, was computed while the clock ran ahead, for example after a failed RTC battery or a mistyped
+    /// year. Waiting for it could stop updates for years without any sign, so the link is due and the next
+    /// attempt anchors the schedule to the corrected clock.
+    /// </remarks>
+    private static bool IsAttemptDue(ProfileSubscriptionLink link, DateTimeOffset nextAttemptAt, DateTimeOffset now)
+    {
+        if (nextAttemptAt <= now)
+        {
+            return true;
+        }
+
+        TimeSpan interval = TimeSpan.FromHours(Math.Max(1, link.UpdateIntervalHours));
+        TimeSpan longestLegitimateWait = (interval > MaximumSubscriptionRetryDelay ? interval : MaximumSubscriptionRetryDelay)
+            + ScheduleClockCorrectionAllowance;
+        return nextAttemptAt - now > longestLegitimateWait;
     }
 
     private static ProfileSubscriptionScheduleState? FindScheduleState(

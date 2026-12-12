@@ -182,6 +182,9 @@ public sealed partial class ProfileCatalogService : IProfileCatalog, IAsyncDispo
 
     private static readonly TimeSpan MaximumSubscriptionRetryDelay = TimeSpan.FromHours(6);
 
+    // How far the clock may step back after a schedule was set before the schedule counts as set by a wrong clock.
+    private static readonly TimeSpan ScheduleClockCorrectionAllowance = TimeSpan.FromHours(1);
+
     /// <summary>Shared HTTP connections with request-scoped recovery from a refused loopback proxy.</summary>
     private readonly SubscriptionHttpTransport _subscriptionTransport;
 
@@ -323,7 +326,7 @@ public sealed partial class ProfileCatalogService : IProfileCatalog, IAsyncDispo
             {
                 DateTimeOffset nextAttemptAt = FindScheduleState(document, link.Id)?.NextAttemptAt
                     ?? GetInitialNextAttemptAt(link, now);
-                if (link.IsEnabled && nextAttemptAt <= now)
+                if (link.IsEnabled && IsAttemptDue(link, nextAttemptAt, now))
                 {
                     dueLinks.Add(link);
                 }

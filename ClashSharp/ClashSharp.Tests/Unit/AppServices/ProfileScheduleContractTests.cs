@@ -156,6 +156,40 @@ public sealed class ProfileScheduleContractTests
         Assert.Contains(harness.Service.GetDueSubscriptionLinks(T0.AddMinutes(10)), item => item.Id == link.Id);
     }
 
+    /// <summary>Simulates an attempt recorded while the clock ran 73 years ahead, then the clock being corrected.</summary>
+    /// <remarks>Before, the link waited for the wrong clock's schedule and never updated again.</remarks>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ScheduleSetByAClockThatRanAhead_IsDueOnceTheClockIsCorrected(bool succeeded)
+    {
+        await using CatalogHarness harness = new();
+        ProfileSubscriptionLink link = await harness.Service.AddSubscriptionLinkAsync("P", "https://example.invalid/p", CancellationToken.None);
+        DateTimeOffset wrongClock = T0.AddYears(73);
+        await harness.Service.RecordSubscriptionUpdateOutcomeAsync(link.Id, succeeded, wrongClock, CancellationToken.None);
+
+        // An ordinary correction of half an hour keeps the schedule; a correction back to the real date does not.
+        Assert.DoesNotContain(harness.Service.GetDueSubscriptionLinks(wrongClock.AddMinutes(-30)), item => item.Id == link.Id);
+        Assert.Contains(harness.Service.GetDueSubscriptionLinks(T0), item => item.Id == link.Id);
+
+        // The next attempt anchors the schedule to the corrected clock.
+        await harness.Service.RecordSubscriptionUpdateOutcomeAsync(link.Id, true, T0, CancellationToken.None);
+        Assert.DoesNotContain(harness.Service.GetDueSubscriptionLinks(T0.AddHours(24) - TimeSpan.FromTicks(1)), item => item.Id == link.Id);
+        Assert.Contains(harness.Service.GetDueSubscriptionLinks(T0.AddHours(24)), item => item.Id == link.Id);
+    }
+
+    /// <summary>Pins the allowance: a schedule one interval plus one hour away is legitimate, anything further is not.</summary>
+    [Fact]
+    public async Task ScheduleFurtherThanOneIntervalAndAnHourAway_IsTreatedAsSetByAWrongClock()
+    {
+        await using CatalogHarness harness = new();
+        ProfileSubscriptionLink link = await harness.Service.AddSubscriptionLinkAsync("P", "https://example.invalid/p", CancellationToken.None);
+        await harness.Service.RecordSubscriptionUpdateOutcomeAsync(link.Id, true, T0, CancellationToken.None);
+
+        Assert.DoesNotContain(harness.Service.GetDueSubscriptionLinks(T0.AddHours(-1)), item => item.Id == link.Id);
+        Assert.Contains(harness.Service.GetDueSubscriptionLinks(T0.AddHours(-1) - TimeSpan.FromTicks(1)), item => item.Id == link.Id);
+    }
+
     [Fact]
     public async Task Outcome_ForAnUnknownLinkChangesNothingAndBlankIdsAreRejected()
     {
