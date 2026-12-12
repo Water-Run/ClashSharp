@@ -65,10 +65,43 @@ public sealed partial class LogStorageService
         try
         {
             WriteLogs(entry);
+            ReportUnwrittenLogEntries();
+        }
+        catch (Exception failure) when (failure is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            // Diagnostics must not turn the caller's handled failure into a new one. Callers log from catch
+            // blocks, event handlers and startup recovery, so a full disk or a damaged database used to make all
+            // of them throw. The entry is dropped and counted; queued entries stay queued for the next write.
+            Interlocked.Increment(ref _unwrittenLogEntries);
         }
         finally
         {
             Monitor.Exit(_syncLock);
+        }
+    }
+
+    /// <summary>Records how many entries were dropped since the last write that succeeded; the caller holds the writer monitor.</summary>
+    private void ReportUnwrittenLogEntries()
+    {
+        long unwritten = Interlocked.Exchange(ref _unwrittenLogEntries, 0);
+        if (unwritten == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            WriteLogs(new PendingLog(
+                DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                "Warning",
+                "LogStorage",
+                PersistedLogText.Normalize(
+                    $"{unwritten.ToString(System.Globalization.CultureInfo.InvariantCulture)} log entries could not be written because log storage failed."),
+                string.Empty));
+        }
+        catch (Exception failure) when (failure is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            Interlocked.Add(ref _unwrittenLogEntries, unwritten);
         }
     }
 
@@ -175,8 +208,9 @@ public sealed partial class LogStorageService
             catch (Exception failure) when (failure is SqliteException or IOException or UnauthorizedAccessException
                 or InvalidOperationException)
             {
-                // No caller is waiting. Keep the entries; the next synchronous writer retries and
-                // receives any repeated failure, and disposal makes a final attempt that propagates.
+                // No caller is waiting. Keep the entries; the next synchronous writer retries them (a repeated
+                // failure only drops and counts that writer's own entry), and disposal makes a final attempt
+                // that propagates.
                 lock (_pendingGate) { _pendingFailure = failure; }
             }
             finally

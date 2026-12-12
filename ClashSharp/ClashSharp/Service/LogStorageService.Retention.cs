@@ -152,6 +152,9 @@ public sealed partial class LogStorageService
 
     private long _deferredLogEntries;
 
+    // Entries dropped because log storage failed, reported by the next write that succeeds.
+    private long _unwrittenLogEntries;
+
     /// <summary>Gets how many compactions size cleanup has run in this repository lifetime.</summary>
     /// <remarks>A cleanup normally compacts twice, before and after deleting; a per-batch compaction rewrote the whole database each time.</remarks>
     internal long SizeCleanupCompactionCount => Interlocked.Read(ref _sizeCleanupCompactions);

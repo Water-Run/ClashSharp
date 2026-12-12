@@ -112,6 +112,37 @@ public sealed partial class LogStorageServiceTests
         Assert.Equal(1, Assert.Single(reopened.GetProfileTrafficRows(10)).SampleCount);
     }
 
+    /// <summary>Simulates log storage that rejects every write, as a full disk does, and then recovers.</summary>
+    /// <remarks>
+    /// Callers log from catch blocks, event handlers and startup proxy recovery. Before, each of them threw the
+    /// storage failure, so a full disk turned a handled failure into a new, unhandled one.
+    /// </remarks>
+    [Fact]
+    public async Task AppendLog_StorageFailure_DoesNotReachTheCallerAndIsReportedOnceStorageRecovers()
+    {
+        using TempDatabase database = new();
+        await using LogStorageService storage = new(database.Path, () => "profile-a");
+        storage.AppendLog("Info", "Test", "before", null);
+        using SqliteConnection injection = new($"Data Source={database.Path}");
+        injection.Open();
+        using SqliteCommand fault = injection.CreateCommand();
+        fault.CommandText = "CREATE TRIGGER RejectLogs BEFORE INSERT ON Logs BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END;";
+        fault.ExecuteNonQuery();
+
+        storage.AppendLog("Warning", "ProxyRecovery", "lost one", null);
+        storage.AppendLog("Warning", "ProxyRecovery", "lost two", null);
+
+        fault.CommandText = "DROP TRIGGER RejectLogs;";
+        fault.ExecuteNonQuery();
+        storage.AppendLog("Info", "Test", "after", null);
+
+        string[] messages = [.. storage.GetRecentLogs(10).Select(log => log.Message)];
+        Assert.Contains("before", messages);
+        Assert.Contains("after", messages);
+        Assert.DoesNotContain("lost one", messages);
+        Assert.Single(messages, message => message.StartsWith("2 log entries could not be written", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task TrafficSnapshot_FailedCommitRollsBackRowsAndBaselinesSoRetryCountsOnce()
     {
