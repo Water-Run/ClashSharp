@@ -995,6 +995,13 @@ internal static class MihomoServiceConfigurationTrustValidator
         return scalar.Value;
     }
 
+    /// <summary>Folds a key the way mihomo's structure decoder matches it: case-insensitively, with '_' read as '-'.</summary>
+    internal static string NormalizeStructureKey(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return key.ToLowerInvariant().Replace('_', '-');
+    }
+
     private static void RejectKnownLocalSystemSurfaces(YamlNode node)
     {
         HashSet<YamlNode> visited = new(ReferenceEqualityComparer.Instance);
@@ -1016,8 +1023,12 @@ internal static class MihomoServiceConfigurationTrustValidator
                         && string.Equals(type.Value, "ssh", StringComparison.OrdinalIgnoreCase));
                     foreach ((YamlNode keyNode, YamlNode valueNode) in mapping.Children)
                     {
-                        if (keyNode is YamlScalarNode { Value: string key })
+                        if (keyNode is YamlScalarNode { Value: string rawKey })
                         {
+                            // Mihomo decodes proxies, providers, groups and listeners with a fallback that
+                            // ignores case and, for proxies and listeners, reads '_' as '-'. These names are
+                            // matched the same way so "Private_Key" cannot reach a field that "private-key" cannot.
+                            string key = NormalizeStructureKey(rawKey);
                             if (ForbiddenLocalCredentialKeys.Contains(key))
                             {
                                 throw new MihomoServiceConfigurationTrustException(
