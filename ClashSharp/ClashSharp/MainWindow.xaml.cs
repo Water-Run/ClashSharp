@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -66,6 +67,9 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
     private readonly MainWindowComposition _composition;
 
     private readonly Stack<ShellNavigationEntry> _navigationHistory = new();
+
+    // The window lives for the whole session when it is closed to the tray, so its back stack is bounded.
+    private const int MaximumNavigationHistory = 100;
 
     private ShellNavigationEntry? _currentNavigation;
 
@@ -485,6 +489,7 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
             && _currentNavigation is ShellNavigationEntry currentEntry)
         {
             _navigationHistory.Push(currentEntry);
+            TrimNavigationHistory();
         }
 
         ContentFrame.Content = page;
@@ -1173,6 +1178,22 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
         return previousWindowProcedure != 0
             ? CallWindowProc(previousWindowProcedure, hWnd, uMsg, wParam, lParam)
             : DefWindowProc(hWnd, uMsg, wParam, lParam);
+    }
+
+    /// <summary>Keeps the newest entries once the back stack is twice its bound, so trimming stays rare.</summary>
+    private void TrimNavigationHistory()
+    {
+        if (_navigationHistory.Count <= MaximumNavigationHistory * 2)
+        {
+            return;
+        }
+
+        ShellNavigationEntry[] newestFirst = [.. _navigationHistory.Take(MaximumNavigationHistory)];
+        _navigationHistory.Clear();
+        for (int index = newestFirst.Length - 1; index >= 0; index--)
+        {
+            _navigationHistory.Push(newestFirst[index]);
+        }
     }
 
     private readonly record struct ShellNavigationEntry(
