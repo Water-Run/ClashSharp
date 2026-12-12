@@ -192,7 +192,7 @@ Clash# 以模式對網路的作用為其命名：
 
 正式版本釋出後，安裝包提供於 [Releases](https://github.com/Water-Run/ClashSharp/releases) 頁面。
 
-1. 下載並解壓釋出包。`Setup.exe` 須與同目錄的 `payload` 資料夾保持在一起。
+1. 下載並解壓釋出包。`Setup.exe` 須與同目錄的 `payload` 資料夾保持在一起。執行前可依[安全性原則中的說明](./SECURITY.md#verifying-a-download)核對摘要與簽章。
 2. 在目前使用者會話中執行 `Setup.exe`。應用安裝於執行安裝器的使用者名稱下，無需以管理員身份執行，也無需預裝 .NET。
 3. 按 Windows 提示確認管理員授權。安裝器會部署 Mihomo 服務並自動處理 Clash# 軟體包的證書。確認前請核對提示中顯示的發佈者。
 

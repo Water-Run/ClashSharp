@@ -192,7 +192,7 @@ The default is flag replacement and text completion, and **Disabled** turns ever
 
 Once an official version is released, packages are published on the [Releases](https://github.com/Water-Run/ClashSharp/releases) page.
 
-1. Download and extract the release package. `Setup.exe` must stay next to its `payload` folder.
+1. Download and extract the release package. `Setup.exe` must stay next to its `payload` folder. To check the download first, see [Verifying a download](./SECURITY.md#verifying-a-download).
 2. Run `Setup.exe` in the current user session. The application is installed for the user who runs the installer; running as administrator is not required, and .NET does not need to be preinstalled.
 3. Confirm the Windows administrator prompt. Setup deploys the Mihomo service and manages the Clash# package certificate automatically. Check the publisher shown in the prompt before approving.
 

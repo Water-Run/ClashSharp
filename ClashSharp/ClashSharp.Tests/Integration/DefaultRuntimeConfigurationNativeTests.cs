@@ -14,6 +14,23 @@ namespace ClashSharp.Tests.Integration;
 /// <summary>Validates actual production defaults with the pinned bundled core in test-only mode.</summary>
 public sealed class DefaultRuntimeConfigurationNativeTests(ITestOutputHelper output)
 {
+    /// <summary>Verifies the bundled core still reads the variable that limits its controller pipe to LocalSystem.</summary>
+    /// <remarks>
+    /// The service sets LISTEN_NAMEDPIPE_SDDL for its LocalSystem child. Without it mihomo creates the controller
+    /// pipe for every local user, and the pipe controller does not check the secret, so a core update that drops
+    /// or renames the variable must stop here before it ships.
+    /// </remarks>
+    [Fact]
+    public async Task BundledCore_RecognizesTheControllerPipeSecurityVariable()
+    {
+        string assemblyDirectory = Path.GetDirectoryName(typeof(RuntimeConfigurationBuilder).Assembly.Location)!;
+        byte[] binary = await File.ReadAllBytesAsync(Path.Combine(assemblyDirectory, "Binaries", "mihomo.exe"));
+
+        Assert.True(
+            binary.AsSpan().IndexOf("LISTEN_NAMEDPIPE_SDDL"u8) >= 0,
+            "The bundled mihomo no longer references LISTEN_NAMEDPIPE_SDDL; review how its controller pipe is secured.");
+    }
+
     [Theory]
     [InlineData(ClashSharpMode.Disabled, false)]
     [InlineData(ClashSharpMode.Standby, false)]
