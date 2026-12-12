@@ -44,7 +44,7 @@ public sealed class ConfigurationDifferentialNativeTests(ITestOutputHelper outpu
         { "tag-directive-binary", "%TAG !e! tag:yaml.org,2002:\n---\n" + Body + "!e!binary bW9kZQ==: poisonmode\n" },
         { "anchored-key-alias", Body + "x-name: &k mode\n*k : poisonmode\n" },
         { "anchored-value", Body + "x-value: &v poisonmode\nmode: *v\n" },
-        { "flow-root", "{proxies: [], proxy-groups: [], rules: [MATCH,DIRECT], mode: poisonmode}\n" },
+        { "flow-root", "{proxies: [], proxy-groups: [], rules: ['MATCH,DIRECT'], mode: poisonmode}\n" },
         { "yaml-directive", "%YAML 1.1\n---\n" + Body + "mode: poisonmode\n" },
         { "document-markers", "---\n" + Body + "mode: poisonmode\n...\n" },
         { "byte-order-mark", "\uFEFF" + Body + "mode: poisonmode\n" },
