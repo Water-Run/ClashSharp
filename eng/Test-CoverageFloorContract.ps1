@@ -46,14 +46,17 @@ Each class element goes into its own package, so one source file can be seen by 
 File name of the report inside the temporary directory, without extension.
 .PARAMETER PackageClasses
 Class elements to place, one per package.
+.PARAMETER SourceRoot
+Optional source root the class file names are relative to, as Coverlet writes it; omitted writes no source root.
 #>
 function Write-Report {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string] $Name, [Parameter(Mandatory)][string[]] $PackageClasses)
+    param([Parameter(Mandatory)][string] $Name, [Parameter(Mandatory)][string[]] $PackageClasses, [string] $SourceRoot)
 
     $packages = $PackageClasses | ForEach-Object { '<package name="P"><classes>{0}</classes></package>' -f $_ }
+    $sources = if ($SourceRoot) { '<sources><source>{0}</source></sources>' -f $SourceRoot } else { '<sources />' }
     $path = Join-Path $script:root ($Name + '.xml')
-    Set-Content -LiteralPath $path -Encoding UTF8 -Value ('<?xml version="1.0"?><coverage><sources /><packages>{0}</packages></coverage>' -f ($packages -join ''))
+    Set-Content -LiteralPath $path -Encoding UTF8 -Value ('<?xml version="1.0"?><coverage>{0}<packages>{1}</packages></coverage>' -f $sources, ($packages -join ''))
     $path
 }
 
@@ -127,6 +130,15 @@ try {
     Assert-Check $inside.Passed 'a rooted source name inside the solution groups like a relative one'
     $outside = Invoke-Gate (Write-Report 'outside' @((New-ClassXml 'C:/elsewhere/ClashSharp/Service/Z.cs' @(0, 0, 0, 0)), $service, $core)) $floors
     Assert-Check $outside.Passed 'files outside the solution never count'
+
+    # With the repository and the NuGet cache on one drive, Coverlet's source root is an ancestor of the solution.
+    $ancestor = Split-Path -Parent $script:solution
+    $nested = Invoke-Gate (Write-Report 'ancestor-root' @((New-ClassXml 'solution\ClashSharp\Service\A.cs' @(1, 0, 5, 0)), (New-ClassXml 'solution\ClashSharp.Core\B.cs' @(1, 2, 3, 0))) -SourceRoot ($ancestor + '\')) $floors
+    Assert-Check $nested.Passed 'names relative to an ancestor source root group like solution-relative ones'
+    $solutionRoot = Invoke-Gate (Write-Report 'solution-root' @($service, $core) -SourceRoot ($script:solution + '\')) $floors
+    Assert-Check $solutionRoot.Passed 'names relative to a solution source root keep their area'
+    $foreign = Invoke-Gate (Write-Report 'foreign-root' @((New-ClassXml 'ClashSharp/Service/Z.cs' @(0, 0, 0, 0)), (New-ClassXml 'solution/ClashSharp/Service/A.cs' @(1, 0, 5, 0)), (New-ClassXml 'solution/ClashSharp.Core/B.cs' @(1, 2, 3, 0))) -SourceRoot ($ancestor + '\')) $floors
+    Assert-Check $foreign.Passed 'a relative name that resolves outside the solution never counts'
 
     # Another application folder is its own area and never lifts Service.
     $other = Invoke-Gate (Write-Report 'other' @((New-ClassXml 'ClashSharp/View/V.cs' @(1, 1, 1, 1)), (New-ClassXml 'ClashSharp/Service/A.cs' @(1, 0, 0, 0)), $core)) $floors

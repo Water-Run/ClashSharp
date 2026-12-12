@@ -43,10 +43,27 @@ $prefix = ([IO.Path]::GetFullPath($SolutionRoot).TrimEnd('\', '/') -replace '\\'
 
 $document = New-Object System.Xml.XmlDocument
 $document.Load($ReportPath)
+# Coverlet names sources relative to the deepest folder they share. That is the solution folder only when
+# nothing else the tests load lives on the same volume; with the repository and the NuGet cache on one
+# drive it becomes the drive root. Relative names are therefore resolved against the report's source roots.
+$sourceRoots = @($document.SelectNodes('/coverage/sources/source') | ForEach-Object {
+        (([string]$_.InnerText).Trim() -replace '\\', '/').TrimEnd('/') + '/'
+    } | Where-Object { $_ -ne '/' })
 $files = @{}
 foreach ($class in $document.SelectNodes('//class')) {
-    # Cobertura names sources relative to the report's source root (the solution folder); rooted names come from outside it or from older collectors.
+    # Rooted names come from outside every source root or from older collectors.
     $name = ([string]$class.GetAttribute('filename')) -replace '\\', '/'
+    if (-not [IO.Path]::IsPathRooted($name) -and $sourceRoots.Count -gt 0) {
+        $resolved = $null
+        foreach ($sourceRoot in $sourceRoots) {
+            if (($sourceRoot + $name).StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+                $resolved = $sourceRoot + $name
+                break
+            }
+        }
+        if ($null -eq $resolved) { continue }
+        $name = $resolved
+    }
     if ([IO.Path]::IsPathRooted($name)) {
         if (-not $name.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
         $name = $name.Substring($prefix.Length)
