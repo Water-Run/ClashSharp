@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -37,6 +38,7 @@ internal static class DataGenerationSetAside
     /// <summary>Renames the data tree aside when the user asked for it, and removes the request either way.</summary>
     /// <param name="localDataRoot">Application data root that holds <c>Data\v1</c>.</param>
     /// <param name="now">Time used to name the kept tree.</param>
+    /// <param name="cancellationToken">Cancels the wait between attempts to move a briefly held tree.</param>
     /// <returns>The path the tree was moved to, or null when nothing was requested or there was nothing to move.</returns>
     /// <exception cref="IOException">The tree could not be moved; it is left where it was.</exception>
     internal static async Task<string?> ApplyAsync(string localDataRoot, DateTimeOffset now, CancellationToken cancellationToken)
@@ -65,7 +67,7 @@ internal static class DataGenerationSetAside
         string target = Path.Combine(
             localDataRoot,
             "Data",
-            SetAsidePrefix + now.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", System.Globalization.CultureInfo.InvariantCulture));
+            SetAsidePrefix + now.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture));
         if (Directory.Exists(target) || File.Exists(target))
         {
             target += "-" + Guid.NewGuid().ToString("N")[..8];
