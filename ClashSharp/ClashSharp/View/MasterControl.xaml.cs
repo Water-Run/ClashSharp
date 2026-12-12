@@ -210,7 +210,7 @@ public sealed partial class MasterControl : Page
                 break;
             case MasterControlTileAction.ImportConfiguration:
                 await _dataPackages.ImportAsync(GetDialogXamlRoot(),
-                    token => RefreshAfterActionAsync(token, settingsImported: true), cancellationToken,
+                    (_, token) => RefreshAfterActionAsync(token, settingsImported: true), cancellationToken,
                     completionCancellationToken: _pageLifetime?.Token ?? cancellationToken);
                 break;
             case MasterControlTileAction.OpenConnectionTest:

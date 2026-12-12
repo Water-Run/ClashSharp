@@ -161,23 +161,18 @@ internal sealed partial class SettingsViewModel
 
     public string ProxyInformationDescriptionText => _getString("Settings.ProxyInformation.Description");
 
-    public string ProxyLocalEntryText
-    {
-        get => _proxyLocalEntryText;
-        private set => SetProperty(ref _proxyLocalEntryText, value);
-    }
+    public string ProxyLocalEntryText => _proxyInformation.HasValue
+        ? string.Format(CultureInfo.CurrentCulture, _getString("Settings.ProxyInformation.LocalEntry.Format"), MixedPort)
+        : string.Empty;
 
-    public string ProxyCoreConfigurationText
-    {
-        get => _proxyCoreConfigurationText;
-        private set => SetProperty(ref _proxyCoreConfigurationText, value);
-    }
+    public string ProxyCoreConfigurationText => _proxyInformation is { } info
+        ? string.Format(CultureInfo.CurrentCulture, _getString("Settings.ProxyInformation.CoreConfig.Format"), info.ConfigPath)
+        : string.Empty;
 
-    public string ProxyCoreBinaryText
-    {
-        get => _proxyCoreBinaryText;
-        private set => SetProperty(ref _proxyCoreBinaryText, value);
-    }
+    public string ProxyCoreBinaryText => _proxyInformation is { } info
+        ? string.Format(CultureInfo.CurrentCulture, _getString("Settings.ProxyInformation.CoreBinary.Format"),
+            info.IsCoreBinaryAvailable ? info.CoreBinaryPath : _getString("Settings.ProxyInformation.CoreBinary.Missing"))
+        : string.Empty;
 
     public string ConnectionSamplingTitleText => _getString("Settings.ConnectionSampling.Title");
 

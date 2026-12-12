@@ -14,6 +14,13 @@ internal sealed partial class SettingsViewModel
     public bool HasDataReplacementWarning => _dataReplacementHasWarnings && !_dataReplacementRestartPending;
     public string DataReplacementWarningText => _getString("Settings.DataReplacement.Warning.Description");
 
+    /// <summary>Projects a committed import while preserving the process's regional restart baseline.</summary>
+    public void ReloadAfterDataImport(SettingsDataReplacementResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        PublishDataReplacement(result, CaptureRestartRequiredSettingsBaseline());
+    }
+
     private async Task ResetThroughDataReplacementAsync(CancellationToken cancellationToken)
     {
         RestartRequiredSettingsBaseline baseline = CaptureRestartRequiredSettingsBaseline();
@@ -25,18 +32,23 @@ internal sealed partial class SettingsViewModel
             // or reload repositories while the owning transaction still has admission closed.
             IsResetRecoveryRequired = true;
             _dataReplacementRestartPending = true;
-            OperationErrorText = _getString("Settings.DataReplacement.RecoveryRequired.Description");
+            SetOperationError("Settings.DataReplacement.RecoveryRequired.Description");
             OnPropertyChanged(nameof(HasRestartRequiredSettings));
             throw;
         }
 
+        PublishDataReplacement(result, baseline);
+    }
+
+    private void PublishDataReplacement(SettingsDataReplacementResult result, RestartRequiredSettingsBaseline baseline)
+    {
+        // Warnings belong to this commit. A required process restart survives later successful replacements.
         _dataReplacementRestartPending |= result.RequiresRestart;
         ClearRuntimeGroupResetRetry();
         _dataReplacementHasWarnings = result.Warnings.Count > 0;
-        OperationErrorText = string.Empty;
+        SetOperationError(null);
         ReloadAfterSettingsReset(baseline);
         OnPropertyChanged(nameof(HasRestartRequiredSettings));
         OnPropertyChanged(nameof(HasDataReplacementWarning));
-        OnPropertyChanged(nameof(DataReplacementWarningText));
     }
 }

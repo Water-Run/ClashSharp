@@ -112,8 +112,7 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
     /// <summary>Allows the outer lifetime owner to close the window after shutdown completes.</summary>
     private bool _applicationExitApproved;
 
-    /// <summary>Prevents reentrant native closing events from opening duplicate confirmation dialogs.</summary>
-    private bool _closePromptActive;
+    private readonly WindowClosePrompt _closePrompt = new();
 
     /// <summary>Owns the once-only transition into post-startup dialogs and trigger publication.</summary>
     private readonly StartupFlowSchedulingGate _startupFlow = new();
@@ -830,9 +829,9 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
             return;
         }
 
+        args.Cancel = true;
         if (!_runtimeReady)
         {
-            args.Cancel = true;
             if (!_exitRequested)
             {
                 _exitRequested = _startupLifetimeRequests.TryRequest(
@@ -842,70 +841,51 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
             return;
         }
 
-        if (_exitRequested)
-        {
-            args.Cancel = true;
-            return;
-        }
-
-        CloseBehaviorMode closeBehavior = Runtime.CloseBehavior;
-        bool isTrayAvailable =
-            closeBehavior is CloseBehaviorMode.MinimizeToTray && IsTrayAvailableForHide();
-        WindowCloseDisposition closeDisposition =
-            WindowCloseBehaviorPolicy.Resolve(closeBehavior, isTrayAvailable);
-        if (closeDisposition is WindowCloseDisposition.HideToTray)
-        {
-            args.Cancel = true;
-            if (_windowPlacement is not null) { await _windowPlacement.CheckpointAsync(true, CancellationToken.None); }
-            if (_appWindow != sender || _windowLifetime.IsCancellationRequested || _applicationExitApproved
-                || _dataMaintenanceActive || _exitRequested || _windowPlacement?.IsStopping == true) { return; }
-            sender.Hide();
-            _hiddenToTray = true;
-            return;
-        }
-
-        if (closeDisposition is WindowCloseDisposition.RequestSafeExit)
-        {
-            args.Cancel = true;
-            RequestApplicationExit("main-window");
-            return;
-        }
-
-        bool proxyTakeoverActive = Runtime.IsProxyTakeoverActive();
-        args.Cancel = true;
-        if (_closePromptActive)
+        if (_exitRequested || _closePrompt.ActiveDialog is not null || _windowLifetime.IsCancellationRequested
+            || _runtime is not { } runtime || _appWindow != sender)
         {
             return;
         }
 
-        _closePromptActive = true;
-        ThemedContentDialog dialog = new()
-        {
-            Title = Runtime.GetString(proxyTakeoverActive ? "Close.ProxyActive.Title" : "Close.Confirm.Title"),
-            Content = Runtime.GetString(proxyTakeoverActive ? "Close.ProxyActive.Message" : "Close.Confirm.Message"),
-            PrimaryButtonText = Runtime.GetString("Command.Close"),
-            CloseButtonText = Runtime.GetString("Command.Cancel"),
-            DefaultButton = ContentDialogButton.Close,
-            OwnerXamlRoot = GetDialogXamlRoot(),
-        };
-        dialog.Localize(() =>
-        {
-            dialog.Title = Runtime.GetString(proxyTakeoverActive ? "Close.ProxyActive.Title" : "Close.Confirm.Title");
-            dialog.Content = Runtime.GetString(proxyTakeoverActive ? "Close.ProxyActive.Message" : "Close.Confirm.Message");
-            dialog.PrimaryButtonText = Runtime.GetString("Command.Close");
-            dialog.CloseButtonText = Runtime.GetString("Command.Cancel");
-        });
-
+        CancellationToken cancellationToken = _windowLifetime.Token;
         try
         {
-            if (await dialog.ShowManagedAsync() is ContentDialogResult.Primary)
+            CloseBehaviorMode closeBehavior = runtime.CloseBehavior;
+            bool isTrayAvailable =
+                closeBehavior is CloseBehaviorMode.MinimizeToTray && IsTrayAvailableForHide();
+            WindowCloseDisposition closeDisposition =
+                WindowCloseBehaviorPolicy.Resolve(closeBehavior, isTrayAvailable);
+            if (closeDisposition is WindowCloseDisposition.HideToTray)
+            {
+                if (_windowPlacement is not null) { await _windowPlacement.CheckpointAsync(true, CancellationToken.None); }
+                if (_appWindow != sender || cancellationToken.IsCancellationRequested || _applicationExitApproved
+                    || _dataMaintenanceActive || _exitRequested || _windowPlacement?.IsStopping == true) { return; }
+                sender.Hide();
+                _hiddenToTray = true;
+                return;
+            }
+
+            if (closeDisposition is WindowCloseDisposition.RequestSafeExit)
+            {
+                RequestApplicationExit("main-window");
+                return;
+            }
+
+            if (GetDialogXamlRoot() is not { } owner) { return; }
+            bool confirmed = await _closePrompt.ConfirmAsync(owner,
+                runtime.IsProxyTakeoverActive, runtime.GetString, cancellationToken);
+            if (confirmed && !_exitRequested && !_applicationExitApproved && _appWindow == sender
+                && !cancellationToken.IsCancellationRequested)
             {
                 RequestApplicationExit("main-window-confirmation");
             }
         }
-        finally
+        catch (Exception exception) when (ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
-            _closePromptActive = false;
+        }
+        catch (Exception exception) when (!ExceptionGraphClassifier.IsProcessFatal(exception))
+        {
+            await ReportShellOperationFailureAsync(runtime.ErrorSink, "main-window-close", exception);
         }
     }
 

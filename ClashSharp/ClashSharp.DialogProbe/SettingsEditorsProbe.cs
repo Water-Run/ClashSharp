@@ -101,14 +101,14 @@ public sealed partial class ProbeApplication
             Require(AutomationProperties.GetName(fields[0]) == Text("Settings.ConnectionTestUrl.Proxy1")
                 && fields[0].Text == "https://draft.example/" && fields[2].Text == "ftp://invalid.example/", "settings-url-draft-lost");
             Button primary = Descendants<Button>(editor.Dialog).Single(button => button.Name == "PrimaryButton");
-            InvokeSettingsButton(primary);
+            InvokeDialogButton(primary);
             await WaitAsync(() => Descendants<InfoBar>(scroll).Any(bar => bar.IsOpen));
             Require(!showing.IsCompleted && writes.Count == 0, "settings-invalid-url-accepted");
-            InvokeSettingsButton(Descendants<HyperlinkButton>(scroll).Single());
+            InvokeDialogButton(Descendants<HyperlinkButton>(scroll).Single());
             await WaitAsync(() => fields[2].Text == Product::ClashSharp.ViewModel.SettingsViewModel.DefaultConnectionTestDirectUrl);
             Require(writes.Count == 0, "settings-restore-persisted-before-save");
             fields[0].Text = "https://accepted.example/";
-            if (save) { InvokeSettingsButton(primary); }
+            if (save) { InvokeDialogButton(primary); }
             else { lifetime.Cancel(); }
             try { await showing.WaitAsync(TimeSpan.FromSeconds(10)); }
             catch (OperationCanceledException) when (!save && lifetime.IsCancellationRequested) { }
@@ -122,7 +122,7 @@ public sealed partial class ProbeApplication
         }
     }
 
-    private static void InvokeSettingsButton(FrameworkElement button)
+    private static void InvokeDialogButton(FrameworkElement button)
     {
         AutomationPeer peer = FrameworkElementAutomationPeer.CreatePeerForElement(button);
         ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();

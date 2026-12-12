@@ -112,7 +112,8 @@ public sealed partial class ProbeApplication
     private static Page ReadPage(string name, object viewModel)
     {
         XDocument source = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "ImportUi", name + ".xaml"));
-        HashSet<string> events = ["Loaded", "Unloaded", "Click", "DragOver", "Drop", "DoubleTapped", "KeyDown", "Toggled"];
+        HashSet<string> events = ["Loaded", "Unloaded", "Click", "DragOver", "Drop", "DoubleTapped", "KeyDown", "Toggled",
+            "GotFocus", "SelectionChanged"];
         source.Root!.Attributes().Where(attribute => attribute.Name.LocalName == "Class").Remove();
         // The product shell supplies an opaque theme surface. Include it when rendering a page alone,
         // otherwise translucent cards are exported against an undefined transparent background.

@@ -53,6 +53,22 @@ in turn and verifies their warning, buttons and safe default. It edits synthetic
 the invalid-address error, restores draft defaults and exercises both Save and page cancellation.
 The probe uses a recording save callback and sends no network requests.
 
+The live language check hosts the production navigation item, settings title, language selector
+and replacement warning from the two XAML files. With a reset confirmation open, it switches
+from English to Persian and then Simplified Chinese. It checks the control bindings, owner and
+dialog reading direction, and Cancel as the default before projecting the newly committed
+selection. The settings store is in memory. The full import and reset transactions run separately
+in `ProductionDataGenerationTests.PageImportAndReset_PublishShellAndActiveSettingsTextInTheSameLanguageEvent`.
+
+The close confirmation check exercises the production prompt after a failed label lookup, then
+dismisses, cancels and confirms it on separate attempts. Each attempt rejects three duplicate
+requests and returns focus to the owner. It does not issue an application exit or send Alt+F4.
+
+The proxy selection check uses the Proxies page markup and production selection queue. It changes
+the native selector from A to B and back to A while the first write waits, then checks that a
+rejected change to B restores A in a newly bound row. The simulated controller records requests
+without changing the machine's proxy or contacting a provider.
+
 The Connections viewport check renders the production Connections markup with 200 isolated connections in
 the same 800×552 DIP area and requires at least 3.0 visible rows (measured 3.46) with the last connection
 fully reachable. Text scaling is not modeled.

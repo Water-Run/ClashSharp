@@ -19,7 +19,7 @@ namespace ClashSharp.ViewModel;
 /// Thread safety: Not thread-safe; intended for UI-thread use.
 /// Side effects: Set methods persist values and may trigger injected application callbacks.
 /// </remarks>
-internal sealed partial class SettingsViewModel : ObservableObject
+internal sealed partial class SettingsViewModel : ObservableObject, ILocalizedPresentation
 {
     private const string DefaultAppAccentColorValue = "#FF0078D4";
     private const int MinConnectionSamplingIntervalSeconds = 3;
@@ -327,11 +327,6 @@ internal sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Minimum visible duration of an explicit check, so a fast local probe still reads as a completed action.</summary>
     internal static readonly TimeSpan MinimumStartupRestoreFallbackCheckFeedback = TimeSpan.FromMilliseconds(450);
 
-    /// <summary>Backing field for <see cref="MihomoServiceStatusText"/>.</summary>
-    private string _mihomoServiceStatusText = string.Empty;
-
-    private string _mihomoServiceDiagnosticText = string.Empty;
-
     /// <summary>Backing field for <see cref="NotificationLevel"/>.</summary>
     private NotificationLevel _notificationLevel;
 
@@ -401,18 +396,12 @@ internal sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Backing field for <see cref="IsConnectionTestRunning"/>.</summary>
     private bool _isConnectionTestRunning;
 
-    /// <summary>Backing field for <see cref="ProxyLocalEntryText"/>.</summary>
-    private string _proxyLocalEntryText = string.Empty;
-
-    /// <summary>Backing field for <see cref="ProxyCoreConfigurationText"/>.</summary>
-    private string _proxyCoreConfigurationText = string.Empty;
-
-    /// <summary>Backing field for <see cref="ProxyCoreBinaryText"/>.</summary>
-    private string _proxyCoreBinaryText = string.Empty;
+    private SettingsProxyInformation? _proxyInformation;
 
     private readonly Dictionary<WindowsDiagnosticTarget, SettingsDiagnosticStatus> _diagnosticStatuses = [];
 
-    private string _operationErrorText = string.Empty;
+    // Keep only presentation data so a language change never replays a failed operation.
+    private (string ResourceKey, string? DiagnosticCode)? _operationError;
 
     private bool _isResetRecoveryRequired;
 
@@ -426,19 +415,19 @@ internal sealed partial class SettingsViewModel : ObservableObject
 
     public AsyncRelayCommand ApplyNetworkSettingsCommand { get; }
 
-    public string OperationErrorText
+    public string OperationErrorText => _operationError is { } error
+        ? RuntimeFailureDiagnostics.Format(error.DiagnosticCode, _getString, _getString(error.ResourceKey))
+        : string.Empty;
+
+    public bool HasOperationError => _operationError.HasValue;
+
+    private void SetOperationError(string? resourceKey, string? diagnosticCode = null)
     {
-        get => _operationErrorText;
-        private set
+        if (SetProperty(ref _operationError, resourceKey is null ? null : (resourceKey, diagnosticCode), nameof(OperationErrorText)))
         {
-            if (SetProperty(ref _operationErrorText, value))
-            {
-                OnPropertyChanged(nameof(HasOperationError));
-            }
+            OnPropertyChanged(nameof(HasOperationError));
         }
     }
-
-    public bool HasOperationError => !string.IsNullOrWhiteSpace(OperationErrorText);
 
     /// <summary>
     /// Gets whether a full settings reset could not be compensated and the process must restart
@@ -558,18 +547,16 @@ internal sealed partial class SettingsViewModel : ObservableObject
         && _mihomoServiceStatus.IsInstalled
         && string.IsNullOrEmpty(_mihomoServiceStatus.ProvisioningFailureCode);
 
-    public string MihomoServiceStatusText
-    {
-        get => _mihomoServiceStatusText;
-        private set => SetProperty(ref _mihomoServiceStatusText, value);
-    }
+    public string MihomoServiceStatusText => _mihomoServiceStatus.MessageResourceKey is { } key
+        ? _getString(key)
+        : string.IsNullOrWhiteSpace(_mihomoServiceStatus.Message)
+            ? _getString("MihomoService.Status.Unknown")
+            : _mihomoServiceStatus.Message;
 
     /// <summary>Gets the full stable diagnostic shown as the service-status tooltip.</summary>
-    public string MihomoServiceDiagnosticText
-    {
-        get => _mihomoServiceDiagnosticText;
-        private set => SetProperty(ref _mihomoServiceDiagnosticText, value);
-    }
+    public string MihomoServiceDiagnosticText => RuntimeFailureDiagnostics.Format(
+        _mihomoServiceStatus.ProvisioningFailureCode ?? _mihomoServiceStatus.IpcFailureCode,
+        _getString, MihomoServiceStatusText);
 
     public int MixedPort
     {
@@ -1019,6 +1006,10 @@ internal sealed partial class SettingsViewModel : ObservableObject
         [
             nameof(PageTitleText),
             nameof(DescriptionText),
+            nameof(UnexpectedErrorText),
+            nameof(OperationErrorText),
+            nameof(RetrySettingsResetText),
+            nameof(DataReplacementWarningText),
             nameof(LanguageSectionTitleText),
             nameof(UnitsSectionTitleText), nameof(ConnectionTestRunningText),
             nameof(LanguageTitleText),
@@ -1068,6 +1059,7 @@ internal sealed partial class SettingsViewModel : ObservableObject
             nameof(TransparentProxyServiceDescriptionText),
             nameof(RemoveRegistrationText),
             nameof(MihomoServiceStatusText),
+            nameof(MihomoServiceDiagnosticText),
             nameof(MixedPortTitleText),
             nameof(MixedPortDescriptionText),
             nameof(ConnectionTestUrlTitleText),
@@ -1195,18 +1187,6 @@ internal sealed partial class SettingsViewModel : ObservableObject
         {
             OnPropertyChanged(propertyName);
         }
-    }
-
-    /// <summary>
-    /// Reloads a transactionally activated package without claiming that restart-bound
-    /// regional resources were rebuilt in the current process.
-    /// </summary>
-    public void ReloadAfterDataImport()
-    {
-        ClearRuntimeGroupResetRetry();
-        OperationErrorText = string.Empty;
-        RestartRequiredSettingsBaseline baseline = CaptureRestartRequiredSettingsBaseline();
-        ReloadAfterSettingsReset(baseline);
     }
 
     /// <summary>Gets visible tray feature definitions in persisted order.</summary>

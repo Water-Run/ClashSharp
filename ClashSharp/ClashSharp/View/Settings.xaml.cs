@@ -202,6 +202,9 @@ public sealed partial class Settings : Page, ILocalizedPresentation
             return;
         }
 
+        // Language changes can arrive before a replacement commits. Refreshing the existing
+        // labels must not query that generation or queue another page operation.
+        if (!projectCommitted) { return; }
         await RunPageOperationAsync(async token =>
         {
             _recovery.Refresh();
@@ -551,11 +554,17 @@ public sealed partial class Settings : Page, ILocalizedPresentation
     {
         await RunPageOperationAsync(async token =>
         {
-            await _dataPackages.ImportAsync(GetDialogXamlRoot(), async refreshToken =>
+            await _dataPackages.ImportAsync(GetDialogXamlRoot(), async (result, refreshToken) =>
             {
                 refreshToken.ThrowIfCancellationRequested();
-                _viewModel.ReloadAfterDataImport();
-                RefreshPreferenceControls();
+                bool wasLoadingSettings = _isLoadingSettings;
+                _isLoadingSettings = true;
+                try
+                {
+                    _viewModel.ReloadAfterDataImport(result);
+                    RefreshPreferenceControls();
+                }
+                finally { _isLoadingSettings = wasLoadingSettings; }
                 await _viewModel.RefreshStartupRestoreFallbackStatusAsync(refreshToken);
             }, token);
         });

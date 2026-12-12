@@ -65,14 +65,14 @@ internal sealed partial class SettingsViewModel
             _requireSettingsRestart();
             OnPropertyChanged(nameof(HasRestartRequiredSettings));
         }
-        if (outcome.Status == SettingsAuthorityStatus.DeferredToRestart)
+        if (outcome.IsSucceeded || outcome.Status == SettingsAuthorityStatus.DeferredToRestart)
         {
-            OperationErrorText = string.Empty;
+            SetOperationError(null);
             return;
         }
-        OperationErrorText = outcome.IsSucceeded ? string.Empty : _getString(outcome.Code == "settings.reset.stale_retry"
+        SetOperationError(outcome.Code == "settings.reset.stale_retry"
             ? "Settings.Reset.Stale" : result.CanRetry ? "Settings.Reset.Unapplied" : "Application.UnexpectedError");
-        if (!outcome.IsSucceeded) { throw new SettingsRuntimeGroupResetException(outcome); }
+        throw new SettingsRuntimeGroupResetException(outcome);
     }
 
     private static T ReadResetValue<T>(SettingsEnvelope? envelope, SettingKey key, Func<T> readLegacy) where T : notnull =>

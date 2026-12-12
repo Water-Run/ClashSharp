@@ -29,6 +29,7 @@ public sealed partial class Proxies : Page
     private readonly PageLoadSession _loadSession = new();
 
     private readonly PageOperationSession _selectionSession;
+    private readonly ProxyGroupSelectionSession _groupSelections;
     private readonly PageDataChangeSession _dataChanges;
 
     private readonly HashSet<AsyncRelayCommand> _pendingCommands = [];
@@ -45,6 +46,7 @@ public sealed partial class Proxies : Page
         ArgumentNullException.ThrowIfNull(dependencies);
         _viewModel = dependencies.ViewModel;
         _selectionSession = new PageOperationSession(dependencies.ErrorSink, "proxies-page-selection");
+        _groupSelections = new(_viewModel, _selectionSession);
         _dataChanges = new(dependencies.SubscribeToDataChanges, action => DispatcherQueue.TryEnqueue(() => action()),
             [_loadSession.Cancel, _selectionSession.Cancel], ReloadChangedDataAsync, dependencies.ErrorSink, "proxies-data-change");
         InitializeComponent();
@@ -204,15 +206,12 @@ public sealed partial class Proxies : Page
     {
         if (!_isLoaded
             || _dataChanges.IsInvalidated
-            || sender is not ComboBox { DataContext: MihomoProxyGroupDisplay group, SelectedItem: string proxyName }
-            || !_viewModel.ProxyGroups.Contains(group)
-            || string.Equals(group.CurrentSelection, proxyName, StringComparison.Ordinal))
+            || sender is not ComboBox { DataContext: MihomoProxyGroupDisplay group, SelectedItem: string proxyName })
         {
             return;
         }
 
-        await _selectionSession.RunAsync(
-            cancellationToken => _viewModel.SelectProxyAsync(group.Model, proxyName, cancellationToken));
+        await _groupSelections.SelectAsync(group, proxyName);
     }
 
     /// <summary>Keeps the update control focused while admitting only one page-owned update.</summary>

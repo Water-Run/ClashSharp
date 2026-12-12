@@ -5,6 +5,34 @@ namespace ClashSharp.Tests.Unit.ViewModel;
 
 public sealed partial class SettingsViewModelTests
 {
+    [Fact]
+    public async Task Import_SupersedesPriorWarningsButCannotDismissARequiredRestart()
+    {
+        SettingsViewModel page = CreateReplacementViewModel(new FakeSettingsStore(),
+            _ => Task.FromResult(new SettingsDataReplacementResult(false, ["reset.warning"])));
+        await page.ResetAllSettingsAsync(CancellationToken.None);
+        bool warning = page.HasDataReplacementWarning;
+        bool restart = page.HasRestartRequiredSettings;
+        page.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(page.HasDataReplacementWarning)) { warning = page.HasDataReplacementWarning; }
+            if (args.PropertyName == nameof(page.HasRestartRequiredSettings)) { restart = page.HasRestartRequiredSettings; }
+        };
+        Assert.True(warning);
+        page.ReloadAfterDataImport(new(false, []));
+        Assert.False(warning);
+        Assert.False(restart);
+
+        page.ReloadAfterDataImport(new(false, ["import.warning"]));
+        Assert.True(warning);
+        Assert.False(restart);
+        page.ReloadAfterDataImport(new(true, ["import.restart"]));
+        Assert.False(warning);
+        Assert.True(restart);
+        page.ReloadAfterDataImport(new(false, []));
+        Assert.True(restart);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]

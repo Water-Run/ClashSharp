@@ -1875,7 +1875,7 @@ public sealed partial class SettingsViewModelTests
         store.MainlandChinaFeatureMode = MainlandChinaFeatureMode.FlagReplacementAndTextCompletion;
         store.MainlandChinaUrlBlockingEnabled = false;
 
-        viewModel.ReloadAfterDataImport();
+        viewModel.ReloadAfterDataImport(new(false, []));
 
         Assert.False(viewModel.TrayUseMonochromeInactiveIcon);
         Assert.True(viewModel.IsMainlandChinaDisplayRestartPending);

@@ -232,7 +232,7 @@ public sealed partial class GenerationSettingsAuthorityTests
         network.IgnoreEffects = true;
         await Assert.ThrowsAsync<SettingsRuntimeGroupResetException>(() => page.ResetProxySettingsToDefaultsAsync(CancellationToken.None));
         Assert.True(page.CanRetrySettingsReset);
-        page.ReloadAfterDataImport();
+        page.ReloadAfterDataImport(new(false, []));
         Assert.False(page.CanRetrySettingsReset);
         Assert.False(page.HasOperationError);
     }

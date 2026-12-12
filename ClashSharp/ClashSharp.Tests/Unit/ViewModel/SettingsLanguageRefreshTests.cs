@@ -1,4 +1,7 @@
+using System.Globalization;
+using ClashSharp.ApplicationModel.Settings;
 using ClashSharp.Model;
+using ClashSharp.Service;
 using ClashSharp.Settings;
 using ClashSharp.Strings;
 using ClashSharp.ViewModel;
@@ -7,6 +10,117 @@ namespace ClashSharp.Tests.Unit.ViewModel;
 
 public sealed partial class SettingsViewModelTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LanguageChange_RelocalizesOutstandingErrorWithoutReapplyingTheRejectedPort(bool hasDiagnostic)
+    {
+        LocalizationService language = new() { CurrentLanguage = AppLanguage.English };
+        int attempts = 0;
+        SettingsViewModel page = CreateRuntimeMutationViewModel(new FakeSettingsStore { MixedPort = 10000 },
+            getString: language.GetString,
+            applyNetworkSettingsAsync: (_, _, _) =>
+            {
+                attempts++;
+                return Task.FromException(hasDiagnostic
+                    ? new StableRuntimeDiagnosticException("geo.assets_missing", "private detail")
+                    : new IOException("private detail"));
+            });
+        page.MixedPortValue = 12000;
+        await page.ApplyNetworkSettingsCommand.ExecutionTask!;
+        string displayedError = page.OperationErrorText;
+        string original = displayedError;
+        page.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(page.OperationErrorText)) { displayedError = page.OperationErrorText; }
+        };
+
+        language.CurrentLanguage = AppLanguage.Persian;
+        page.RefreshLocalization();
+
+        Assert.NotEqual(original, displayedError);
+        Assert.Equal(hasDiagnostic ? language.GetString("RuntimeFailure.GeoData") + " [geo.assets_missing]"
+            : language.GetString("Application.UnexpectedError"), displayedError);
+        Assert.True(page.HasOperationError);
+        Assert.Equal(10000, page.MixedPort);
+        Assert.Equal(1, attempts);
+    }
+
+    [Fact]
+    public async Task LanguageChange_RefreshesResetWarningAndRetryWithoutRepeatingTheReset()
+    {
+        LocalizationService language = new() { CurrentLanguage = AppLanguage.English };
+        int replacements = 0;
+        SettingsViewModel page = CreateTestPage(new FakeSettingsStore(), getString: language.GetString,
+            replaceAllSettingsAsync: _ =>
+            {
+                replacements++;
+                return Task.FromResult(new SettingsDataReplacementResult(false, ["warning"]));
+            });
+        page.Load();
+        await page.ResetAllSettingsAsync(CancellationToken.None);
+        string warning = page.DataReplacementWarningText;
+        string retry = page.RetrySettingsResetText;
+        page.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(page.DataReplacementWarningText)) { warning = page.DataReplacementWarningText; }
+            if (args.PropertyName == nameof(page.RetrySettingsResetText)) { retry = page.RetrySettingsResetText; }
+        };
+
+        language.CurrentLanguage = AppLanguage.SimplifiedChinese;
+        page.RefreshLocalization();
+
+        Assert.Equal(language.GetString("Settings.DataReplacement.Warning.Description"), warning);
+        Assert.Equal(language.GetString("Settings.Reset.Retry"), retry);
+        Assert.True(page.HasDataReplacementWarning);
+        Assert.False(page.CanRetrySettingsReset);
+        Assert.Equal(1, replacements);
+    }
+
+    [Fact]
+    public void LanguageChange_RendersTheObservedProxyPathsAndServiceDiagnosticWithoutAnotherProbe()
+    {
+        LocalizationService language = new() { CurrentLanguage = AppLanguage.English };
+        int reads = 0;
+        const string statusKey = "MihomoService.Status.NotDeployed";
+        FakeMihomoServiceController service = new(new(false, false, language.GetString(statusKey))
+        {
+            MessageResourceKey = statusKey,
+            ProvisioningFailureCode = "service.provisioning.association_invalid",
+        });
+        SettingsViewModel page = CreateTestPage(new FakeSettingsStore { MixedPort = 12345 }, getString: language.GetString,
+            mihomoServiceController: service,
+            getProxyInformation: () => { reads++; return new("test.yaml", false, "absent.exe"); });
+        page.Load();
+        string status = page.MihomoServiceStatusText;
+        string diagnostic = page.MihomoServiceDiagnosticText;
+        string entry = page.ProxyLocalEntryText;
+        string config = page.ProxyCoreConfigurationText;
+        string binary = page.ProxyCoreBinaryText;
+        page.PropertyChanged += (_, args) =>
+        {
+            switch (args.PropertyName)
+            {
+                case nameof(page.MihomoServiceStatusText): status = page.MihomoServiceStatusText; break;
+                case nameof(page.MihomoServiceDiagnosticText): diagnostic = page.MihomoServiceDiagnosticText; break;
+                case nameof(page.ProxyLocalEntryText): entry = page.ProxyLocalEntryText; break;
+                case nameof(page.ProxyCoreConfigurationText): config = page.ProxyCoreConfigurationText; break;
+                case nameof(page.ProxyCoreBinaryText): binary = page.ProxyCoreBinaryText; break;
+            }
+        };
+
+        language.CurrentLanguage = AppLanguage.German;
+        page.RefreshLocalization();
+
+        Assert.Equal(language.GetString(statusKey), status);
+        Assert.Equal(language.GetString("RuntimeFailure.Service") + " [service.provisioning.association_invalid]", diagnostic);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, language.GetString("Settings.ProxyInformation.LocalEntry.Format"), 12345), entry);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, language.GetString("Settings.ProxyInformation.CoreConfig.Format"), "test.yaml"), config);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, language.GetString("Settings.ProxyInformation.CoreBinary.Format"),
+            language.GetString("Settings.ProxyInformation.CoreBinary.Missing")), binary);
+        Assert.Equal(1, reads);
+    }
+
     [Theory]
     [InlineData(AppLanguage.SimplifiedChinese)]
     [InlineData(AppLanguage.TraditionalChinese)]

@@ -245,9 +245,10 @@ public sealed partial class ProductionDataGenerationTests
         Assert.Equal(1, store.Promotions);
     }
 
-    private static async Task<UiService.AppSettingsService> StartReplacementFixtureAsync(Fixture fixture, NetworkSurface network)
+    private static async Task<UiService.AppSettingsService> StartReplacementFixtureAsync(
+        Fixture fixture, NetworkSurface network, AppearanceSurface? appearance = null)
     {
-        ConfigureRealRuntime(fixture, new StartupPlatform(), new AppearanceSurface(), network);
+        ConfigureRealRuntime(fixture, new StartupPlatform(), appearance ?? new AppearanceSurface(), network);
         UiService.AppSettingsService settings = new(new Dictionary<string, object>());
         Assert.Equal(StartupStepOutcome.Succeeded, (await fixture.CreateStartupStep(new RuntimeLifetimeRegistry(),
             new UiData.GenerationSamplingRuntime(fixture.Manager), settings).ExecuteAsync(new AppLaunchRequest(""), CancellationToken.None)).Outcome);

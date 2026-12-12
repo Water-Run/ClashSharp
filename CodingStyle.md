@@ -49,6 +49,8 @@ Human-authored repository text uses UTF-8, LF, final newlines, and trimmed trail
 
 Set `Platform=x64` in the formatting process environment when checking the solution so the WinUI design-time build loads successfully. Scope this setting to formatting; Installer Core and Presentation tests use the solution's AnyCPU output directories. A workspace-load warning requires investigation even when `dotnet format` exits successfully.
 
+If diagnostic output lists duplicate WinUI `.g.cs` or `.g.i.cs` files under `obj`, set `EnableWinUIDesignTimeGeneratedXamlCompileItems=false` for the formatting process only. WinUI 2.6.5 can pick up the same generated files from a previous build and from markup compilation. Verify that all solution projects still load and that the diagnostic log contains no further warnings.
+
 ## Modern C# and LINQ
 
 Use C# 14 features when they make an invariant more explicit: collection expressions for fixed snapshots, records for immutable value contracts, property/list patterns and switch expressions for closed state machines, `using`/`await using` declarations for deterministic ownership, and `ArgumentNullException.ThrowIfNull` or equivalent boundary guards. Do not introduce a feature only to shorten code when it obscures authority, lifetime, or diagnostics.

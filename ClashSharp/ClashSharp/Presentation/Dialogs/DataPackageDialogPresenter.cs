@@ -110,7 +110,7 @@ internal sealed class DataPackageDialogPresenter
     /// <summary>Imports a package after scope validation and two explicit overwrite confirmations.</summary>
     /// <returns>True only after the import transaction has completed successfully.</returns>
     public async Task<bool> ImportAsync(XamlRoot xamlRoot,
-        Func<CancellationToken, Task> refreshCommittedData, CancellationToken cancellationToken,
+        Func<SettingsDataReplacementResult, CancellationToken, Task> refreshCommittedData, CancellationToken cancellationToken,
         CancellationToken? completionCancellationToken = null)
     {
         ArgumentNullException.ThrowIfNull(refreshCommittedData);
@@ -191,7 +191,7 @@ internal sealed class DataPackageDialogPresenter
         cancellationToken = completionCancellationToken ?? cancellationToken;
         cancellationToken.ThrowIfCancellationRequested();
         // Publish page and tile state before presenting completion, while the page operation still owns input.
-        await refreshCommittedData(cancellationToken);
+        await refreshCommittedData(result, cancellationToken);
         await ShowImportResultAsync(xamlRoot,
             "Settings.DataImport.Completed",
             result.RequiresRestart ? "Settings.DataReplacement.RestartRequired.Description"

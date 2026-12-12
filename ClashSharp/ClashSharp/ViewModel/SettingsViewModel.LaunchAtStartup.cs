@@ -42,7 +42,7 @@ internal sealed partial class SettingsViewModel
     /// <summary>Applies the latest requested startup registration and coalesces changes made while an update is running.</summary>
     private async Task SynchronizeLaunchAtStartupAsync(CancellationToken cancellationToken)
     {
-        OperationErrorText = string.Empty;
+        SetOperationError(null);
         while (true)
         {
             int requestedRevision = Volatile.Read(ref _launchAtStartupRevision);
@@ -59,7 +59,7 @@ internal sealed partial class SettingsViewModel
                 }
                 catch (Exception projectionFailure) when (!ExceptionGraphClassifier.IsProcessFatal(projectionFailure))
                 {
-                    OperationErrorText = _getString("Application.UnexpectedError");
+                    SetOperationError("Application.UnexpectedError");
                     throw new AggregateException(
                         "Startup application failed and its committed preference could not be displayed.",
                         exception,
@@ -68,7 +68,7 @@ internal sealed partial class SettingsViewModel
 
                 if (!ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
                 {
-                    OperationErrorText = _getString("Application.UnexpectedError");
+                    SetOperationError("Application.UnexpectedError");
                 }
 
                 throw;

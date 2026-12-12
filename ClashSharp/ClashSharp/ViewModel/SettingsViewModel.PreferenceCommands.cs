@@ -131,7 +131,7 @@ internal sealed partial class SettingsViewModel
         try
         {
             OnPropertyChanged(nameof(IsPreferenceInputEnabled));
-            OperationErrorText = string.Empty;
+            SetOperationError(null);
             await apply(cancellationToken);
             PublishPreferenceChanges(snapshot);
         }
@@ -139,7 +139,7 @@ internal sealed partial class SettingsViewModel
         {
             if (!ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
             {
-                OperationErrorText = _getString("Application.UnexpectedError");
+                SetOperationError("Application.UnexpectedError");
             }
             try
             {
@@ -149,7 +149,7 @@ internal sealed partial class SettingsViewModel
             }
             catch (Exception readFailure) when (!ExceptionGraphClassifier.IsProcessFatal(readFailure))
             {
-                OperationErrorText = _getString("Application.UnexpectedError");
+                SetOperationError("Application.UnexpectedError");
                 throw new AggregateException(exception, readFailure);
             }
             throw;
@@ -165,7 +165,7 @@ internal sealed partial class SettingsViewModel
             try { RefreshCommittedRuntimeSettings(); }
             catch (Exception failure) when (!ExceptionGraphClassifier.IsProcessFatal(failure))
             {
-                OperationErrorText = _getString("Application.UnexpectedError");
+                SetOperationError("Application.UnexpectedError");
                 throw;
             }
         }

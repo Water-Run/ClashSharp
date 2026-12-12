@@ -67,6 +67,9 @@ public sealed partial class ProbeApplication : Application
             await CheckTileTogglePatternAsync();
             await CheckTileLayoutControlsAsync();
             await CheckSettingsEditorsAsync();
+            await CheckShellSettingsLanguageAsync();
+            await CheckRepeatedCloseAsync();
+            await CheckProxyGroupSelectionAsync();
             await CheckConnectionsViewportAsync(Path.GetDirectoryName(output)!);
             await CheckTriggersViewportAsync(Path.GetDirectoryName(output)!);
             await CheckLiveSubscriptionAsync();

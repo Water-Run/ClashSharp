@@ -285,14 +285,19 @@ public sealed partial class ProductionDataGenerationTests
         public void AppendLog(string level, string category, string message, string? detail) { }
     }
 
-    private sealed class AppearanceSurface : IAppearanceNativeSettings
+    private sealed class AppearanceSurface(Action<AppLanguage>? applyLanguage = null) : IAppearanceNativeSettings
     {
         private AppLanguage _language = AppLanguage.AutoDetect;
         private AppThemeMode _theme = AppThemeMode.FollowSystem;
         private AccentColorConfiguration _accent = new(AppAccentColorMode.FollowSystem, "#FF0078D4");
         public Action<string>? BeforeApply { get; set; }
         public AppearanceNativeConfiguration CaptureConfiguration() => new(_language, _theme, _accent);
-        public void ApplyLanguage(AppLanguage language) { BeforeApply?.Invoke("language"); _language = language; }
+        public void ApplyLanguage(AppLanguage language)
+        {
+            BeforeApply?.Invoke("language");
+            applyLanguage?.Invoke(language);
+            _language = language;
+        }
         public void ApplyTheme(AppThemeMode theme) { BeforeApply?.Invoke("theme"); _theme = theme; }
         public void ApplyAccent(AccentColorConfiguration accent) { BeforeApply?.Invoke("accent"); _accent = accent; }
     }

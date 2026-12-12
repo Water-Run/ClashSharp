@@ -31,7 +31,7 @@ internal sealed partial class SettingsViewModel
 
     private async Task RefreshMihomoServiceStatusAsync(CancellationToken cancellationToken)
     {
-        OperationErrorText = string.Empty;
+        SetOperationError(null);
         try
         {
             MihomoServiceStatus status = await _mihomoServiceController.RefreshStatusAsync(cancellationToken);
@@ -43,7 +43,7 @@ internal sealed partial class SettingsViewModel
         }
         catch
         {
-            OperationErrorText = _getString("Application.UnexpectedError");
+            SetOperationError("Application.UnexpectedError");
             throw;
         }
     }
@@ -53,13 +53,8 @@ internal sealed partial class SettingsViewModel
     private void SetMihomoServiceStatus(MihomoServiceStatus status)
     {
         _mihomoServiceStatus = status;
-        MihomoServiceStatusText = string.IsNullOrWhiteSpace(status.Message)
-            ? _getString("MihomoService.Status.Unknown")
-            : status.Message;
-        MihomoServiceDiagnosticText = RuntimeFailureDiagnostics.Format(
-            status.ProvisioningFailureCode ?? status.IpcFailureCode,
-            _getString,
-            MihomoServiceStatusText);
+        OnPropertyChanged(nameof(MihomoServiceStatusText));
+        OnPropertyChanged(nameof(MihomoServiceDiagnosticText));
         OnPropertyChanged(nameof(CanToggleTransparentProxy));
     }
 }

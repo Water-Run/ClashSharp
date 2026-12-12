@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using ClashSharp.ApplicationModel.Diagnostics;
@@ -39,23 +38,10 @@ internal sealed partial class SettingsViewModel
     /// <summary>Refreshes proxy information card text from the current settings and runtime paths.</summary>
     public void RefreshProxyInformation()
     {
-        SettingsProxyInformation information = _getProxyInformation();
-        string coreBinaryText = information.IsCoreBinaryAvailable
-            ? information.CoreBinaryPath
-            : _getString("Settings.ProxyInformation.CoreBinary.Missing");
-
-        ProxyLocalEntryText = string.Format(
-            CultureInfo.CurrentCulture,
-            _getString("Settings.ProxyInformation.LocalEntry.Format"),
-            MixedPort);
-        ProxyCoreConfigurationText = string.Format(
-            CultureInfo.CurrentCulture,
-            _getString("Settings.ProxyInformation.CoreConfig.Format"),
-            information.ConfigPath);
-        ProxyCoreBinaryText = string.Format(
-            CultureInfo.CurrentCulture,
-            _getString("Settings.ProxyInformation.CoreBinary.Format"),
-            coreBinaryText);
+        _proxyInformation = _getProxyInformation();
+        OnPropertyChanged(nameof(ProxyLocalEntryText));
+        OnPropertyChanged(nameof(ProxyCoreConfigurationText));
+        OnPropertyChanged(nameof(ProxyCoreBinaryText));
     }
 
     /// <summary>Stages a sampling choice for the application-owned transaction.</summary>
@@ -125,7 +111,7 @@ internal sealed partial class SettingsViewModel
         await _networkSettingsGate.WaitAsync(cancellationToken);
         try
         {
-            OperationErrorText = string.Empty;
+            SetOperationError(null);
             while (true)
             {
                 int requestedRevision = Volatile.Read(ref _networkSettingsRevision);
@@ -158,15 +144,8 @@ internal sealed partial class SettingsViewModel
                     Volatile.Write(
                         ref _appliedNetworkSettingsRevision,
                         Volatile.Read(ref _networkSettingsRevision));
-                    string fallbackMessage = _getString("Application.UnexpectedError");
-                    OperationErrorText = RuntimeFailureDiagnostics.TryExtractCode(
-                        exception,
-                        out string? diagnosticCode)
-                        ? RuntimeFailureDiagnostics.Format(
-                            diagnosticCode,
-                            _getString,
-                            fallbackMessage)
-                        : fallbackMessage;
+                    RuntimeFailureDiagnostics.TryExtractCode(exception, out string? diagnosticCode);
+                    SetOperationError("Application.UnexpectedError", diagnosticCode);
                     throw;
                 }
 
@@ -233,7 +212,7 @@ internal sealed partial class SettingsViewModel
     /// <summary>Awaits the shared transaction and projects its authoritative result without page compensation writes.</summary>
     private async Task SynchronizeConnectionSamplingAsync(CancellationToken cancellationToken)
     {
-        OperationErrorText = string.Empty;
+        SetOperationError(null);
         while (true)
         {
             int requestedRevision = Volatile.Read(ref _connectionSamplingRevision);
@@ -250,7 +229,7 @@ internal sealed partial class SettingsViewModel
                 }
                 catch (Exception projectionFailure) when (!ExceptionGraphClassifier.IsProcessFatal(projectionFailure))
                 {
-                    OperationErrorText = _getString("Application.UnexpectedError");
+                    SetOperationError("Application.UnexpectedError");
                     throw new AggregateException(
                         "Sampling application failed and its committed preferences could not be displayed.",
                         exception,
@@ -259,7 +238,7 @@ internal sealed partial class SettingsViewModel
 
                 if (!ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
                 {
-                    OperationErrorText = _getString("Application.UnexpectedError");
+                    SetOperationError("Application.UnexpectedError");
                 }
 
                 throw;
