@@ -70,22 +70,47 @@ internal static class ReparseSafeFile
         return GetFinalPath(handle);
     }
 
-    /// <summary>Returns the final path of a directory, following links, for comparison with handle paths.</summary>
-    /// <param name="path">Existing directory; links in it or its ancestors are followed.</param>
-    /// <returns>The normalized full path the directory resolves to.</returns>
-    internal static string GetFinalDirectoryPath(string path)
+    /// <summary>Opens a directory itself, never a link target, and keeps it from being renamed or deleted while open.</summary>
+    /// <param name="path">Directory to pin.</param>
+    /// <returns>A handle that shares reading and writing but not deletion; the caller validates and disposes it.</returns>
+    internal static SafeFileHandle OpenDirectoryPinned(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        const uint FileReadAttributes = 0x80;
-        using SafeFileHandle handle = CreateFile(path, FileReadAttributes,
-            (uint)(FileShare.ReadWrite | FileShare.Delete), 0, OpenExisting, FileFlagBackupSemantics, 0);
+        SafeFileHandle handle = CreateFile(path, GenericRead, (uint)FileShare.ReadWrite, 0, OpenExisting,
+            FileFlagBackupSemantics | FileFlagOpenReparsePoint, 0);
         if (handle.IsInvalid)
         {
-            throw new IOException("The directory could not be opened to resolve its path.",
-                new Win32Exception(Marshal.GetLastPInvokeError()));
+            int error = Marshal.GetLastPInvokeError();
+            handle.Dispose();
+            throw new IOException("The directory could not be pinned.", new Win32Exception(error));
         }
 
-        return GetFinalPath(handle);
+        return handle;
+    }
+
+    /// <summary>Expands short (8.3) components of an existing path without resolving links.</summary>
+    /// <param name="path">Existing full path.</param>
+    /// <returns>The path with every component in its long form, normalized like a final handle path.</returns>
+    internal static string GetLongPath(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        char[] buffer = new char[512];
+        while (true)
+        {
+            uint length = GetLongPathName(path, buffer, (uint)buffer.Length);
+            if (length == 0)
+            {
+                throw new IOException("The long form of the path could not be read.",
+                    new Win32Exception(Marshal.GetLastPInvokeError()));
+            }
+
+            if (length < buffer.Length)
+            {
+                return NormalizeWindowsDevicePath(new string(buffer, 0, checked((int)length)));
+            }
+
+            Array.Resize(ref buffer, checked((int)length + 1));
+        }
     }
 
     /// <summary>Returns the number of hard links to the file an open handle refers to.</summary>
@@ -343,6 +368,18 @@ internal static class ReparseSafeFile
         [Out] char[] filePath,
         uint filePathLength,
         uint fileNameNormalized);
+
+    [DllImport(
+        "kernel32.dll",
+        EntryPoint = "GetLongPathNameW",
+        SetLastError = true,
+        CharSet = CharSet.Unicode,
+        ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint GetLongPathName(
+        string shortPath,
+        [Out] char[] longPath,
+        uint longPathLength);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

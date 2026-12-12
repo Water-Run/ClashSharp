@@ -43,8 +43,9 @@ public sealed class ProviderStagingRaceTests
         Assert.Empty(Directory.GetFiles(runtime, "*", SearchOption.AllDirectories));
     }
 
+    /// <summary>A linked ancestor is refused, as the service already refuses it for the configuration file itself.</summary>
     [Fact]
-    public async Task ConfigurationRootUnderALinkedAncestor_IsStillCopied()
+    public async Task ConfigurationRootUnderALinkedAncestor_IsRefused()
     {
         using MihomoServiceTemporaryDirectory temporaryDirectory = new();
         string realParent = Path.Combine(temporaryDirectory.Path, "moved-app-data");
@@ -58,11 +59,64 @@ public sealed class ProviderStagingRaceTests
         Directory.CreateDirectory(runtime);
         MihomoRuntimeAssetStager stager = new(geoDataDirectory: null, sourceAssetRoot: source, protectDirectory: false);
 
-        IReadOnlySet<string> staged = await stager.PrepareAsync(
-            Load(Configuration), Path.Combine(source, "config.yaml"), runtime, CancellationToken.None);
+        MihomoRuntimeAssetException failure = await Assert.ThrowsAsync<MihomoRuntimeAssetException>(() =>
+            stager.PrepareAsync(Load(Configuration), Path.Combine(source, "config.yaml"), runtime, CancellationToken.None));
 
-        string copy = Assert.Single(staged);
-        Assert.Equal(Payload, await File.ReadAllTextAsync(Path.Combine(runtime, copy)));
+        Assert.Equal("provider.path_invalid", failure.ErrorCode);
+        Assert.Empty(Directory.GetFiles(runtime, "*", SearchOption.AllDirectories));
+    }
+
+    /// <summary>Swaps an ancestor of the configuration root for a link to a look-alike tree while providers are staged.</summary>
+    /// <remarks>Whether Windows lets the swap happen or not, SYSTEM must never copy the look-alike's content.</remarks>
+    [Fact]
+    public async Task AncestorSwappedDuringStaging_NeverCopiesOutsideContent()
+    {
+        using MihomoServiceTemporaryDirectory temporaryDirectory = new();
+        string parent = Path.Combine(temporaryDirectory.Path, "generation");
+        string source = Path.Combine(parent, "mihomo");
+        Directory.CreateDirectory(Path.Combine(source, "rules"));
+        await File.WriteAllTextAsync(Path.Combine(source, "rules", "local.yaml"), Payload);
+        string lookAlike = Path.Combine(temporaryDirectory.Path, "look-alike");
+        Directory.CreateDirectory(Path.Combine(lookAlike, "mihomo", "rules"));
+        string outsideContent = new('s', Payload.Length);
+        await File.WriteAllTextAsync(Path.Combine(lookAlike, "mihomo", "rules", "local.yaml"), outsideContent);
+        string runtime = Path.Combine(temporaryDirectory.Path, "runtime");
+        Directory.CreateDirectory(runtime);
+        bool moved = false;
+        MihomoRuntimeAssetStager stager = new(geoDataDirectory: null, sourceAssetRoot: source, protectDirectory: false)
+        {
+            ProviderPathChecked = _ =>
+            {
+                try
+                {
+                    Directory.Move(parent, parent + "-moved");
+                    moved = true;
+                    _ = Directory.CreateSymbolicLink(parent, lookAlike);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    // The pinned root may keep its ancestors from being renamed; that also defeats the swap.
+                }
+            },
+        };
+
+        Exception? failure = await Record.ExceptionAsync(() =>
+            stager.PrepareAsync(Load(Configuration), Path.Combine(source, "config.yaml"), runtime, CancellationToken.None));
+
+        foreach (string copy in Directory.GetFiles(runtime, "*.yaml", SearchOption.AllDirectories))
+        {
+            Assert.NotEqual(outsideContent, await File.ReadAllTextAsync(copy));
+        }
+
+        // Once the original tree moved away, staging must fail; while it stayed, staging must succeed.
+        if (moved)
+        {
+            Assert.NotNull(failure);
+        }
+        else
+        {
+            Assert.Null(failure);
+        }
     }
 
     private static YamlMappingNode Load(string text)

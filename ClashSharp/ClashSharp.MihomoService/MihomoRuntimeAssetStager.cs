@@ -85,7 +85,8 @@ internal sealed class MihomoRuntimeAssetStager
             ?? throw new InvalidDataException("The source configuration root is unavailable.");
         EnsureOrdinaryDirectory(sourceRoot, "configuration asset root");
         EnsureOrdinaryDirectory(runtimeDirectory, "protected runtime root");
-        string? sourceRootFinalPath = null;
+        using SafeFileHandle sourceRootHandle = PinConfigurationRoot(sourceRoot);
+        string sourceRootFinalPath = ReparseSafeFile.GetFinalPathOf(sourceRootHandle);
 
         long copiedProviderBytes = 0;
         foreach ((string sectionName, MihomoServiceIpcProviderKind kind) in new[]
@@ -159,7 +160,6 @@ internal sealed class MihomoRuntimeAssetStager
                 }
 
                 ProviderPathChecked?.Invoke(sourcePath);
-                sourceRootFinalPath ??= ReparseSafeFile.GetFinalDirectoryPath(sourceRoot);
                 using SafeFileHandle sourceHandle = OpenProviderSource(sourcePath, sourceRootFinalPath, providerName);
                 long sourceLength = RandomAccess.GetLength(sourceHandle);
                 copiedProviderBytes = checked(copiedProviderBytes + sourceLength);
@@ -400,13 +400,53 @@ internal sealed class MihomoRuntimeAssetStager
     /// <summary>Test seam: runs after a local provider passed its path checks and before it is opened.</summary>
     internal Action<string>? ProviderPathChecked { get; init; }
 
+    /// <summary>Pins the configuration root for the whole staging pass and proves it is where its name says.</summary>
+    /// <remarks>
+    /// The source configuration chain may hold no reparse point, so the root's final path must equal its
+    /// own full path. The handle denies deletion sharing, so the root cannot be renamed or replaced by a
+    /// link while providers are copied; every provider is then compared with this proven root.
+    /// </remarks>
+    private static SafeFileHandle PinConfigurationRoot(string sourceRoot)
+    {
+        SafeFileHandle handle;
+        string expected;
+        try
+        {
+            handle = ReparseSafeFile.OpenDirectoryPinned(sourceRoot);
+            // Short (8.3) names are expanded; links are not, so a linked ancestor still fails the comparison.
+            expected = ReparseSafeFile.GetLongPath(Path.GetFullPath(sourceRoot));
+        }
+        catch (IOException exception)
+        {
+            throw new MihomoRuntimeAssetException("provider.path_invalid",
+                "The configuration asset root could not be opened: " + exception.Message);
+        }
+
+        try
+        {
+            if ((File.GetAttributes(handle) & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != FileAttributes.Directory
+                || !string.Equals(ReparseSafeFile.GetFinalPathOf(handle), expected, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new MihomoRuntimeAssetException("provider.path_invalid",
+                    "The configuration asset root is not an ordinary directory at its own path.");
+            }
+
+            return handle;
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
+    }
+
     /// <summary>Opens a local provider and proves from the handle what was opened.</summary>
     /// <remarks>
     /// The path checks before this are by name, and the source tree belongs to the user, so another
     /// process of the same user could swap a directory for a junction between those checks and the
     /// open, and the service would copy, as SYSTEM, a file it chose. The handle's final path must stay
-    /// under the final path of the configuration root, which may itself be a link, and the file must be
-    /// an ordinary, singly linked, bounded file. Its bytes are then read from this same handle.
+    /// under the pinned configuration root, and the file must be an ordinary, singly linked, bounded
+    /// file. Its bytes are then read from this same handle.
     /// </remarks>
     private static SafeFileHandle OpenProviderSource(string sourcePath, string sourceRootFinalPath, string providerName)
     {
