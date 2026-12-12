@@ -113,6 +113,10 @@ internal static class MihomoRuntimeConfigurationBuilder
             NeutralizePrivilegedPreferences(managedRoot);
             EnsureTunDnsConfiguration(managedRoot);
         }
+        else
+        {
+            ConfineDnsListenerToLoopback(managedRoot);
+        }
 
         ClashSharp.MihomoService.MihomoServiceConfigurationTrustValidator.AssignUniqueAnchorNames(managedRoot);
         YamlStream managedStream = new(new YamlDocument(managedRoot));
@@ -338,6 +342,44 @@ internal static class MihomoRuntimeConfigurationBuilder
 
                     break;
             }
+        }
+    }
+
+    /// <summary>Keeps a profile DNS listener on the loopback interface, as Clash# does for its proxy listener.</summary>
+    /// <remarks>
+    /// Mihomo binds <c>dns.listen</c> independently of <c>allow-lan</c> and <c>bind-address</c>, so a profile
+    /// could otherwise open a resolver on every interface while Clash# keeps LAN access off. The port is
+    /// kept; an address mihomo could not bind is left for mihomo to reject.
+    /// </remarks>
+    private static void ConfineDnsListenerToLoopback(YamlMappingNode root)
+    {
+        if (!TryGetScalarKeyValue(root, "dns", out YamlNode? dnsNode)
+            || dnsNode is not YamlMappingNode dns)
+        {
+            return;
+        }
+
+        YamlNode? listenKey = dns.Children.Keys.FirstOrDefault(static key =>
+            key is YamlScalarNode { Value: "listen" });
+        if (listenKey is null || dns.Children[listenKey] is not YamlScalarNode { Value: { } address })
+        {
+            return;
+        }
+
+        int separator = address.LastIndexOf(':');
+        if (separator < 0
+            || !int.TryParse(address.AsSpan(separator + 1), NumberStyles.None, CultureInfo.InvariantCulture, out int port)
+            || port is < 1 or > 65535)
+        {
+            return;
+        }
+
+        string host = address[..separator].Trim('[', ']');
+        bool loopback = string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
+            || (System.Net.IPAddress.TryParse(host, out System.Net.IPAddress? ip) && System.Net.IPAddress.IsLoopback(ip));
+        if (!loopback)
+        {
+            dns.Children[listenKey] = PlainScalar(string.Create(CultureInfo.InvariantCulture, $"127.0.0.1:{port}"));
         }
     }
 

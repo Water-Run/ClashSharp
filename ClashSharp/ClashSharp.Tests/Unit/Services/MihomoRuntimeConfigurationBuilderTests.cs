@@ -805,6 +805,31 @@ public sealed class MihomoRuntimeConfigurationBuilderTests
         Assert.Contains("encloses it", failure.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>Verifies a profile DNS listener stays on loopback in system-proxy mode, like the proxy listener.</summary>
+    /// <remarks>Mihomo binds dns.listen independently of allow-lan and bind-address.</remarks>
+    [Theory]
+    [InlineData("0.0.0.0:1053", "127.0.0.1:1053")]
+    [InlineData(":53", "127.0.0.1:53")]
+    [InlineData("'[::]:5353'", "127.0.0.1:5353")]
+    [InlineData("192.0.2.10:53", "127.0.0.1:53")]
+    [InlineData("127.0.0.1:1053", "127.0.0.1:1053")]
+    [InlineData("127.0.0.53:53", "127.0.0.53:53")]
+    [InlineData("'[::1]:53'", "[::1]:53")]
+    [InlineData("localhost:53", "localhost:53")]
+    public void OverrideRuntimeKeys_SystemProxyDnsListener_StaysOnLoopback(string listen, string expected)
+    {
+        string imported = $"proxies: []\nproxy-groups: []\nrules: [MATCH,DIRECT]\ndns:\n  enable: true\n  listen: {listen}\n";
+
+        string output = MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(
+            imported, 7890, ClashSharpMode.RuleTakeover, false, ControllerSecret);
+
+        YamlStream stream = new();
+        stream.Load(new StringReader(output));
+        YamlMappingNode root = (YamlMappingNode)stream.Documents[0].RootNode;
+        YamlMappingNode dns = (YamlMappingNode)root.Children[new YamlScalarNode("dns")];
+        Assert.Equal(expected, ((YamlScalarNode)dns.Children[new YamlScalarNode("listen")]).Value);
+    }
+
     /// <summary>Verifies reused anchor names keep each definition, instead of emitting the second as an alias of the first.</summary>
     /// <remarks>
     /// YAML lets a later anchor reuse a name and aliases bind to the latest definition. YamlDotNet emits
