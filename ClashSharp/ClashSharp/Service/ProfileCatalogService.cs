@@ -138,6 +138,9 @@ public sealed partial class ProfileCatalogService : IProfileCatalog, IAsyncDispo
     /// <summary>Cached catalog document loaded from disk during this service lifetime.</summary>
     private ProfileCatalogDocument? _cachedDocument;
 
+    // Set while the catalog file exists but could not be read; see LoadDocument and SaveDocument.
+    private bool _catalogUnreadable;
+
     /// <summary>Per-link leases span download through durable commit and release idle keys after their last waiter.</summary>
     private readonly ProfileOperationGate _subscriptionUpdateGates = new();
 

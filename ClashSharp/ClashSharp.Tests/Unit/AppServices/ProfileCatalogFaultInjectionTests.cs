@@ -246,6 +246,43 @@ public sealed class ProfileCatalogFaultInjectionTests
         Assert.Contains(harness.Log.Entries, entry => entry.Message.Contains("kept aside", StringComparison.Ordinal));
     }
 
+    /// <summary>Simulates another process holding the catalog without read sharing when the catalog is next read.</summary>
+    /// <remarks>Before, the default catalog served for the failed read was cached, and the next save replaced the real one.</remarks>
+    [Fact]
+    public async Task CatalogHeldByAnotherProcess_IsNeverOverwrittenAndIsReadAgainOnceReleased()
+    {
+        await using CatalogHarness harness = new();
+        using CancellationTokenSource limit = new(TimeSpan.FromSeconds(30));
+        string file = harness.Directory.Combine("input", "committed.yaml");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllTextAsync(file, V1, limit.Token);
+        ProfileImportResult committed = await harness.Service.ImportLocalProfileAsync(file, limit.Token);
+        byte[] catalog = await File.ReadAllBytesAsync(harness.CatalogPath, limit.Token);
+
+        // Delete sharing only: reading fails, yet a rename could still replace the file, so only the catalog's
+        // own refusal keeps it.
+        using (FileStream holder = new(harness.CatalogPath, FileMode.Open, FileAccess.Read, FileShare.Delete))
+        {
+            await harness.ReopenAsync();
+            Assert.DoesNotContain(harness.Service.GetProfiles(), profile => profile.Id == committed.ProfileId);
+            await Assert.ThrowsAnyAsync<Exception>(() =>
+                harness.Service.AddSubscriptionLinkAsync("P", "https://example.invalid/p", limit.Token));
+        }
+
+        Assert.Equal(catalog, await File.ReadAllBytesAsync(harness.CatalogPath, limit.Token));
+
+        // A default served while the file was held is not kept for the next change.
+        using (FileStream holder = new(harness.CatalogPath, FileMode.Open, FileAccess.Read, FileShare.Delete))
+        {
+            await harness.ReopenAsync();
+            Assert.DoesNotContain(harness.Service.GetProfiles(), profile => profile.Id == committed.ProfileId);
+        }
+
+        ProfileSubscriptionLink link = await harness.Service.AddSubscriptionLinkAsync("P", "https://example.invalid/p", limit.Token);
+        Assert.Contains(harness.Service.GetProfiles(), profile => profile.Id == committed.ProfileId);
+        Assert.Contains(harness.Service.GetSubscriptionLinks(), candidate => candidate.Id == link.Id);
+    }
+
     // ----------------------------------------------------------------------- subscription import
 
     [Theory]

@@ -165,6 +165,7 @@ public sealed partial class ProfileCatalogService
         }
 
         bool keptUnreadableCatalogAside = false;
+        _catalogUnreadable = false;
         if (File.Exists(_catalogPath))
         {
             try
@@ -186,7 +187,11 @@ public sealed partial class ProfileCatalogService
             }
             catch (IOException exception)
             {
+                // The file may be intact and only held by another process. Serve a default catalog without
+                // caching it, so the next call reads again, and refuse to save over the file until then.
                 _log.AppendLog("Warning", "Profiles", "Profile catalog file could not be read.", exception.Message);
+                _catalogUnreadable = true;
+                return BuildDefaultDocument(getString);
             }
         }
 
@@ -237,6 +242,11 @@ public sealed partial class ProfileCatalogService
     private void SaveDocument(ProfileCatalogDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
+        // Every save follows a load in the same lock; one that served an uncached default must not replace the file.
+        if (_cachedDocument is null && _catalogUnreadable && File.Exists(_catalogPath))
+        {
+            throw new IOException("The profile catalog could not be read, so it is not overwritten.");
+        }
 
         EnsureCatalogDirectoryExists();
         for (int index = 0; index < document.Profiles.Count; index++)

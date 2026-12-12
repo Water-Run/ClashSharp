@@ -214,18 +214,28 @@ public sealed class CoreConfigurationServiceTests
     }
 
     /// <summary>Simulates a process exit that left transaction copies beside a profile, then the next import of it.</summary>
-    /// <remarks>The copies hold profile text with node credentials and no live transaction owns them.</remarks>
+    /// <remarks>
+    /// Unpromoted copies hold profile text with node credentials and no live transaction owns them. Backups stay:
+    /// after a failed rollback a backup is the last copy of the previous source.
+    /// </remarks>
     [Fact]
-    public async Task ImportProfileConfigurationAsync_RemovesCopiesAnInterruptedImportLeftBehind()
+    public async Task ImportProfileConfigurationAsync_RemovesUnpromotedCopiesAnInterruptedImportLeftBehind_AndKeepsBackups()
     {
         using TempDirectory tempDirectory = new();
         const string profileId = "interrupted-profile";
         WriteCommittedProfile(tempDirectory.Path, profileId, ProfileConfiguration("old-node"));
         string profileDirectory = Path.Combine(tempDirectory.Path, "profiles", profileId);
-        string[] leftovers = ["config.yaml.staging.", "config.yaml.backup.", "config.yaml.runtime-staging.", "config.yaml.runtime-backup."];
-        foreach (string prefix in leftovers)
+        string[] swept = ["config.yaml.staging.", "config.yaml.runtime-staging.", "config.yaml.restore."];
+        string[] kept = ["config.yaml.backup.", "config.yaml.runtime-backup."];
+        List<string> keptNames = [];
+        foreach (string prefix in swept.Concat(kept))
         {
-            File.WriteAllText(Path.Combine(profileDirectory, prefix + Guid.NewGuid().ToString("N")), ProfileConfiguration("secret-node"));
+            string name = prefix + Guid.NewGuid().ToString("N");
+            File.WriteAllText(Path.Combine(profileDirectory, name), ProfileConfiguration("secret-node"));
+            if (kept.Contains(prefix))
+            {
+                keptNames.Add(name);
+            }
         }
 
         CoreConfigurationService service = CreateService(tempDirectory.Path, validator: new FakeCoreConfigurationValidator());
@@ -233,7 +243,9 @@ public sealed class CoreConfigurationServiceTests
             profileId, "Next", ProfileConfiguration("new-node"), CancellationToken.None);
 
         Assert.Equal(ProfileConfiguration("new-node"), File.ReadAllText(result.ConfigPath));
-        Assert.Equal(["config.yaml"], Directory.GetFiles(profileDirectory).Select(Path.GetFileName));
+        Assert.Equal(
+            keptNames.Append("config.yaml").Order(StringComparer.Ordinal),
+            Directory.GetFiles(profileDirectory).Select(path => Path.GetFileName(path)!).Order(StringComparer.Ordinal));
     }
 
     [Fact]

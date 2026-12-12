@@ -56,13 +56,13 @@ public sealed partial class CoreConfigurationService
     /// <summary>Serializes complete import transactions by normalized profile path.</summary>
     private readonly ProfileOperationGate _profileImportGate = new();
 
-    // Transaction copies the profile import paths create beside config.yaml; see SweepInterruptedImportFiles.
+    // Unpromoted copies the profile import paths create beside config.yaml; see SweepInterruptedImportFiles.
+    // Backups are not listed: after a failed rollback one is the last copy of the previous source.
     private static readonly string[] InterruptedImportFilePatterns =
     [
         "config.yaml.staging.*",
-        "config.yaml.backup.*",
         "config.yaml.runtime-staging.*",
-        "config.yaml.runtime-backup.*",
+        "config.yaml.restore.*",
     ];
 
     /// <summary>Absolute directory path for mihomo runtime configuration.</summary>
@@ -345,12 +345,13 @@ public sealed partial class CoreConfigurationService
             GetString("CoreConfiguration.Imported"));
     }
 
-    /// <summary>Deletes staging and backup copies that an interrupted import left in one profile directory.</summary>
+    /// <summary>Deletes unpromoted copies that an interrupted import left in one profile directory.</summary>
     /// <remarks>
-    /// Every import of a profile holds that profile's import gate from staging to cleanup, and both promotion and
-    /// rollback rename a flushed file over <c>config.yaml</c>, so <c>config.yaml</c> is complete at every point, a
-    /// copy left by an earlier process is never the only good copy, and no live transaction owns it. The copies hold profile text with node
-    /// credentials. A file that cannot be removed now is retried by the next import of the profile.
+    /// Every import of a profile holds that profile's import gate from staging to cleanup, so no live transaction
+    /// owns such a copy, and both promotion and rollback rename a flushed file over <c>config.yaml</c>, so an
+    /// unpromoted copy is never the only good one. Backups are kept: when a rollback fails, the backup is the
+    /// last copy of the previous source. The swept copies hold profile text with node credentials. A file that
+    /// cannot be removed now is retried by the next import of the profile.
     /// </remarks>
     /// <param name="profileDirectory">Directory of the profile whose import gate the caller holds.</param>
     private static void SweepInterruptedImportFiles(string profileDirectory)
@@ -516,9 +517,7 @@ public sealed partial class CoreConfigurationService
                 {
                     if (hadCommittedConfiguration)
                     {
-                        // A rename, not a copy over config.yaml: a copy rewrites the file in place, and a crash
-                        // during it would leave a torn configuration while the backup holds the only good copy.
-                        CoreConfigurationFilePromotion.Promote(backupPath, profileConfigPath, CancellationToken.None);
+                        RestoreProfileConfigurationFromBackup(backupPath, profileConfigPath);
                     }
                     else
                     {
@@ -535,6 +534,34 @@ public sealed partial class CoreConfigurationService
         catch (Exception rollbackFailure)
         {
             return rollbackFailure;
+        }
+    }
+
+    /// <summary>Puts the backup's text back in place of <paramref name="profileConfigPath"/> as one rename.</summary>
+    /// <remarks>
+    /// A copy over config.yaml rewrites it in place, and a crash during it would leave a torn configuration
+    /// while the backup holds the only good copy. Renaming the backup itself needs delete access to it, which a
+    /// scanner holding it without delete sharing denies, so the backup is copied, flushed and renamed instead.
+    /// </remarks>
+    private static void RestoreProfileConfigurationFromBackup(string backupPath, string profileConfigPath)
+    {
+        string restorePath = profileConfigPath + ".restore." + Guid.NewGuid().ToString("N");
+        try
+        {
+            File.Copy(backupPath, restorePath, overwrite: false);
+            DurableAtomicFile.FlushToDisk(restorePath);
+            CoreConfigurationFilePromotion.Promote(restorePath, profileConfigPath, CancellationToken.None);
+        }
+        finally
+        {
+            try
+            {
+                DeleteFileIfPresent(restorePath);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Swept by the next import of this profile.
+            }
         }
     }
 

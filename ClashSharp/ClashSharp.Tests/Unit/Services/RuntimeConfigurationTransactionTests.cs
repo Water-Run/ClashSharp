@@ -587,6 +587,54 @@ public sealed partial class RuntimeConfigurationTransactionTests
         }
     }
 
+    /// <summary>Simulates a scanner holding the backup without delete sharing while the source is rolled back.</summary>
+    /// <remarks>Renaming the backup itself would fail and leave the rejected source in place.</remarks>
+    [Fact]
+    public async Task ImportAndApplyProfileConfigurationAsync_RollbackRestoresTheSourceWhileTheBackupIsHeldOpen()
+    {
+        using TempDirectory tempDirectory = new();
+        CoreConfigurationService service = CreateService(tempDirectory.Path, new RecordingValidator());
+        ProfileImportResult imported = await service.ImportProfileConfigurationAsync(
+            "profile-one",
+            "Profile One",
+            ProfileConfiguration("old-node"),
+            CancellationToken.None);
+        string profileDirectory = Path.GetDirectoryName(imported.ConfigPath)!;
+        RecordingRuntime runtime = new();
+        FileStream? scanner = null;
+        runtime.Applying = (_, _, _) =>
+        {
+            scanner ??= new FileStream(
+                Assert.Single(Directory.GetFiles(profileDirectory, "config.yaml.runtime-backup.*")),
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read);
+        };
+        runtime.ApplyFailures.Enqueue(new InvalidOperationException("candidate failed"));
+
+        try
+        {
+            // The backup cannot be deleted while it is held, so the transaction still reports that failure.
+            await Assert.ThrowsAsync<AggregateException>(() =>
+                service.ImportAndApplyProfileConfigurationAsync(
+                    "profile-one",
+                    "Profile One",
+                    ProfileConfiguration("new-node"),
+                    ClashSharpMode.RuleTakeover,
+                    effectiveTunEnabled: false,
+                    mixedPort: 17909,
+                    runtime,
+                    CancellationToken.None));
+
+            Assert.Contains("name: old-node", File.ReadAllText(imported.ConfigPath), StringComparison.Ordinal);
+            Assert.Empty(Directory.GetFiles(profileDirectory, "config.yaml.restore.*"));
+        }
+        finally
+        {
+            scanner?.Dispose();
+        }
+    }
+
     [Fact]
     public async Task ImportAndApplyProfileConfigurationAsync_RuntimeFailure_RestoresPreviousProfileSource()
     {
