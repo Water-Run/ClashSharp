@@ -114,6 +114,7 @@ internal static class MihomoRuntimeConfigurationBuilder
             EnsureTunDnsConfiguration(managedRoot);
         }
 
+        ClashSharp.MihomoService.MihomoServiceConfigurationTrustValidator.AssignUniqueAnchorNames(managedRoot);
         YamlStream managedStream = new(new YamlDocument(managedRoot));
         using StringWriter writer = new(CultureInfo.InvariantCulture);
         // The generated text is parsed again by the semantic validator below. YamlDotNet 18 writes

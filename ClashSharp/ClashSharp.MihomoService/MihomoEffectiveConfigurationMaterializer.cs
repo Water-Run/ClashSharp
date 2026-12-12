@@ -354,11 +354,7 @@ internal sealed class MihomoEffectiveConfigurationMaterializer
 
     private static YamlMappingNode LoadRootMapping(string configurationText)
     {
-        if (!MihomoServiceConfigurationTrustValidator.IsYamlNestingWithinLimit(configurationText))
-        {
-            throw new MihomoServiceConfigurationTrustException(
-                "The source configuration is nested too deeply.");
-        }
+        MihomoServiceConfigurationTrustValidator.RequireSafeYamlEvents(configurationText, "The source configuration");
 
         try
         {
@@ -395,6 +391,7 @@ internal sealed class MihomoEffectiveConfigurationMaterializer
 
     private static byte[] Serialize(YamlMappingNode root)
     {
+        MihomoServiceConfigurationTrustValidator.AssignUniqueAnchorNames(root);
         YamlStream stream = new(new YamlDocument(root));
         using StringWriter writer = new(CultureInfo.InvariantCulture);
         // The staged text is parsed again by the service trust validator. YamlDotNet 18 anchors

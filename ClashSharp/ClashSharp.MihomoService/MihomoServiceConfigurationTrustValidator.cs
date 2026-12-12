@@ -55,6 +55,18 @@ internal static class MihomoServiceConfigurationTrustValidator
 
     private const string RequiredControllerEndpoint = "127.0.0.1:9090";
 
+    // go-yaml decodes these tags without changing the text of a key or string field.
+    private static readonly HashSet<string> CoreSchemaTags = new(StringComparer.Ordinal)
+    {
+        "tag:yaml.org,2002:str",
+        "tag:yaml.org,2002:int",
+        "tag:yaml.org,2002:bool",
+        "tag:yaml.org,2002:float",
+        "tag:yaml.org,2002:null",
+        "tag:yaml.org,2002:seq",
+        "tag:yaml.org,2002:map",
+    };
+
     private static readonly HashSet<string> ForbiddenExternalUiKeys = new(StringComparer.Ordinal)
     {
         "external-ui",
@@ -716,31 +728,92 @@ internal static class MihomoServiceConfigurationTrustValidator
         return components;
     }
 
+    /// <summary>Outcome of <see cref="ScanYamlEvents"/>.</summary>
+    internal enum YamlEventScanResult
+    {
+        /// <summary>The events are within policy; syntax errors are left to the loader.</summary>
+        Accepted,
+
+        /// <summary>Collections nest deeper than <see cref="MaximumYamlNesting"/>.</summary>
+        TooDeep,
+
+        /// <summary>A node carries a tag outside the YAML core schema.</summary>
+        UnsupportedTag,
+
+        /// <summary>An alias refers to a collection that is still open, which would form a cycle.</summary>
+        RecursiveAlias,
+    }
+
     /// <summary>
-    /// Returns whether collection nesting stays within <see cref="MaximumYamlNesting"/>, measured with the
-    /// iterative event parser. The representation-model loader recurses once per level, so a few
-    /// thousand nested flow sequences in a small file overflow the stack and kill the host process.
-    /// Syntax errors are left for the real loader to report.
+    /// Checks the YAML event stream before any node graph is built. The representation-model loader
+    /// recurses once per level, so thousands of nested flow sequences in a small file would overflow
+    /// the stack. Mihomo decodes with go-yaml, which base64-decodes <c>!!binary</c> scalars before it
+    /// matches keys and string fields, while YamlDotNet exposes the encoded text and re-emits the
+    /// tag; a tag outside the core schema would therefore let a key or value escape every policy
+    /// check. An alias to an anchor whose collection is still open builds a cyclic graph whose
+    /// structural hash recurses without bound when the node is a mapping key; go-yaml rejects such
+    /// documents too. Syntax errors are left for the real loader to report.
     /// </summary>
-    internal static bool IsYamlNestingWithinLimit(string configurationText)
+    internal static YamlEventScanResult ScanYamlEvents(string configurationText)
     {
         ArgumentNullException.ThrowIfNull(configurationText);
         int depth = 0;
+        int nextDefinition = 0;
+        Dictionary<string, int> latestDefinitions = new(StringComparer.Ordinal);
+        HashSet<int> openDefinitions = [];
+        Stack<int> openCollections = new();
         try
         {
             Parser parser = new(new StringReader(configurationText));
             while (parser.MoveNext())
             {
-                if (parser.Current is SequenceStart or MappingStart)
+                switch (parser.Current)
                 {
-                    if (++depth > MaximumYamlNesting)
-                    {
-                        return false;
-                    }
-                }
-                else if (parser.Current is SequenceEnd or MappingEnd)
-                {
-                    depth--;
+                    case AnchorAlias alias:
+                        // An alias names the latest definition of its anchor, as in YAML and go-yaml.
+                        if (latestDefinitions.TryGetValue(alias.Value.Value, out int target)
+                            && openDefinitions.Contains(target))
+                        {
+                            return YamlEventScanResult.RecursiveAlias;
+                        }
+
+                        break;
+                    case NodeEvent node:
+                        if (!node.Tag.IsEmpty && !node.Tag.IsNonSpecific && !CoreSchemaTags.Contains(node.Tag.Value))
+                        {
+                            return YamlEventScanResult.UnsupportedTag;
+                        }
+
+                        int definition = -1;
+                        if (!node.Anchor.IsEmpty)
+                        {
+                            definition = nextDefinition++;
+                            latestDefinitions[node.Anchor.Value] = definition;
+                        }
+
+                        if (node is SequenceStart or MappingStart)
+                        {
+                            if (++depth > MaximumYamlNesting)
+                            {
+                                return YamlEventScanResult.TooDeep;
+                            }
+
+                            openCollections.Push(definition);
+                            if (definition >= 0)
+                            {
+                                openDefinitions.Add(definition);
+                            }
+                        }
+
+                        break;
+                    case SequenceEnd or MappingEnd:
+                        depth--;
+                        if (openCollections.TryPop(out int closed) && closed >= 0)
+                        {
+                            openDefinitions.Remove(closed);
+                        }
+
+                        break;
                 }
             }
         }
@@ -748,19 +821,104 @@ internal static class MihomoServiceConfigurationTrustValidator
         {
             // Syntax errors (YamlDotNet also signals some as InvalidOperationException) are reported
             // by the loader that follows, under the caller's own exception contract.
-            return true;
+            return YamlEventScanResult.Accepted;
         }
 
-        return true;
+        return YamlEventScanResult.Accepted;
+    }
+
+    /// <summary>Throws a trust failure naming <paramref name="subject"/> unless <see cref="ScanYamlEvents"/> accepts the text.</summary>
+    /// <param name="configurationText">YAML text that is about to be loaded into a node graph.</param>
+    /// <param name="subject">Capitalized description of the text used in the failure message.</param>
+    internal static void RequireSafeYamlEvents(string configurationText, string subject)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        string? failure = ScanYamlEvents(configurationText) switch
+        {
+            YamlEventScanResult.Accepted => null,
+            YamlEventScanResult.TooDeep => "is nested too deeply.",
+            YamlEventScanResult.UnsupportedTag => "uses a YAML tag outside the core schema.",
+            _ => "contains an alias to a collection that encloses it.",
+        };
+        if (failure is not null)
+        {
+            throw new MihomoServiceConfigurationTrustException($"{subject} {failure}");
+        }
+    }
+
+    /// <summary>Gives every anchored node a distinct anchor name before the graph is emitted without anchor assignment.</summary>
+    /// <remarks>
+    /// YAML lets a later anchor reuse an earlier name, and an alias refers to the latest definition.
+    /// YamlDotNet's emitter chooses between an anchor and an alias by name alone, so a reused name
+    /// would turn the second definition, and every alias to it, into a reference to the first node.
+    /// Renaming keeps every reference on the node it was loaded with. The traversal tracks visited
+    /// nodes, and <see cref="ScanYamlEvents"/> has already excluded cycles.
+    /// </remarks>
+    /// <param name="root">Root of a loaded graph that is about to be saved.</param>
+    internal static void AssignUniqueAnchorNames(YamlNode root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        HashSet<YamlNode> visited = new(ReferenceEqualityComparer.Instance);
+        List<YamlNode> anchored = [];
+        Stack<YamlNode> pending = new();
+        pending.Push(root);
+        while (pending.TryPop(out YamlNode? node))
+        {
+            if (!visited.Add(node))
+            {
+                continue;
+            }
+
+            if (!node.Anchor.IsEmpty)
+            {
+                anchored.Add(node);
+            }
+
+            switch (node)
+            {
+                case YamlMappingNode mapping:
+                    foreach ((YamlNode key, YamlNode value) in mapping.Children)
+                    {
+                        pending.Push(key);
+                        pending.Push(value);
+                    }
+
+                    break;
+                case YamlSequenceNode sequence:
+                    foreach (YamlNode child in sequence.Children)
+                    {
+                        pending.Push(child);
+                    }
+
+                    break;
+            }
+        }
+
+        HashSet<string> names = new(anchored.Select(static node => node.Anchor.Value), StringComparer.Ordinal);
+        HashSet<string> claimed = new(StringComparer.Ordinal);
+        foreach (YamlNode node in anchored)
+        {
+            string name = node.Anchor.Value;
+            if (claimed.Add(name))
+            {
+                continue;
+            }
+
+            int suffix = 2;
+            string replacement;
+            do
+            {
+                replacement = string.Create(CultureInfo.InvariantCulture, $"{name}-{suffix++}");
+            }
+            while (names.Contains(replacement) || !claimed.Add(replacement));
+
+            node.Anchor = new AnchorName(replacement);
+        }
     }
 
     private static YamlMappingNode LoadUniqueRoot(string configurationText)
     {
-        if (!IsYamlNestingWithinLimit(configurationText))
-        {
-            throw new MihomoServiceConfigurationTrustException(
-                "The staged mihomo configuration is nested too deeply.");
-        }
+        RequireSafeYamlEvents(configurationText, "The staged mihomo configuration");
 
         YamlStream stream = new();
         try

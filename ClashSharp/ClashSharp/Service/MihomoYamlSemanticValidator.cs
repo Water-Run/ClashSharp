@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using ClashSharp.MihomoService;
 using ClashSharp.Model;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
@@ -221,6 +222,21 @@ internal static class MihomoYamlSemanticValidator
         string parameterName)
     {
         ArgumentNullException.ThrowIfNull(configurationText);
+
+        // Shared with the LocalSystem service: mihomo decodes tags such as !!binary before matching
+        // keys, so a tagged key would slip past every check below, and a recursive alias used as a
+        // mapping key overflows the stack while the loader hashes it. Depth is enforced by the parser.
+        switch (MihomoServiceConfigurationTrustValidator.ScanYamlEvents(configurationText))
+        {
+            case MihomoServiceConfigurationTrustValidator.YamlEventScanResult.UnsupportedTag:
+                throw new ArgumentException(
+                    "Mihomo configuration uses a YAML tag outside the core schema.",
+                    parameterName);
+            case MihomoServiceConfigurationTrustValidator.YamlEventScanResult.RecursiveAlias:
+                throw new ArgumentException(
+                    "Mihomo configuration contains an alias to a collection that encloses it.",
+                    parameterName);
+        }
 
         YamlStream stream = new();
         try

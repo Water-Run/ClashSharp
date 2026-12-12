@@ -77,8 +77,73 @@ public sealed class ValidatorHostileInputTests
         string AtDepth(int totalDepth) => MihomoServiceTestSupport.BuildManagedServiceConfiguration(
             "mixed-port: 7890\nx: " + new string('[', totalDepth - 1) + new string(']', totalDepth - 1) + "\n");
 
-        Assert.True(MihomoServiceConfigurationTrustValidator.IsYamlNestingWithinLimit(AtDepth(limit)));
-        Assert.False(MihomoServiceConfigurationTrustValidator.IsYamlNestingWithinLimit(AtDepth(limit + 1)));
+        Assert.Equal(
+            MihomoServiceConfigurationTrustValidator.YamlEventScanResult.Accepted,
+            MihomoServiceConfigurationTrustValidator.ScanYamlEvents(AtDepth(limit)));
+        Assert.Equal(
+            MihomoServiceConfigurationTrustValidator.YamlEventScanResult.TooDeep,
+            MihomoServiceConfigurationTrustValidator.ScanYamlEvents(AtDepth(limit + 1)));
+    }
+
+    /// <summary>Verifies the event scan follows YAML alias binding: only a collection that is still open makes an alias recursive.</summary>
+    [Theory]
+    [InlineData("a: &k [1]\nb: *k\n", "Accepted")]
+    [InlineData("a: &k [&k x, *k]\n", "Accepted")]
+    [InlineData("a: &k [1]\nb: [&k [2], *k]\n", "Accepted")]
+    [InlineData("a: &k [*k]\n", "RecursiveAlias")]
+    [InlineData("? &k [*k]\n: v\n", "RecursiveAlias")]
+    [InlineData("a: &k {b: [{c: *k}]}\n", "RecursiveAlias")]
+    [InlineData("a: &k [1]\nb: &k [*k]\n", "RecursiveAlias")]
+    [InlineData("a: !!str x\nb: ! y\nc: !!int 1\nd: !!bool true\ne: !!float 1.5\nf: !!null ~\ng: !!seq []\nh: !!map {}\n", "Accepted")]
+    [InlineData("a: !!binary eA==\n", "UnsupportedTag")]
+    [InlineData("!!binary eA==: v\n", "UnsupportedTag")]
+    [InlineData("a: !!timestamp 2026-12-12\n", "UnsupportedTag")]
+    [InlineData("a: !!set {x: ~}\n", "UnsupportedTag")]
+    [InlineData("a: !local x\n", "UnsupportedTag")]
+    [InlineData("%TAG !e! tag:yaml.org,2002:\n---\na: !e!binary eA==\n", "UnsupportedTag")]
+    public void EventScan_ClassifiesAliasesAndTagsLikeMihomo(string text, string expected)
+    {
+        Assert.Equal(
+            Enum.Parse<MihomoServiceConfigurationTrustValidator.YamlEventScanResult>(expected),
+            MihomoServiceConfigurationTrustValidator.ScanYamlEvents(text));
+    }
+
+    /// <summary>Verifies a self-containing mapping key is refused as untrusted instead of overflowing the LocalSystem stack.</summary>
+    [Theory]
+    [InlineData("? &k [*k]\n: v\n")]
+    [InlineData("? &k {a: [*k]}\n: v\n")]
+    [InlineData("proxies:\n  - ? &k [*k]\n    : v\n")]
+    public void RecursiveAliasKey_IsRejectedAsUntrusted(string fragment)
+    {
+        string text = MihomoServiceTestSupport.BuildManagedServiceConfiguration(Baseline + fragment);
+
+        MihomoServiceConfigurationTrustException failure = Assert.Throws<MihomoServiceConfigurationTrustException>(
+            () => MihomoServiceConfigurationTrustValidator.ValidatePolicyText(text));
+        Assert.Contains("encloses it", failure.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Verifies reused anchor names survive the emit-without-assignment round trip with every definition intact.</summary>
+    [Fact]
+    public void AssignUniqueAnchorNames_KeepsEachDefinitionAndItsAliases()
+    {
+        const string Text = "a: &n {name: A}\nb: &n {name: B}\nc: *n\nd: &n-2 {name: C}\ne: *n-2\n";
+        YamlStream loaded = new();
+        loaded.Load(new StringReader(Text));
+        YamlMappingNode root = (YamlMappingNode)loaded.Documents[0].RootNode;
+
+        MihomoServiceConfigurationTrustValidator.AssignUniqueAnchorNames(root);
+        using StringWriter writer = new();
+        new YamlStream(new YamlDocument(root)).Save(writer, assignAnchors: false);
+        YamlStream reloaded = new();
+        reloaded.Load(new StringReader(writer.ToString()));
+        YamlMappingNode result = (YamlMappingNode)reloaded.Documents[0].RootNode;
+
+        string NameOf(string key) => ((YamlScalarNode)((YamlMappingNode)result.Children[new YamlScalarNode(key)])
+            .Children[new YamlScalarNode("name")]).Value!;
+        string[] keys = ["a", "b", "c", "d", "e"];
+        Assert.Equal(["A", "B", "B", "C", "C"], keys.Select(NameOf));
+        Assert.Same(result.Children[new YamlScalarNode("b")], result.Children[new YamlScalarNode("c")]);
+        Assert.Same(result.Children[new YamlScalarNode("d")], result.Children[new YamlScalarNode("e")]);
     }
 
     [Fact]

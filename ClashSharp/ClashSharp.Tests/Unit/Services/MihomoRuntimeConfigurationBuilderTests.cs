@@ -748,6 +748,98 @@ public sealed class MihomoRuntimeConfigurationBuilderTests
         Assert.DoesNotContain("\n- {&", output, StringComparison.Ordinal);
     }
 
+    /// <summary>Verifies a key mihomo would decode from !!binary cannot slip past the application-owned key overlay.</summary>
+    /// <remarks>
+    /// go-yaml base64-decodes !!binary before matching keys, while YamlDotNet keeps the encoded text,
+    /// so "!!binary ZXh0ZXJuYWwtY29udHJvbGxlcg==" is the controller key to mihomo but an unknown key here.
+    /// </remarks>
+    [Theory]
+    [InlineData(false, "!!binary ZXh0ZXJuYWwtY29udHJvbGxlcg==: 0.0.0.0:9090")]
+    [InlineData(true, "!!binary ZXh0ZXJuYWwtY29udHJvbGxlci11bml4: C:/Windows/Temp/x.sock")]
+    [InlineData(false, "!<tag:yaml.org,2002:binary> bGlzdGVuZXJz: []")]
+    [InlineData(true, "dns:\n  enable: true\n  !!binary bGlzdGVu: 0.0.0.0:53")]
+    [InlineData(false, "proxies:\n  - name: a\n    type: ss\n    server: !!binary MTI3LjAuMC4x\n    port: 1")]
+    [InlineData(false, "x-note: !!timestamp 2026-12-12")]
+    public void OverrideRuntimeKeys_TagOutsideTheCoreSchema_IsRejected(bool transparentProxyEnabled, string fragment)
+    {
+        string imported = "proxies: []\nproxy-groups: []\nrules: [MATCH,DIRECT]\n" + fragment + "\n";
+
+        ArgumentException failure = Assert.ThrowsAny<ArgumentException>(() =>
+            MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(
+                imported, 7890, ClashSharpMode.RuleTakeover, transparentProxyEnabled, ControllerSecret));
+
+        Assert.Contains("core schema", failure.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Verifies core-schema and non-specific tags, which go-yaml decodes without changing text, stay accepted.</summary>
+    [Fact]
+    public void OverrideRuntimeKeys_CoreSchemaTags_AreAccepted()
+    {
+        const string Imported = "proxies:\n  - {name: !!str a, type: ss, server: ! example.invalid, port: !!int 8388, udp: !!bool true}\n"
+            + "proxy-groups: !!seq []\nrules: [MATCH,DIRECT]\n";
+
+        string output = MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(
+            Imported, 7890, ClashSharpMode.RuleTakeover, false, ControllerSecret);
+
+        Assert.True(HasRootKey(output, "proxies"));
+    }
+
+    /// <summary>Verifies an alias to its own enclosing collection is refused instead of overflowing the stack.</summary>
+    /// <remarks>
+    /// YamlDotNet registers an anchor when its collection starts, so "&amp;k [*k]" contains itself, and
+    /// hashing it as a mapping key recursed until the process crashed. go-yaml rejects these documents.
+    /// </remarks>
+    [Theory]
+    [InlineData("? &k [*k]\n: v\n")]
+    [InlineData("? &k {a: [b, *k]}\n: v\n")]
+    [InlineData("x: &k [*k]\n")]
+    [InlineData("x: &k {a: {b: *k}}\n")]
+    public void OverrideRuntimeKeys_RecursiveAlias_IsRejectedWithoutCrashing(string fragment)
+    {
+        string imported = "proxies: []\nproxy-groups: []\nrules: [MATCH,DIRECT]\n" + fragment;
+
+        ArgumentException failure = Assert.ThrowsAny<ArgumentException>(() =>
+            MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(
+                imported, 7890, ClashSharpMode.RuleTakeover, false, ControllerSecret));
+
+        Assert.Contains("encloses it", failure.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Verifies reused anchor names keep each definition, instead of emitting the second as an alias of the first.</summary>
+    /// <remarks>
+    /// YAML lets a later anchor reuse a name and aliases bind to the latest definition. YamlDotNet emits
+    /// an alias whenever an anchor name repeats, which used to turn group B into a second copy of A.
+    /// </remarks>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OverrideRuntimeKeys_ReusedAnchorNames_PreserveEveryDefinition(bool transparentProxyEnabled)
+    {
+        const string Imported = """
+            proxies:
+              - &n {name: A, type: ss, server: 192.0.2.1, port: 1, cipher: aes-128-gcm, password: x}
+              - &n {name: B, type: ss, server: 192.0.2.2, port: 2, cipher: aes-128-gcm, password: y}
+            proxy-groups:
+              - {name: G, type: select, proxies: [A, B]}
+            x-latest: *n
+            rules:
+              - MATCH,G
+            """;
+
+        string output = MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(
+            Imported, 7890, ClashSharpMode.RuleTakeover, transparentProxyEnabled, ControllerSecret);
+
+        YamlStream stream = new();
+        stream.Load(new StringReader(output));
+        YamlMappingNode root = (YamlMappingNode)stream.Documents[0].RootNode;
+        YamlSequenceNode proxies = (YamlSequenceNode)root.Children[new YamlScalarNode("proxies")];
+        string[] names = [.. proxies.Children.Select(node =>
+            ((YamlScalarNode)((YamlMappingNode)node).Children[new YamlScalarNode("name")]).Value!)];
+        Assert.Equal(["A", "B"], names);
+        YamlMappingNode latest = (YamlMappingNode)root.Children[new YamlScalarNode("x-latest")];
+        Assert.Equal("B", ((YamlScalarNode)latest.Children[new YamlScalarNode("name")]).Value);
+    }
+
     private static int CountLines(string configuration, string expectedLine)
     {
         return configuration.Split('\n').Count(line => StringComparer.Ordinal.Equals(line, expectedLine));

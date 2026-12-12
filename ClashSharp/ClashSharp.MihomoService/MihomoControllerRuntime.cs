@@ -84,11 +84,7 @@ internal sealed record MihomoRuntimeConfigurationPlan(
                 exception);
         }
 
-        if (!MihomoServiceConfigurationTrustValidator.IsYamlNestingWithinLimit(text))
-        {
-            throw new MihomoServiceConfigurationTrustException(
-                "The readiness plan source is nested too deeply.");
-        }
+        MihomoServiceConfigurationTrustValidator.RequireSafeYamlEvents(text, "The readiness plan source");
 
         try
         {

@@ -22,6 +22,7 @@ public sealed class TrustValidatorPolicyContractTests
         ["ForbiddenLocalCredentialKeys"] = PolicyKind.ForbiddenAtAnyDepth,
         ["RequiredTunKeys"] = PolicyKind.ExactTunKeySet,
         ["ProviderSectionKeys"] = PolicyKind.ProviderSections,
+        ["CoreSchemaTags"] = PolicyKind.AllowedTags,
     };
 
     private enum PolicyKind
@@ -30,6 +31,7 @@ public sealed class TrustValidatorPolicyContractTests
         ForbiddenAtAnyDepth,
         ExactTunKeySet,
         ProviderSections,
+        AllowedTags,
     }
 
     /// <summary>Gets one row per (key, value shape) of every root-level forbidden set.</summary>
@@ -116,6 +118,11 @@ public sealed class TrustValidatorPolicyContractTests
         ["explicit-key-indicator"] = key => $"? {key}\n: unsafe\n",
         ["anchored-value"] = key => $"{key}: &x unsafe\n",
         ["tagged-key"] = key => $"!!str {key}: unsafe\n",
+        ["non-specific-tagged-key"] = key => $"! {key}: unsafe\n",
+        // go-yaml base64-decodes !!binary before matching keys, so the encoded spelling is the real key.
+        ["binary-tagged-key"] = key => $"!!binary {Base64(key)}: unsafe\n",
+        ["verbatim-binary-tagged-key"] = key => $"!<tag:yaml.org,2002:binary> {Base64(key)}: unsafe\n",
+        ["binary-tagged-quoted-key"] = key => $"!!binary \"{Base64(key)}\": unsafe\n",
         ["crlf-line-ending"] = key => $"{key}: unsafe\r\n",
         ["trailing-comment"] = key => $"{key}: unsafe # allowed by nobody\n",
         ["anchor-key-alias"] = key => $"alias-source: &k {key}\n*k : unsafe\n",
@@ -151,6 +158,46 @@ public sealed class TrustValidatorPolicyContractTests
         Assert.Equal(forbidden.Count, forbidden.Distinct(StringComparer.Ordinal).Count());
         Assert.All(forbidden, key => Assert.False(string.IsNullOrWhiteSpace(key)));
         Assert.All(forbidden, key => Assert.Equal(key.Trim(), key));
+    }
+
+    /// <summary>Verifies every allowed tag is accepted on keys and values of its own kind, so the allowlist matches the scan.</summary>
+    [Fact]
+    public void AllowedTags_AreAcceptedOnKeysAndValues()
+    {
+        Dictionary<string, string> sampleValues = new(StringComparer.Ordinal)
+        {
+            ["tag:yaml.org,2002:str"] = "text",
+            ["tag:yaml.org,2002:int"] = "1",
+            ["tag:yaml.org,2002:bool"] = "true",
+            ["tag:yaml.org,2002:float"] = "1.5",
+            ["tag:yaml.org,2002:null"] = "~",
+            ["tag:yaml.org,2002:seq"] = "[a]",
+            ["tag:yaml.org,2002:map"] = "{a: 1}",
+        };
+        string[] allowed = [.. KeysOf(PolicyKind.AllowedTags)];
+        Assert.Equal(sampleValues.Keys.Order(StringComparer.Ordinal), allowed.Order(StringComparer.Ordinal));
+
+        foreach (string tag in allowed)
+        {
+            Validate(Managed(BaseMixedPort + $"x-note: !<{tag}> {sampleValues[tag]}\n"));
+        }
+
+        Validate(Managed(BaseMixedPort + "!<tag:yaml.org,2002:str> x-note: v\n"));
+        Validate(Managed(BaseMixedPort + "! x-note: v\n"));
+    }
+
+    [Theory]
+    [InlineData("x-note: !!binary eA==\n")]
+    [InlineData("!!binary eC1ub3Rl: v\n")]
+    [InlineData("x-note: !!timestamp 2026-12-12\n")]
+    [InlineData("x-note: !!omap [{a: 1}]\n")]
+    [InlineData("x-note: !local v\n")]
+    [InlineData("!!merge x-note: v\n")]
+    public void TagOutsideTheCoreSchema_IsRejectedAnywhere(string fragment)
+    {
+        MihomoServiceConfigurationTrustException failure = Assert.Throws<MihomoServiceConfigurationTrustException>(
+            () => Validate(Managed(BaseMixedPort + fragment)));
+        Assert.Contains("core schema", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -656,6 +703,8 @@ public sealed class TrustValidatorPolicyContractTests
         return MihomoServiceTestSupport.BuildManagedServiceConfiguration(content);
     }
 
+    private static string Base64(string text) => Convert.ToBase64String(Encoding.UTF8.GetBytes(text));
+
     private static IEnumerable<FieldInfo> PolicySetFields()
     {
         return typeof(MihomoServiceConfigurationTrustValidator)
@@ -690,6 +739,7 @@ public sealed class TrustValidatorPolicyContractTests
             ["sequence-of-sequences"] = Managed(BaseMixedPort + $"outer:\n  - - - {{{k}: v}}\n"),
             ["inside-provider"] = Managed(BaseMixedPort + $"proxy-providers:\n  p:\n    type: inline\n    {k}: v\n"),
             ["quoted-key"] = Managed(BaseMixedPort + $"outer:\n  \"{k}\": v\n"),
+            ["binary-tagged-key"] = Managed(BaseMixedPort + $"outer:\n  !!binary {Base64(k)}: v\n"),
             ["null-valued"] = Managed(BaseMixedPort + $"outer:\n  {k}:\n"),
             ["mapping-valued"] = Managed(BaseMixedPort + $"outer:\n  {k}:\n    sub: 1\n"),
         };
