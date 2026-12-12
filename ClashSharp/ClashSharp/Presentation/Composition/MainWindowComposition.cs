@@ -317,7 +317,7 @@ internal sealed class MainWindowComposition
         {
             SessionEndProxyRestoration.Run(
                 () => _settings.RestoreProxyOnExit,
-                _windowsProxy.RestoreOwnedProxy,
+                _windowsProxy.RestoreOwnedProxyForEndingSession,
                 failure => _logs.AppendLog(
                     "Warning",
                     "ProxyRecovery",

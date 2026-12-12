@@ -38,6 +38,9 @@ public sealed class WindowsProxyService
     /// <summary>Synchronization object guarding registry writes for this service lifetime.</summary>
     private readonly object _syncLock = new();
 
+    // Set once WM_ENDSESSION restored the proxy; guarded by _syncLock. See RestoreOwnedProxyForEndingSession.
+    private bool _sessionEnding;
+
     private readonly IWindowsProxyRegistryStore _registry;
 
     private readonly IWindowsProxyMutationJournalStore _mutationJournal;
@@ -119,6 +122,11 @@ public sealed class WindowsProxyService
 
         lock (_syncLock)
         {
+            if (_sessionEnding)
+            {
+                throw new InvalidOperationException("The Windows session is ending; the system proxy is not enabled again.");
+            }
+
             WindowsProxyRegistrySnapshot current = _registry.Read();
             WindowsProxyMutationJournal? existing = _mutationJournal.Read();
             WindowsProxyRegistrySnapshot baseline = existing is null
@@ -208,6 +216,21 @@ public sealed class WindowsProxyService
     {
         lock (_syncLock)
         {
+            WindowsProxyOwnershipRestorer.Restore(_registry, _mutationJournal);
+        }
+    }
+
+    /// <summary>Restores the owned proxy and refuses to enable it again for the rest of this process.</summary>
+    /// <remarks>
+    /// Windows terminates the process soon after WM_ENDSESSION. A mode change already in flight, such as a
+    /// scheduled subscription apply, could otherwise enable the proxy again after this restore, leaving WinINet
+    /// pointing at a core that dies with the process.
+    /// </remarks>
+    internal void RestoreOwnedProxyForEndingSession()
+    {
+        lock (_syncLock)
+        {
+            _sessionEnding = true;
             WindowsProxyOwnershipRestorer.Restore(_registry, _mutationJournal);
         }
     }

@@ -26,6 +26,22 @@ public sealed class WindowsProxyServiceTests
         Assert.True(BypassesProxy(registry.Current.ProxyOverride.Value!, host), host);
     }
 
+    /// <summary>Simulates a mode change still in flight when Windows ends the session and the proxy was restored.</summary>
+    /// <remarks>The process ends soon; enabling the proxy again would leave WinINet pointing at a core that dies with it.</remarks>
+    [Fact]
+    public void EnableProxy_AfterTheSessionEndRestore_IsRefusedAndTheRestoredValuesStay()
+    {
+        FakeWindowsProxyRegistryStore registry = new(Snapshot(false, null, null, null));
+        WindowsProxyService service = new(registry, new FakeWindowsProxyMutationJournalStore());
+        service.EnableProxy("127.0.0.1:19090");
+
+        service.RestoreOwnedProxyForEndingSession();
+
+        Assert.False(registry.Current.ProxyEnable.Value == 1);
+        Assert.Throws<InvalidOperationException>(() => service.EnableProxy("127.0.0.1:19090"));
+        Assert.False(registry.Current.ProxyEnable.Value == 1);
+    }
+
     /// <summary>A routable address must not be swallowed by the loopback entries.</summary>
     [Theory]
     [InlineData("128.0.0.1")]
