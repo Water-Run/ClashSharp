@@ -61,6 +61,48 @@ internal static class ReparseSafeFile
         }
     }
 
+    /// <summary>Returns the path Windows resolved for an open handle, without the device prefix.</summary>
+    /// <param name="handle">Open handle to a file or directory.</param>
+    /// <returns>The normalized full path of the object the handle refers to.</returns>
+    internal static string GetFinalPathOf(SafeFileHandle handle)
+    {
+        ArgumentNullException.ThrowIfNull(handle);
+        return GetFinalPath(handle);
+    }
+
+    /// <summary>Returns the final path of a directory, following links, for comparison with handle paths.</summary>
+    /// <param name="path">Existing directory; links in it or its ancestors are followed.</param>
+    /// <returns>The normalized full path the directory resolves to.</returns>
+    internal static string GetFinalDirectoryPath(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        const uint FileReadAttributes = 0x80;
+        using SafeFileHandle handle = CreateFile(path, FileReadAttributes,
+            (uint)(FileShare.ReadWrite | FileShare.Delete), 0, OpenExisting, FileFlagBackupSemantics, 0);
+        if (handle.IsInvalid)
+        {
+            throw new IOException("The directory could not be opened to resolve its path.",
+                new Win32Exception(Marshal.GetLastPInvokeError()));
+        }
+
+        return GetFinalPath(handle);
+    }
+
+    /// <summary>Returns the number of hard links to the file an open handle refers to.</summary>
+    /// <param name="handle">Open handle to a file.</param>
+    /// <returns>The link count reported by the file system.</returns>
+    internal static uint GetLinkCount(SafeFileHandle handle)
+    {
+        ArgumentNullException.ThrowIfNull(handle);
+        if (!GetFileInformationByHandle(handle, out ByHandleFileInformation information))
+        {
+            throw new IOException("The file link count could not be read.",
+                new Win32Exception(Marshal.GetLastPInvokeError()));
+        }
+
+        return information.NumberOfLinks;
+    }
+
     public static SafeFileHandle OpenWriteLock(string path) =>
         Open(
             path,
@@ -301,5 +343,34 @@ internal static class ReparseSafeFile
         [Out] char[] filePath,
         uint filePathLength,
         uint fileNameNormalized);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFileInformationByHandle(
+        SafeFileHandle file,
+        out ByHandleFileInformation information);
 #pragma warning restore SYSLIB1054
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ByHandleFileInformation
+    {
+        internal uint FileAttributes;
+        internal FileTime CreationTime;
+        internal FileTime LastAccessTime;
+        internal FileTime LastWriteTime;
+        internal uint VolumeSerialNumber;
+        internal uint FileSizeHigh;
+        internal uint FileSizeLow;
+        internal uint NumberOfLinks;
+        internal uint FileIndexHigh;
+        internal uint FileIndexLow;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FileTime
+    {
+        internal uint LowDateTime;
+        internal uint HighDateTime;
+    }
 }

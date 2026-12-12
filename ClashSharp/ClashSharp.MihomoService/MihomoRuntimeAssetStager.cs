@@ -2,7 +2,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ClashSharp.Infrastructure.Data;
 using ClashSharp.ServiceProtocol;
+using Microsoft.Win32.SafeHandles;
 using YamlDotNet.RepresentationModel;
 
 namespace ClashSharp.MihomoService;
@@ -83,6 +85,7 @@ internal sealed class MihomoRuntimeAssetStager
             ?? throw new InvalidDataException("The source configuration root is unavailable.");
         EnsureOrdinaryDirectory(sourceRoot, "configuration asset root");
         EnsureOrdinaryDirectory(runtimeDirectory, "protected runtime root");
+        string? sourceRootFinalPath = null;
 
         long copiedProviderBytes = 0;
         foreach ((string sectionName, MihomoServiceIpcProviderKind kind) in new[]
@@ -139,11 +142,11 @@ internal sealed class MihomoRuntimeAssetStager
                     $"provider '{providerName}'");
                 string[] components = MihomoServiceConfigurationTrustValidator
                     .ValidateProviderRelativePath(sourceRelativePath);
-                FileInfo source;
+                string sourcePath;
                 try
                 {
-                    string sourcePath = ResolveUnderRoot(sourceRoot, components);
-                    source = RequireOrdinaryFile(
+                    sourcePath = ResolveUnderRoot(sourceRoot, components);
+                    _ = RequireOrdinaryFile(
                         sourcePath,
                         MaximumProviderBytes,
                         $"file provider '{providerName}'");
@@ -155,7 +158,11 @@ internal sealed class MihomoRuntimeAssetStager
                         exception.Message);
                 }
 
-                copiedProviderBytes = checked(copiedProviderBytes + source.Length);
+                ProviderPathChecked?.Invoke(sourcePath);
+                sourceRootFinalPath ??= ReparseSafeFile.GetFinalDirectoryPath(sourceRoot);
+                using SafeFileHandle sourceHandle = OpenProviderSource(sourcePath, sourceRootFinalPath, providerName);
+                long sourceLength = RandomAccess.GetLength(sourceHandle);
+                copiedProviderBytes = checked(copiedProviderBytes + sourceLength);
                 if (copiedProviderBytes > MaximumProviderAggregateBytes)
                 {
                     throw new MihomoRuntimeAssetException(
@@ -168,14 +175,17 @@ internal sealed class MihomoRuntimeAssetStager
                     runtimeDirectory,
                     relativeTargetPath);
                 PrepareOwnedDirectory(Path.GetDirectoryName(targetPath)!);
-                await CopyVerifiedFileAsync(
-                        source.FullName,
-                        targetPath,
-                        source.Length,
-                        expectedHash: null,
-                        validationErrorCode: "provider.asset_changed",
-                        cancellationToken: cancellationToken)
-                    .ConfigureAwait(false);
+                await using (FileStream source = new(sourceHandle, FileAccess.Read, 64 * 1024, isAsync: true))
+                {
+                    await CopyVerifiedStreamAsync(
+                            source,
+                            targetPath,
+                            sourceLength,
+                            expectedHash: null,
+                            validationErrorCode: "provider.asset_changed",
+                            cancellationToken: cancellationToken)
+                        .ConfigureAwait(false);
+                }
                 SetMappingScalar(provider, "path", relativeTargetPath);
                 providerPaths.Add(relativeTargetPath);
             }
@@ -387,8 +397,71 @@ internal sealed class MihomoRuntimeAssetStager
         }
     }
 
+    /// <summary>Test seam: runs after a local provider passed its path checks and before it is opened.</summary>
+    internal Action<string>? ProviderPathChecked { get; init; }
+
+    /// <summary>Opens a local provider and proves from the handle what was opened.</summary>
+    /// <remarks>
+    /// The path checks before this are by name, and the source tree belongs to the user, so another
+    /// process of the same user could swap a directory for a junction between those checks and the
+    /// open, and the service would copy, as SYSTEM, a file it chose. The handle's final path must stay
+    /// under the final path of the configuration root, which may itself be a link, and the file must be
+    /// an ordinary, singly linked, bounded file. Its bytes are then read from this same handle.
+    /// </remarks>
+    private static SafeFileHandle OpenProviderSource(string sourcePath, string sourceRootFinalPath, string providerName)
+    {
+        SafeFileHandle handle = File.OpenHandle(
+            sourcePath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        try
+        {
+            string finalPath = ReparseSafeFile.GetFinalPathOf(handle);
+            string root = Path.TrimEndingDirectorySeparator(sourceRootFinalPath) + Path.DirectorySeparatorChar;
+            long length = RandomAccess.GetLength(handle);
+            if (!finalPath.StartsWith(root, StringComparison.OrdinalIgnoreCase)
+                || (File.GetAttributes(handle) & (FileAttributes.Directory | FileAttributes.ReparsePoint
+                    | FileAttributes.Device)) != 0
+                || ReparseSafeFile.GetLinkCount(handle) != 1
+                || length is < 1 or > MaximumProviderBytes)
+            {
+                throw new MihomoRuntimeAssetException(
+                    "provider.path_invalid",
+                    $"The file provider '{providerName}' did not open as a bounded ordinary file under the configuration root.");
+            }
+
+            return handle;
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
+    }
+
     private async Task CopyVerifiedFileAsync(
         string sourcePath,
+        string targetPath,
+        long expectedLength,
+        string? expectedHash,
+        string validationErrorCode,
+        CancellationToken cancellationToken)
+    {
+        await using FileStream source = new(
+            sourcePath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            64 * 1024,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        await CopyVerifiedStreamAsync(source, targetPath, expectedLength, expectedHash, validationErrorCode, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private async Task CopyVerifiedStreamAsync(
+        FileStream source,
         string targetPath,
         long expectedLength,
         string? expectedHash,
@@ -399,13 +472,6 @@ internal sealed class MihomoRuntimeAssetStager
         try
         {
             string actualHash;
-            await using (FileStream source = new(
-                             sourcePath,
-                             FileMode.Open,
-                             FileAccess.Read,
-                             FileShare.Read,
-                             64 * 1024,
-                             FileOptions.Asynchronous | FileOptions.SequentialScan))
             await using (FileStream target = new(
                              temporaryPath,
                              FileMode.CreateNew,
