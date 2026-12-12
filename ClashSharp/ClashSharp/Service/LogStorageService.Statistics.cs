@@ -18,10 +18,9 @@ public sealed partial class LogStorageService
         using (ReadSnapshot snapshot = OpenReadSnapshot())
         {
             SqliteConnection connection = snapshot.Connection;
-            long totalUploadBytes = ExecuteScalarLong(connection, "SELECT COALESCE(SUM(UploadBytes), 0) FROM TrafficSnapshots;");
-            long totalDownloadBytes = ExecuteScalarLong(connection, "SELECT COALESCE(SUM(DownloadBytes), 0) FROM TrafficSnapshots;");
+            // One pass over the snapshot table instead of three; it grows for as long as sampling runs.
+            (long totalUploadBytes, long totalDownloadBytes, long snapshotCount) = ReadSnapshotTotals(connection);
             long connectionCount = ExecuteScalarLong(connection, "SELECT COUNT(*) FROM Connections;");
-            long snapshotCount = ExecuteScalarLong(connection, "SELECT COUNT(*) FROM TrafficSnapshots;");
             long profileCount = ExecuteScalarLong(connection, "SELECT COUNT(*) FROM ProfileTrafficStats;");
             long nodeCount = ExecuteScalarLong(connection, "SELECT COUNT(*) FROM NodeTrafficStats;");
             long nodeHealthCount = ExecuteScalarLong(connection, "SELECT COUNT(*) FROM NodeHealthStats;");
@@ -38,6 +37,14 @@ public sealed partial class LogStorageService
                 ruleCount,
                 ExecuteScalarLong(connection, "SELECT COALESCE(SUM(SampleCount), 0) FROM TrafficDetailGaps;"));
         }
+    }
+
+    private static (long Upload, long Download, long Count) ReadSnapshotTotals(SqliteConnection connection)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "SELECT COALESCE(SUM(UploadBytes), 0), COALESCE(SUM(DownloadBytes), 0), COUNT(*) FROM TrafficSnapshots;";
+        using SqliteDataReader reader = command.ExecuteReader();
+        return reader.Read() ? (reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2)) : (0, 0, 0);
     }
 
     /// <summary>Returns combined upload and download bytes from traffic snapshots at or after <paramref name="cutoff"/>.</summary>

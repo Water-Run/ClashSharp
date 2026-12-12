@@ -124,7 +124,12 @@ public sealed partial class MasterControl : Page
                 using PeriodicTimer timer = new(TimeSpan.FromSeconds(1));
                 while (await timer.WaitForNextTickAsync(cancellationToken))
                 {
-                    await LoadForCurrentPageAsync();
+                    // Closing the window to the tray only hides it and keeps this page loaded. Its refresh
+                    // aggregates the whole log database every few seconds, so it waits until the page shows.
+                    if (_hostWindowShowsPage)
+                    {
+                        await LoadForCurrentPageAsync();
+                    }
                 }
             }, cancellationToken: lifetime.Token);
         }
@@ -466,6 +471,7 @@ public sealed partial class MasterControl : Page
     }
 
     private AppWindow? _infoTileHostWindow;
+    private bool _hostWindowShowsPage = true;
     private MenuFlyout? _openInfoTileContextMenu;
 
     private void ObserveInfoTileHostWindow()
@@ -474,6 +480,7 @@ public sealed partial class MasterControl : Page
             && AppWindow.GetFromWindowId(visualRoot.ContentIslandEnvironment.AppWindowId) is AppWindow hostWindow)
         {
             _infoTileHostWindow = hostWindow;
+            _hostWindowShowsPage = ShowsPage(hostWindow);
             hostWindow.Changed += InfoTileHostWindow_Changed;
         }
     }
@@ -483,11 +490,16 @@ public sealed partial class MasterControl : Page
         if (_infoTileHostWindow is not AppWindow hostWindow) { return; }
         hostWindow.Changed -= InfoTileHostWindow_Changed;
         _infoTileHostWindow = null;
+        _hostWindowShowsPage = true;
     }
+
+    private static bool ShowsPage(AppWindow window) =>
+        window.IsVisible && window.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized };
 
     private void InfoTileHostWindow_Changed(AppWindow sender, AppWindowChangedEventArgs args)
     {
-        if (!sender.IsVisible || sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized })
+        _hostWindowShowsPage = ShowsPage(sender);
+        if (!_hostWindowShowsPage)
         {
             _tileReorder.Cancel();
             _openInfoTileContextMenu?.Hide();
