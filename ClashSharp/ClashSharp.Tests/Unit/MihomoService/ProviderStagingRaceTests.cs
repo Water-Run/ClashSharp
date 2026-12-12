@@ -29,7 +29,7 @@ public sealed class ProviderStagingRaceTests
         Directory.CreateDirectory(runtime);
         MihomoRuntimeAssetStager stager = new(geoDataDirectory: null, sourceAssetRoot: source, protectDirectory: false)
         {
-            ProviderPathChecked = _ =>
+            ProviderPathChecked = checkedPath =>
             {
                 Directory.Delete(rules, recursive: true);
                 _ = Directory.CreateSymbolicLink(rules, outside);
@@ -85,7 +85,7 @@ public sealed class ProviderStagingRaceTests
         bool moved = false;
         MihomoRuntimeAssetStager stager = new(geoDataDirectory: null, sourceAssetRoot: source, protectDirectory: false)
         {
-            ProviderPathChecked = _ =>
+            ProviderPathChecked = checkedPath =>
             {
                 try
                 {

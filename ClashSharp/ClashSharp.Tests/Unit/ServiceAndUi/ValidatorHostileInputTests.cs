@@ -518,8 +518,8 @@ public sealed class ValidatorHostileInputTests
             builder.Append(string.Format(CultureInfo.InvariantCulture, placements[random.Next(placements.Length)], anchor));
             string document = MihomoServiceTestSupport.BuildManagedServiceConfiguration(builder.ToString());
 
-            Task<Exception?> service = Task.Run(() => Record.Exception(() => MihomoServiceConfigurationTrustValidator.ValidatePolicyText(document)));
-            Task<Exception?> app = Task.Run(() => Record.Exception(() => ClashSharp.Service.MihomoYamlSemanticValidator.LoadUniqueRootMappingNode(document, "text")));
+            Task<Exception?> service = Task.Run<Exception?>(() => Record.Exception(() => MihomoServiceConfigurationTrustValidator.ValidatePolicyText(document)));
+            Task<Exception?> app = Task.Run<Exception?>(() => Record.Exception(() => ClashSharp.Service.MihomoYamlSemanticValidator.LoadUniqueRootMappingNode(document, "text")));
 
             Task both = Task.WhenAll(service, app);
             Assert.True(
