@@ -294,7 +294,9 @@ public sealed partial class CoreConfigurationService
                 hadCommittedConfiguration = File.Exists(profileConfigPath);
                 if (hadCommittedConfiguration)
                 {
+                    // Rollback renames this copy over config.yaml, so it must be on the disk first.
                     File.Copy(profileConfigPath, backupPath, overwrite: false);
+                    DurableAtomicFile.FlushToDisk(backupPath);
                 }
 
                 _writeAllText(
@@ -345,9 +347,9 @@ public sealed partial class CoreConfigurationService
 
     /// <summary>Deletes staging and backup copies that an interrupted import left in one profile directory.</summary>
     /// <remarks>
-    /// Every import of a profile holds that profile's import gate from staging to cleanup, and promotion renames
-    /// a flushed candidate over <c>config.yaml</c>, so a copy left by an earlier process is never the only copy of
-    /// the committed configuration and no live transaction owns it. The copies hold profile text with node
+    /// Every import of a profile holds that profile's import gate from staging to cleanup, and both promotion and
+    /// rollback rename a flushed file over <c>config.yaml</c>, so <c>config.yaml</c> is complete at every point, a
+    /// copy left by an earlier process is never the only good copy, and no live transaction owns it. The copies hold profile text with node
     /// credentials. A file that cannot be removed now is retried by the next import of the profile.
     /// </remarks>
     /// <param name="profileDirectory">Directory of the profile whose import gate the caller holds.</param>
@@ -514,7 +516,9 @@ public sealed partial class CoreConfigurationService
                 {
                     if (hadCommittedConfiguration)
                     {
-                        File.Copy(backupPath, profileConfigPath, overwrite: true);
+                        // A rename, not a copy over config.yaml: a copy rewrites the file in place, and a crash
+                        // during it would leave a torn configuration while the backup holds the only good copy.
+                        CoreConfigurationFilePromotion.Promote(backupPath, profileConfigPath, CancellationToken.None);
                     }
                     else
                     {

@@ -299,6 +299,14 @@ internal static class DurableAtomicFile
         stream.Flush(flushToDisk: true);
     }
 
+    /// <summary>Flushes a file that was written without a flush, such as a File.Copy result, to the disk.</summary>
+    /// <param name="path">Existing file to flush.</param>
+    public static void FlushToDisk(string path)
+    {
+        using FileStream stream = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+        stream.Flush(flushToDisk: true);
+    }
+
     public static void WriteText(string path, string content)
     {
         string? directory = Path.GetDirectoryName(path);

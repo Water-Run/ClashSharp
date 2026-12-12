@@ -135,7 +135,9 @@ public sealed partial class CoreConfigurationService
                 hadCommittedConfiguration = File.Exists(profileConfigPath);
                 if (hadCommittedConfiguration)
                 {
+                    // Rollback renames this copy over config.yaml, so it must be on the disk first.
                     File.Copy(profileConfigPath, backupPath, overwrite: false);
+                    DurableAtomicFile.FlushToDisk(backupPath);
                 }
 
                 _writeAllText(
