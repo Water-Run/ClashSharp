@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Text;
 using ClashSharp.MihomoService;
@@ -445,6 +446,59 @@ public sealed class ValidatorHostileInputTests
         Assert.Contains("collection as a mapping key", service.Message, StringComparison.Ordinal);
         Assert.Contains("collection as a mapping key", app.Message, StringComparison.Ordinal);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Refusing the alias key took {watch.Elapsed}.");
+    }
+
+    /// <summary>Property: every alias graph, wherever its aliases sit, is accepted or refused by both loaders in bounded time.</summary>
+    /// <remarks>
+    /// Random graphs of two to nine levels and fan-out two to eight place aliases in every key and value position
+    /// the YAML grammar allows. A document that is neither refused by the event scan nor cheap to load would hold
+    /// an import, or the LocalSystem service, for as long as structural hashing takes.
+    /// </remarks>
+    [Fact]
+    public async Task RandomAliasGraphsInEveryPosition_AreDecidedInBoundedTime()
+    {
+        Random random = new(20261212);
+        string[] placements =
+        [
+            "x: *{0}\n",
+            "? *{0}\n: v\n",
+            "x: {{? *{0} : v}}\n",
+            "x: [{{*{0} : v}}]\n",
+            "x: [*{0} : v]\n",
+            "x:\n  - ? [*{0}]\n    : v\n",
+            "x: {{k: [*{0}, *{0}]}}\n",
+            "&{0}k key: v\ny: {{*{0}k : w}}\n",
+        ];
+        for (int round = 0; round < 160; round++)
+        {
+            int levels = random.Next(2, 10);
+            int fanOut = random.Next(2, 9);
+            StringBuilder builder = new();
+            builder.AppendLine("mixed-port: 7890");
+            builder.AppendLine("l0: &l0 [aaaaaaaa, bbbbbbbb]");
+            for (int level = 1; level <= levels; level++)
+            {
+                builder.Append('l').Append(level).Append(": &l").Append(level).Append(" [");
+                builder.Append(string.Join(", ", Enumerable.Repeat("*l" + (level - 1), fanOut)));
+                builder.AppendLine("]");
+            }
+
+            string anchor = "l" + random.Next(0, levels + 1);
+            builder.Append(string.Format(CultureInfo.InvariantCulture, placements[random.Next(placements.Length)], anchor));
+            string document = MihomoServiceTestSupport.BuildManagedServiceConfiguration(builder.ToString());
+
+            Task<Exception?> service = Task.Run(() => Record.Exception(() => MihomoServiceConfigurationTrustValidator.ValidatePolicyText(document)));
+            Task<Exception?> app = Task.Run(() => Record.Exception(() => ClashSharp.Service.MihomoYamlSemanticValidator.LoadUniqueRootMappingNode(document, "text")));
+
+            Task both = Task.WhenAll(service, app);
+            Assert.True(
+                await Task.WhenAny(both, Task.Delay(TimeSpan.FromSeconds(5))) == both,
+                $"Round {round}: a loader did not finish within five seconds:\n{document}");
+            Exception? serviceFailure = await service;
+            Exception? appFailure = await app;
+            Assert.True(serviceFailure is null or MihomoServiceConfigurationTrustException, $"Round {round}: {serviceFailure}\n{document}");
+            Assert.True(appFailure is null or ArgumentException, $"Round {round}: {appFailure}\n{document}");
+        }
     }
 
     [Fact]
