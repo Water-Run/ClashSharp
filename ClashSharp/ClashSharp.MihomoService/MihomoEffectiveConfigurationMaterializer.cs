@@ -18,7 +18,9 @@ internal sealed record MihomoEffectiveGeneration(
     MihomoStagedGeneration Source,
     string ConfigurationPath,
     string EffectiveHash,
-    MihomoControllerAuthority Authority)
+    MihomoControllerAuthority Authority,
+    string? RuntimeDirectory = null,
+    IReadOnlySet<string>? ProviderPaths = null)
 {
     public override string ToString() =>
         $"{nameof(MihomoEffectiveGeneration)} {{ Generation = {Source.Generation.ToString(CultureInfo.InvariantCulture)} }}";
@@ -122,7 +124,7 @@ internal sealed class MihomoEffectiveConfigurationMaterializer
         string? sourceAssetRoot = _installedConfigurationPath is null ? null : Path.GetDirectoryName(
             MihomoServiceSourcePaths.ResolveConfiguration(_installedConfigurationPath, source.DataGenerationId));
         YamlMappingNode root = LoadRootMapping(Utf8WithoutBom.GetString(sourceBytes));
-        await _assetStager.PrepareAsync(
+        IReadOnlySet<string> providerPaths = await _assetStager.PrepareAsync(
                 root,
                 source.ConfigurationPath,
                 runtimeDirectory,
@@ -182,7 +184,9 @@ internal sealed class MihomoEffectiveConfigurationMaterializer
             source,
             finalPath,
             effectiveHash,
-            new MihomoControllerAuthority(pipeName, secret));
+            new MihomoControllerAuthority(pipeName, secret),
+            runtimeDirectory,
+            providerPaths);
     }
 
     /// <summary>

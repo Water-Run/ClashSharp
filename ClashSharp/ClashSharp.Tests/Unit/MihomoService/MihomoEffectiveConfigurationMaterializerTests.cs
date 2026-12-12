@@ -35,6 +35,61 @@ public sealed class MihomoEffectiveConfigurationMaterializerTests
         materializer.DeleteAfterJobEmpty(effective);
     }
 
+    /// <summary>Verifies renamed providers do not accumulate files in the protected runtime tree.</summary>
+    /// <remarks>
+    /// File names derive from provider names, and the runtime tree has an entry limit checked when the
+    /// service starts. Only files the launching configuration names may remain.
+    /// </remarks>
+    [Fact]
+    public async Task PruneUnreferencedProviderFiles_KeepsOnlyTheLaunchingConfigurationsProviders()
+    {
+        using MihomoServiceTemporaryDirectory temporaryDirectory = new();
+        string runtimeDirectory = Path.Combine(temporaryDirectory.Path, "runtime");
+        string sourceAssetRoot = Path.Combine(temporaryDirectory.Path, "source");
+        Directory.CreateDirectory(runtimeDirectory);
+        Directory.CreateDirectory(Path.Combine(sourceAssetRoot, "rules"));
+        await File.WriteAllTextAsync(Path.Combine(sourceAssetRoot, "rules", "local.yaml"), "payload: [example.com]");
+        const string sourceText = "mixed-port: 7890\n"
+            + "proxy-providers:\n  remote:\n    type: http\n    url: https://example.invalid/nodes\n    path: nodes.yaml\n"
+            + "rule-providers:\n  local:\n    type: file\n    behavior: domain\n    path: rules/local.yaml\n";
+        string sourcePath = Path.Combine(temporaryDirectory.Path, "generation.yaml");
+        await File.WriteAllTextAsync(sourcePath, sourceText, new UTF8Encoding(false));
+        MihomoEffectiveConfigurationMaterializer materializer = new(geoDataDirectory: null, sourceAssetRoot, protectDirectory: false);
+        MihomoEffectiveGeneration effective = await materializer.MaterializeAsync(
+            new(3, ComputeHash(await File.ReadAllBytesAsync(sourcePath)), sourcePath), runtimeDirectory, CancellationToken.None);
+        Assert.Equal(runtimeDirectory, effective.RuntimeDirectory);
+        Assert.NotNull(effective.ProviderPaths);
+        Assert.Equal(2, effective.ProviderPaths.Count);
+        string httpCache = Assert.Single(effective.ProviderPaths, path => path.StartsWith("providers/http/proxy/", StringComparison.Ordinal));
+        string fileCopy = Assert.Single(effective.ProviderPaths, path => path.StartsWith("providers/file/rule/", StringComparison.Ordinal));
+        await File.WriteAllTextAsync(Path.Combine(runtimeDirectory, httpCache), "proxies: []");
+        string[] stale =
+        [
+            Path.Combine(runtimeDirectory, "providers", "http", "proxy", "renamed-1.yaml"),
+            Path.Combine(runtimeDirectory, "providers", "http", "rule", "renamed-2.yaml"),
+            Path.Combine(runtimeDirectory, "providers", "file", "rule", "renamed-3.yaml"),
+        ];
+        foreach (string path in stale)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, "payload: []");
+        }
+
+        File.SetAttributes(stale[2], FileAttributes.ReadOnly);
+        string unrelated = Path.Combine(runtimeDirectory, "cache.db");
+        await File.WriteAllTextAsync(unrelated, "kept");
+
+        int deleted = MihomoRuntimeAssetStager.PruneUnreferencedProviderFiles(runtimeDirectory, effective.ProviderPaths);
+
+        Assert.Equal(3, deleted);
+        Assert.All(stale, path => Assert.False(File.Exists(path), path));
+        Assert.True(File.Exists(Path.Combine(runtimeDirectory, httpCache)));
+        Assert.True(File.Exists(Path.Combine(runtimeDirectory, fileCopy)));
+        Assert.True(File.Exists(unrelated));
+        Assert.Equal(0, MihomoRuntimeAssetStager.PruneUnreferencedProviderFiles(runtimeDirectory, effective.ProviderPaths));
+        materializer.DeleteAfterJobEmpty(effective);
+    }
+
     [Fact]
     public async Task MaterializeAsync_ReplacesOnlyRootControllerAuthority_WithoutChangingSource()
     {

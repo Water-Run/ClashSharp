@@ -4,6 +4,33 @@ namespace ClashSharp.MihomoService;
 
 internal sealed partial class MihomoChildSupervisor
 {
+    /// <summary>Removes provider files that no remaining effective configuration can use.</summary>
+    /// <remarks>
+    /// Called only after the previous child's Job is empty and its effective configuration is deleted,
+    /// so the generation about to launch is the only one that can still run. A failure is logged and the
+    /// launch continues: stale files cost space, not correctness, and the next start retries.
+    /// </remarks>
+    private void PruneProviderFilesForLaunch(MihomoEffectiveGeneration effective)
+    {
+        if (effective.RuntimeDirectory is not { } runtimeDirectory || effective.ProviderPaths is not { } providerPaths)
+        {
+            return;
+        }
+
+        try
+        {
+            int deleted = MihomoRuntimeAssetStager.PruneUnreferencedProviderFiles(runtimeDirectory, providerPaths);
+            if (deleted > 0)
+            {
+                _logs.Append("service", $"Removed {deleted} provider file(s) the configuration no longer uses.");
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _logs.Append("service", $"Unused provider files were not removed ({exception.GetType().Name}); the next start retries.");
+        }
+    }
+
     private async Task<(
         MihomoEffectiveGeneration? Effective,
         MihomoRuntimeConfigurationPlan? Plan,

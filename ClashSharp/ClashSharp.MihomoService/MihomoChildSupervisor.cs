@@ -317,6 +317,8 @@ internal sealed partial class MihomoChildSupervisor : IAsyncDisposable
                 return oldEffectiveCleanup;
             }
 
+            PruneProviderFilesForLaunch(effective);
+
             BeginExplicitGeneration(effective, plan);
             return await LaunchDesiredAsync(
                     effective,
@@ -378,6 +380,7 @@ internal sealed partial class MihomoChildSupervisor : IAsyncDisposable
                 return effectiveCleanup;
             }
 
+            PruneProviderFilesForLaunch(effective);
             _desiredGeneration = effective;
             _desiredRuntimePlan = plan;
             _unexpectedRestartCount = 0;

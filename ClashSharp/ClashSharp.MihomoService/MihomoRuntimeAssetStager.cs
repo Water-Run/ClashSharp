@@ -56,7 +56,18 @@ internal sealed class MihomoRuntimeAssetStager
         _protectDirectory = protectDirectory;
     }
 
-    internal async Task PrepareAsync(
+    /// <summary>Directories, relative to the runtime root, that hold provider caches and copies named by provider.</summary>
+    internal static readonly string[] ProviderDirectories =
+    [
+        "providers/http/proxy",
+        "providers/http/rule",
+        "providers/file/proxy",
+        "providers/file/rule",
+    ];
+
+    /// <summary>Rewrites provider paths, copies local assets and returns the provider files the configuration uses.</summary>
+    /// <returns>Runtime-relative paths of every provider cache and copy the prepared configuration names.</returns>
+    internal async Task<IReadOnlySet<string>> PrepareAsync(
         YamlMappingNode root,
         string sourceConfigurationPath,
         string runtimeDirectory,
@@ -66,6 +77,7 @@ internal sealed class MihomoRuntimeAssetStager
         ArgumentNullException.ThrowIfNull(root);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceConfigurationPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(runtimeDirectory);
+        HashSet<string> providerPaths = new(StringComparer.OrdinalIgnoreCase);
         string sourceRoot = sourceAssetRootOverride ?? _sourceAssetRoot
             ?? Path.GetDirectoryName(Path.GetFullPath(sourceConfigurationPath))
             ?? throw new InvalidDataException("The source configuration root is unavailable.");
@@ -111,6 +123,7 @@ internal sealed class MihomoRuntimeAssetStager
                         relativeCachePath);
                     PrepareOwnedDirectory(Path.GetDirectoryName(cachePath)!);
                     SetMappingScalar(provider, "path", relativeCachePath);
+                    providerPaths.Add(relativeCachePath);
                     continue;
                 }
 
@@ -164,6 +177,7 @@ internal sealed class MihomoRuntimeAssetStager
                         cancellationToken: cancellationToken)
                     .ConfigureAwait(false);
                 SetMappingScalar(provider, "path", relativeTargetPath);
+                providerPaths.Add(relativeTargetPath);
             }
         }
 
@@ -175,6 +189,48 @@ internal sealed class MihomoRuntimeAssetStager
         }
 
         SetMappingScalar(root, "geo-auto-update", "false");
+        return providerPaths;
+    }
+
+    /// <summary>Deletes provider files that the active configuration no longer names.</summary>
+    /// <remarks>
+    /// Cache and copy names derive from provider names, so a profile that keeps renaming its providers
+    /// would otherwise fill the protected runtime tree until its entry limit stops the service from
+    /// starting. The caller must have retired every older effective configuration first, because a
+    /// retained one could be relaunched with the files it names. Only ordinary files directly inside
+    /// the service-owned provider directories are considered.
+    /// </remarks>
+    /// <param name="runtimeDirectory">Protected runtime root the provider paths are relative to.</param>
+    /// <param name="providerPaths">Runtime-relative provider files of the only configuration that can still run.</param>
+    /// <returns>The number of files deleted.</returns>
+    internal static int PruneUnreferencedProviderFiles(string runtimeDirectory, IReadOnlySet<string> providerPaths)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runtimeDirectory);
+        ArgumentNullException.ThrowIfNull(providerPaths);
+        int deleted = 0;
+        foreach (string relativeDirectory in ProviderDirectories)
+        {
+            DirectoryInfo directory = new(Path.Combine(runtimeDirectory, relativeDirectory));
+            if (!directory.Exists || (directory.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                continue;
+            }
+
+            foreach (FileInfo file in directory.EnumerateFiles())
+            {
+                if ((file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0
+                    || providerPaths.Contains(relativeDirectory + "/" + file.Name))
+                {
+                    continue;
+                }
+
+                file.Attributes &= ~FileAttributes.ReadOnly;
+                file.Delete();
+                deleted++;
+            }
+        }
+
+        return deleted;
     }
 
     private async Task StageGeoDataAsync(
