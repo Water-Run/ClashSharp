@@ -75,6 +75,12 @@ public sealed partial class MihomoServiceManager
         cancellationToken.ThrowIfCancellationRequested();
         if (!TryGetProvisionedConnection(out ServiceConnection connection))
         {
+            if (await TryObserveUndeployedServiceAsync(connection, cancellationToken).ConfigureAwait(false)
+                is { } undeployed)
+            {
+                return undeployed;
+            }
+
             MihomoServiceStatus status = CreateProvisioningFailureStatus(connection.Endpoint);
             CacheLatestStatus(status, "MihomoService.Status.Unknown");
             return status;
@@ -321,6 +327,12 @@ public sealed partial class MihomoServiceManager
         cancellationToken.ThrowIfCancellationRequested();
         if (!TryGetProvisionedConnection(out ServiceConnection connection))
         {
+            if (await TryObserveUndeployedServiceAsync(connection, cancellationToken).ConfigureAwait(false)
+                is { } undeployed)
+            {
+                return undeployed;
+            }
+
             MihomoServiceStatus status = CreateProvisioningFailureStatus(connection.Endpoint);
             CacheLatestStatus(status, "MihomoService.Status.Unknown");
             return status;
@@ -443,6 +455,37 @@ public sealed partial class MihomoServiceManager
     }
 
     private sealed record ServiceConnection(MihomoServiceIpcEndpoint Endpoint, IMihomoServiceIpcClient Client);
+
+    /// <summary>Reports a service that was never deployed as a known state rather than a provisioning failure.</summary>
+    /// <remarks>
+    /// Setup writes the service association only when it installs the transparent proxy service, so a machine
+    /// installed without that service has neither, and every network transition, even one that only makes sure
+    /// the service is stopped, used to fail with service.provisioning.association_missing: the App could not start
+    /// at all. Only a missing association is checked this way, and only with a read-only SCM query; an
+    /// association that exists but is invalid or names another user still fails without touching SCM.
+    /// </remarks>
+    /// <returns>The not-deployed status when SCM confirms the service is absent; otherwise null.</returns>
+    private async Task<MihomoServiceStatus?> TryObserveUndeployedServiceAsync(
+        ServiceConnection connection,
+        CancellationToken cancellationToken)
+    {
+        if (!string.Equals(
+                connection.Endpoint.ProvisioningFailureCode,
+                MihomoServiceIpcEndpoint.AssociationMissingCode,
+                StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        ServiceQueryResult query = await QueryStatusAsync(cancellationToken).ConfigureAwait(false);
+        if (query.State != ServiceControllerState.NotInstalled)
+        {
+            return null;
+        }
+
+        CacheLatestStatus(query.Status, "MihomoService.Status.NotDeployed");
+        return query.Status;
+    }
 
     private MihomoServiceStatus CreateProvisioningFailureStatus(MihomoServiceIpcEndpoint endpoint)
     {

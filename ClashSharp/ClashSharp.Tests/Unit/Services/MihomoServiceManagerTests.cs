@@ -50,6 +50,8 @@ public sealed class MihomoServiceManagerTests
     public async Task GetStatusAsync_WhenInitialAssociationRecovers_PublishesMatchingTransportAndCredential()
     {
         FakeProcessRunner runner = new();
+        // The missing association is checked against SCM first: the service is installed, so it stays a failure.
+        runner.Results.Enqueue(Completed(0, standardOutput: "STATE : 4 RUNNING"));
         runner.Results.Enqueue(Completed(0, standardOutput: "STATE : 4 RUNNING"));
         FakeMihomoServiceIpcClient sentinel = new();
         FakeMihomoServiceIpcClient recovered = new();
@@ -65,7 +67,7 @@ public sealed class MihomoServiceManagerTests
         Assert.Equal(0, loads);
         MihomoServiceStatus unavailable = await manager.GetStatusAsync(CancellationToken.None);
         Assert.Equal(MihomoServiceIpcEndpoint.AssociationMissingCode, unavailable.ProvisioningFailureCode);
-        Assert.Empty(runner.Requests);
+        Assert.Single(runner.Requests);
         Assert.Empty(sentinel.Requests);
 
         MihomoServiceStatus ready = await manager.GetStatusAsync(CancellationToken.None);
@@ -127,6 +129,35 @@ public sealed class MihomoServiceManagerTests
         Assert.Equal(1, loads);
         Assert.Equal(4, ipc.Requests.Count);
         Assert.All(ipc.Requests, request => Assert.Equal(endpoint.AuthenticationToken, request.AuthenticationToken));
+    }
+
+    /// <summary>Simulates a machine installed without the transparent proxy service: no association and no service.</summary>
+    /// <remarks>
+    /// The App used to report a provisioning failure here, and every network transition, even one that only
+    /// makes sure the service is stopped, failed with it, so the App could not start after such an install.
+    /// </remarks>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WithoutAssociation_WhenScmHasNoService_ReportsNotDeployedInsteadOfAFailure(bool stop)
+    {
+        FakeProcessRunner runner = new();
+        runner.Results.Enqueue(Completed(1060));
+        FakeMihomoServiceIpcClient ipc = new();
+        MihomoServiceManager manager = CreateManager(runner, ipcClient: ipc,
+            endpoint: MihomoServiceIpcEndpoint.Unprovisioned(MihomoServiceIpcEndpoint.AssociationMissingCode),
+            reloadConnection: () => (MihomoServiceIpcEndpoint.Unprovisioned(MihomoServiceIpcEndpoint.AssociationMissingCode), ipc));
+
+        MihomoServiceStatus status = stop
+            ? await manager.StopAsync(CancellationToken.None)
+            : await manager.GetStatusAsync(CancellationToken.None);
+
+        Assert.True(status.IsKnown);
+        Assert.False(status.IsInstalled);
+        Assert.Null(status.ProvisioningFailureCode);
+        Assert.False(manager.GetLatestStatus().IsInstalled);
+        Assert.Single(runner.Requests);
+        Assert.Empty(ipc.Requests);
     }
 
     [Fact]
