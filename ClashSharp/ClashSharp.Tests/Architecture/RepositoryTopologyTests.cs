@@ -35,6 +35,61 @@ public sealed class RepositoryTopologyTests
             StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Verifies text files hold no control characters other than tab and line breaks. Scripted edits turned
+    /// <c>Data\v1</c> and a commit hash starting with <c>a</c> into vertical-tab and bell characters in published
+    /// review documents, where they render as nothing and silently change the text.
+    /// </summary>
+    [Fact]
+    public void TextFiles_ContainNoControlCharacters()
+    {
+        HashSet<string> textExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".md", ".cs", ".xaml", ".json", ".yml", ".yaml", ".ps1", ".psm1", ".props", ".targets", ".csproj",
+            ".py", ".txt", ".resw", ".xml", ".runsettings", ".sh", ".slnx", ".globalconfig", ".editorconfig",
+            ".appxmanifest", ".manifest",
+        };
+        HashSet<string> skippedDirectories = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".git", ".vs", "bin", "obj", "artifacts", "TestResults", ".download", "node_modules",
+        };
+        List<string> offenders = [];
+        Stack<DirectoryInfo> pending = new([new DirectoryInfo(RepositoryRoot)]);
+        while (pending.TryPop(out DirectoryInfo? directory))
+        {
+            foreach (DirectoryInfo child in directory.EnumerateDirectories())
+            {
+                if (!skippedDirectories.Contains(child.Name) && (child.Attributes & FileAttributes.ReparsePoint) == 0)
+                {
+                    pending.Push(child);
+                }
+            }
+
+            foreach (FileInfo file in directory.EnumerateFiles())
+            {
+                if (!textExtensions.Contains(file.Extension))
+                {
+                    continue;
+                }
+
+                string text = File.ReadAllText(file.FullName);
+                int index = text.AsSpan().IndexOfAnyInRange('\0', '\u001f');
+                while (index >= 0 && text[index] is '\t' or '\n' or '\r')
+                {
+                    int next = text.AsSpan(index + 1).IndexOfAnyInRange('\0', '\u001f');
+                    index = next < 0 ? -1 : index + 1 + next;
+                }
+
+                if (index >= 0 || text.Contains('\u007f', StringComparison.Ordinal))
+                {
+                    offenders.Add(Path.GetRelativePath(RepositoryRoot, file.FullName));
+                }
+            }
+        }
+
+        Assert.Empty(offenders);
+    }
+
     /// <summary>Verifies every production assembly emits XML documentation and rejects missing public contracts.</summary>
     [Fact]
     public void ProductionProjects_EnforceCompletePublicXmlDocumentation()
