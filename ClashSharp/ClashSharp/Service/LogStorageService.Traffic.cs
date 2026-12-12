@@ -199,14 +199,16 @@ public sealed partial class LogStorageService
                 && !StringComparer.Ordinal.Equals(previousIdentity, currentIdentity))
             {
                 // Rule hits are read only for the active configuration identity, and every runtime apply
-                // makes a new one, so rows of older identities were never read or removed. The most recent
-                // few stay, so a rollback to the previous configuration still finds its counts.
+                // makes a new one, so rows of older identities were never read or removed. The current one
+                // and the most recently added few stay, so a rollback still finds its counts. Row ids order
+                // the identities; update times cannot, because several applies can share one second.
                 ExecuteNonQuery(connection, transaction,
                     """
-                    DELETE FROM ObservedRuleHits WHERE ConfigurationIdentity NOT IN (
+                    DELETE FROM ObservedRuleHits WHERE ConfigurationIdentity <> $current AND ConfigurationIdentity NOT IN (
                         SELECT ConfigurationIdentity FROM ObservedRuleHits GROUP BY ConfigurationIdentity
-                        ORDER BY MAX(UpdatedAtUnixTime) DESC LIMIT $keep);
+                        ORDER BY MAX(rowid) DESC LIMIT $keep);
                     """,
+                    ("$current", currentIdentity),
                     ("$keep", RetainedRuleHitIdentities));
             }
 
