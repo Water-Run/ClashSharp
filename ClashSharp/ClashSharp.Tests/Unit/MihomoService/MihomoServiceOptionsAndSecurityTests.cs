@@ -301,6 +301,36 @@ public sealed class MihomoServiceOptionsAndSecurityTests
         Assert.Equal(2, entry.Split("[redacted]", StringSplitOptions.None).Length - 1);
     }
 
+    /// <summary>Simulates 200 reloads of a long-running service, each registering a new controller authority.</summary>
+    /// <remarks>Every log line is checked against every registered value; keeping all of them made each line cost more with uptime.</remarks>
+    [Fact]
+    public void LogBuffer_KeepsTheIpcTokenAndTheLatestAuthorities_WithinABound()
+    {
+        using MihomoServiceTemporaryDirectory temporaryDirectory = new();
+        MihomoServiceOptions options = MihomoServiceTestSupport.CreateOptions(temporaryDirectory.Path);
+        MihomoServiceLogBuffer logs = new(options);
+        string secret = string.Empty;
+        string pipe = string.Empty;
+        for (int generation = 0; generation < 200; generation++)
+        {
+            secret = Convert.ToHexString(Guid.NewGuid().ToByteArray()) + Convert.ToHexString(Guid.NewGuid().ToByteArray());
+            pipe = @"\\.\pipe\ClashSharp.Mihomo.Controller." + secret.ToLowerInvariant();
+            logs.RegisterSensitiveValue(secret);
+            logs.RegisterSensitiveValue(pipe);
+            logs.RegisterSensitiveValue(pipe[@"\\.\pipe\".Length..]);
+        }
+
+        logs.Append("stdout", $"controller={pipe} secret={secret} token={options.IpcToken}");
+
+        Assert.True(
+            logs.SensitiveValueCount <= MihomoServiceLogBuffer.MaximumRegisteredSensitiveValues + 1,
+            $"{logs.SensitiveValueCount} values are checked on every line.");
+        string entry = Assert.Single(logs.ReadLatest(1));
+        Assert.DoesNotContain(secret, entry, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(pipe, entry, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(options.IpcToken, entry, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Verifies final service-log truncation accounts for its timestamp/category prefix.</summary>
     [Fact]
     public void LogBuffer_PreservesSurrogateBoundaryAfterEntryPrefix()

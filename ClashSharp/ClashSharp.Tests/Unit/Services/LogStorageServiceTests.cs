@@ -146,6 +146,30 @@ public sealed partial class LogStorageServiceTests
         Assert.Single(messages, message => message.StartsWith("2 log entries could not be written", StringComparison.Ordinal));
     }
 
+    /// <summary>Simulates ten runtime applies, each a new configuration identity with its own rule hits.</summary>
+    /// <remarks>Only the active identity is ever read; rows of older identities used to stay forever.</remarks>
+    [Fact]
+    public async Task ObservedRuleHits_KeepOnlyTheMostRecentConfigurationIdentities()
+    {
+        using TempDatabase database = new();
+        await using LogStorageService storage = new(database.Path, () => "profile-a");
+        Guid epoch = Guid.NewGuid();
+        for (int generation = 1; generation <= 10; generation++)
+        {
+            ActiveConnection row = TrafficConnection(10, 10) with { Id = "connection-" + generation.ToString(CultureInfo.InvariantCulture) };
+            storage.AppendTrafficSnapshot(new(epoch, generation * 10, generation * 10, [row],
+                ConfigurationIdentity: "generation-" + generation.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        Assert.Equal(1, Assert.Single(storage.GetRuleHitCounts("generation-10")).Value);
+        Assert.Empty(storage.GetRuleHitCounts("generation-1"));
+        using SqliteConnection connection = new($"Data Source={database.Path}");
+        connection.Open();
+        using SqliteCommand count = connection.CreateCommand();
+        count.CommandText = "SELECT COUNT(DISTINCT ConfigurationIdentity) FROM ObservedRuleHits;";
+        Assert.InRange(Convert.ToInt32(count.ExecuteScalar(), CultureInfo.InvariantCulture), 1, LogStorageService.RetainedRuleHitIdentities + 1);
+    }
+
     [Fact]
     public async Task TrafficSnapshot_FailedCommitRollsBackRowsAndBaselinesSoRetryCountsOnce()
     {

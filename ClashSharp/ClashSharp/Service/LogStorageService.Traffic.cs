@@ -104,6 +104,9 @@ public sealed partial class LogStorageService
         return deleted;
     }
 
+    // Configuration identities whose observed rule hits are kept; see AppendTrafficSnapshotCore.
+    internal const int RetainedRuleHitIdentities = 4;
+
     private int AppendTrafficSnapshotCore(MihomoTrafficSnapshot snapshot)
     {
         using IDisposable operation = _operations.Enter();
@@ -190,6 +193,21 @@ public sealed partial class LogStorageService
                     "INSERT INTO TrafficSnapshots (CreatedAtUnixTime, UploadBytes, DownloadBytes) VALUES ($createdAt, $upload, $download);",
                     ("$createdAt", now), ("$upload", upload), ("$download", download));
                 UpsertProfileTraffic(connection, transaction, attributedProfile, upload, download, newConnectionCount, now);
+            }
+
+            if (snapshot.ConfigurationIdentity is { Length: > 0 } currentIdentity && currentIdentity != "unknown"
+                && !StringComparer.Ordinal.Equals(previousIdentity, currentIdentity))
+            {
+                // Rule hits are read only for the active configuration identity, and every runtime apply
+                // makes a new one, so rows of older identities were never read or removed. The most recent
+                // few stay, so a rollback to the previous configuration still finds its counts.
+                ExecuteNonQuery(connection, transaction,
+                    """
+                    DELETE FROM ObservedRuleHits WHERE ConfigurationIdentity NOT IN (
+                        SELECT ConfigurationIdentity FROM ObservedRuleHits GROUP BY ConfigurationIdentity
+                        ORDER BY MAX(UpdatedAtUnixTime) DESC LIMIT $keep);
+                    """,
+                    ("$keep", RetainedRuleHitIdentities));
             }
 
             ExecuteNonQuery(connection, transaction,

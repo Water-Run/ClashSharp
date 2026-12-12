@@ -7,21 +7,32 @@ internal sealed class MihomoServiceLogBuffer
 {
     private const int Capacity = 1024;
 
+    /// <summary>Most recent registered values kept for redaction: sixteen controller authorities of three values.</summary>
+    internal const int MaximumRegisteredSensitiveValues = 48;
+
     private readonly object _syncLock = new();
     private readonly Queue<string> _entries = new(Capacity);
     private readonly HashSet<string> _sensitiveValues = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Queue<string> _registrationOrder = new();
+    private readonly string _ipcToken;
 
     public MihomoServiceLogBuffer(MihomoServiceOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        _sensitiveValues.Add(options.IpcToken);
+        _ipcToken = options.IpcToken;
+        _sensitiveValues.Add(_ipcToken);
     }
 
     /// <summary>
     /// Registers a service-owned capability before it can reach child output or an exception.
-    /// Values remain registered for the service process lifetime so delayed output cannot reveal
-    /// an authority after its effective configuration has been removed.
     /// </summary>
+    /// <remarks>
+    /// The IPC token stays registered for the service lifetime. Controller authorities rotate with
+    /// every start and reload, and every log line is checked against every registered value, so
+    /// only the latest <see cref="MaximumRegisteredSensitiveValues"/> stay: keeping all of them made
+    /// the cost of each line grow with service uptime. A reload stops the previous child and drains
+    /// its output before the next starts, so output from sixteen generations ago cannot arrive.
+    /// </remarks>
     internal void RegisterSensitiveValue(string value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
@@ -32,7 +43,32 @@ internal sealed class MihomoServiceLogBuffer
 
         lock (_syncLock)
         {
-            _sensitiveValues.Add(value);
+            if (!_sensitiveValues.Add(value))
+            {
+                return;
+            }
+
+            _registrationOrder.Enqueue(value);
+            if (_registrationOrder.Count > MaximumRegisteredSensitiveValues)
+            {
+                string retired = _registrationOrder.Dequeue();
+                if (!StringComparer.OrdinalIgnoreCase.Equals(retired, _ipcToken))
+                {
+                    _sensitiveValues.Remove(retired);
+                }
+            }
+        }
+    }
+
+    /// <summary>Gets how many values every log line is currently checked against.</summary>
+    internal int SensitiveValueCount
+    {
+        get
+        {
+            lock (_syncLock)
+            {
+                return _sensitiveValues.Count;
+            }
         }
     }
 
