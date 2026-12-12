@@ -106,6 +106,11 @@ internal sealed class GenerationLogStorage : ILogStorage
         Execute(storage => storage.AppendLog(level, source, message, detail));
     }
 
+    public void AppendLogOrThrow(string level, string source, string message, string? detail)
+    {
+        Execute(storage => storage.AppendLogOrThrow(level, source, message, detail));
+    }
+
     public IReadOnlyList<LogRecord> GetRecentLogs(int limit)
     {
         return Execute<IReadOnlyList<LogRecord>>(storage => storage.GetRecentLogs(limit));

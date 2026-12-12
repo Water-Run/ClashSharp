@@ -16,7 +16,14 @@ public sealed partial class LogStorageService
     /// <param name="detail">Optional detail text; may be null.</param>
     /// <exception cref="ArgumentNullException"><paramref name="level"/>, <paramref name="source"/>, or <paramref name="message"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="level"/>, <paramref name="source"/>, or <paramref name="message"/> is whitespace.</exception>
-    public void AppendLog(string level, string source, string message, string? detail)
+    public void AppendLog(string level, string source, string message, string? detail) =>
+        AppendLogCore(level, source, message, detail, reportStorageFailure: false);
+
+    /// <inheritdoc />
+    public void AppendLogOrThrow(string level, string source, string message, string? detail) =>
+        AppendLogCore(level, source, message, detail, reportStorageFailure: true);
+
+    private void AppendLogCore(string level, string source, string message, string? detail, bool reportStorageFailure)
     {
         using IDisposable operation = _operations.Enter();
         ArgumentNullException.ThrowIfNull(level);
@@ -67,7 +74,8 @@ public sealed partial class LogStorageService
             WriteLogs(entry);
             ReportUnwrittenLogEntries();
         }
-        catch (Exception failure) when (failure is SqliteException or IOException or UnauthorizedAccessException)
+        catch (Exception failure) when (!reportStorageFailure
+            && failure is SqliteException or IOException or UnauthorizedAccessException)
         {
             // Diagnostics must not turn the caller's handled failure into a new one. Callers log from catch
             // blocks, event handlers and startup recovery, so a full disk or a damaged database used to make all

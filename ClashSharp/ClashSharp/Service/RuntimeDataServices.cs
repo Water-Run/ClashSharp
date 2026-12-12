@@ -111,6 +111,8 @@ internal static class RuntimeDataServices
 
         public void AppendLog(string level, string source, string message, string? detail) => RequireOwner().Logs.AppendLog(level, source, message, detail);
 
+        public void AppendLogOrThrow(string level, string source, string message, string? detail) => RequireOwner().Logs.AppendLogOrThrow(level, source, message, detail);
+
         public IReadOnlyList<LogRecord> GetRecentLogs(int limit) => RequireOwner().Logs.GetRecentLogs(limit);
 
         public IReadOnlyList<LogRecord> GetRecentLogs(string source, int limit) => RequireOwner().Logs.GetRecentLogs(source, limit);

@@ -36,7 +36,13 @@ internal interface ILogStorage
 
     IReadOnlyDictionary<string, long> GetRuleHitCounts(string configurationIdentity) => new Dictionary<string, long>();
 
+    /// <summary>Appends an entry; a storage failure drops it, and the next write that succeeds reports the loss.</summary>
     void AppendLog(string level, string source, string message, string? detail);
+
+    /// <summary>Appends an entry and reports a storage failure to the caller, for callers with their own fallback.</summary>
+    /// <remarks>A store that drops entries on storage failure, and every store that wraps one, must override this.</remarks>
+    void AppendLogOrThrow(string level, string source, string message, string? detail) =>
+        AppendLog(level, source, message, detail);
 
     IReadOnlyList<LogRecord> GetRecentLogs(int limit);
 

@@ -34,8 +34,9 @@ internal sealed class PersistentStartupDiagnosticSink : IStartupDiagnosticSink, 
     /// <summary>Creates the production sink backed by SQLite with a local text fallback.</summary>
     public PersistentStartupDiagnosticSink()
         : this(
+            // The text fallback runs only when this throws, so a storage failure must reach the sink.
             (level, source, message, detail) =>
-                RuntimeDataServices.Logs.AppendLog(level, source, message, detail),
+                RuntimeDataServices.Logs.AppendLogOrThrow(level, source, message, detail),
             AppendFallbackFile)
     {
     }

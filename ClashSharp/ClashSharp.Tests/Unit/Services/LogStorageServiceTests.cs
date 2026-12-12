@@ -132,6 +132,9 @@ public sealed partial class LogStorageServiceTests
         storage.AppendLog("Warning", "ProxyRecovery", "lost one", null);
         storage.AppendLog("Warning", "ProxyRecovery", "lost two", null);
 
+        // The startup diagnostic sink writes a text file only when the store reports the failure.
+        Assert.Throws<SqliteException>(() => storage.AppendLogOrThrow("Error", "ApplicationLifecycle", "reported", null));
+
         fault.CommandText = "DROP TRIGGER RejectLogs;";
         fault.ExecuteNonQuery();
         storage.AppendLog("Info", "Test", "after", null);
