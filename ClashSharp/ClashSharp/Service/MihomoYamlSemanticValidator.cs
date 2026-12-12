@@ -236,6 +236,10 @@ internal static class MihomoYamlSemanticValidator
                 throw new ArgumentException(
                     "Mihomo configuration contains an alias to a collection that encloses it.",
                     parameterName);
+            case MihomoServiceConfigurationTrustValidator.YamlEventScanResult.CollectionKey:
+                throw new ArgumentException(
+                    "Mihomo configuration uses a collection as a mapping key.",
+                    parameterName);
         }
 
         YamlStream stream = new();

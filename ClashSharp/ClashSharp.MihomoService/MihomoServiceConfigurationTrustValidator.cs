@@ -742,6 +742,9 @@ internal static class MihomoServiceConfigurationTrustValidator
 
         /// <summary>An alias refers to a collection that is still open, which would form a cycle.</summary>
         RecursiveAlias,
+
+        /// <summary>A mapping key is a collection, or an alias to one.</summary>
+        CollectionKey,
     }
 
     /// <summary>
@@ -752,7 +755,11 @@ internal static class MihomoServiceConfigurationTrustValidator
     /// tag; a tag outside the core schema would therefore let a key or value escape every policy
     /// check. An alias to an anchor whose collection is still open builds a cyclic graph whose
     /// structural hash recurses without bound when the node is a mapping key; go-yaml rejects such
-    /// documents too. Syntax errors are left for the real loader to report.
+    /// documents too. A collection used as a mapping key is hashed structurally when the loader adds it,
+    /// and aliases inside it are hashed again at every use, so ten levels of ten aliases in a few hundred
+    /// bytes took minutes of uninterruptible CPU. Mihomo's configuration keys are strings and it rejects
+    /// collection keys wherever it decodes them, so they are refused everywhere; aliases to scalars stay
+    /// valid keys. Syntax errors are left for the real loader to report.
     /// </summary>
     internal static YamlEventScanResult ScanYamlEvents(string configurationText)
     {
@@ -761,7 +768,21 @@ internal static class MihomoServiceConfigurationTrustValidator
         int nextDefinition = 0;
         Dictionary<string, int> latestDefinitions = new(StringComparer.Ordinal);
         HashSet<int> openDefinitions = [];
+        HashSet<int> collectionDefinitions = [];
         Stack<int> openCollections = new();
+        // One entry per open collection: SequenceFrame, or for a mapping whether its next child is a key.
+        Stack<int> frames = new();
+        const int SequenceFrame = -1, MappingExpectsValue = 0, MappingExpectsKey = 1;
+        bool collectionKey = false;
+        bool InKeyPosition() => frames.TryPeek(out int frame) && frame == MappingExpectsKey;
+        void ChildCompleted()
+        {
+            if (frames.TryPop(out int frame))
+            {
+                frames.Push(frame == SequenceFrame ? SequenceFrame : MappingExpectsKey - frame);
+            }
+        }
+
         try
         {
             Parser parser = new(new StringReader(configurationText));
@@ -777,6 +798,13 @@ internal static class MihomoServiceConfigurationTrustValidator
                             return YamlEventScanResult.RecursiveAlias;
                         }
 
+                        if (InKeyPosition() && latestDefinitions.TryGetValue(alias.Value.Value, out int keyTarget)
+                            && collectionDefinitions.Contains(keyTarget))
+                        {
+                            collectionKey = true;
+                        }
+
+                        ChildCompleted();
                         break;
                     case NodeEvent node:
                         if (!node.Tag.IsEmpty && !node.Tag.IsNonSpecific && !CoreSchemaTags.Contains(node.Tag.Value))
@@ -798,11 +826,18 @@ internal static class MihomoServiceConfigurationTrustValidator
                                 return YamlEventScanResult.TooDeep;
                             }
 
+                            collectionKey |= InKeyPosition();
                             openCollections.Push(definition);
+                            frames.Push(node is MappingStart ? MappingExpectsKey : SequenceFrame);
                             if (definition >= 0)
                             {
                                 openDefinitions.Add(definition);
+                                collectionDefinitions.Add(definition);
                             }
+                        }
+                        else
+                        {
+                            ChildCompleted();
                         }
 
                         break;
@@ -813,6 +848,8 @@ internal static class MihomoServiceConfigurationTrustValidator
                             openDefinitions.Remove(closed);
                         }
 
+                        frames.TryPop(out _);
+                        ChildCompleted();
                         break;
                 }
             }
@@ -820,11 +857,13 @@ internal static class MihomoServiceConfigurationTrustValidator
         catch (Exception exception) when (exception is YamlException or ArgumentException or InvalidOperationException)
         {
             // Syntax errors (YamlDotNet also signals some as InvalidOperationException) are reported
-            // by the loader that follows, under the caller's own exception contract.
-            return YamlEventScanResult.Accepted;
+            // by the loader that follows, under the caller's own exception contract. A collection key
+            // seen before the error is still refused: the loader would hash it before it reached the error.
+            return collectionKey ? YamlEventScanResult.CollectionKey : YamlEventScanResult.Accepted;
         }
 
-        return YamlEventScanResult.Accepted;
+        // Reported after the scan so that a cycle or a foreign tag in the same document keeps its own result.
+        return collectionKey ? YamlEventScanResult.CollectionKey : YamlEventScanResult.Accepted;
     }
 
     /// <summary>Throws a trust failure naming <paramref name="subject"/> unless <see cref="ScanYamlEvents"/> accepts the text.</summary>
@@ -838,6 +877,7 @@ internal static class MihomoServiceConfigurationTrustValidator
             YamlEventScanResult.Accepted => null,
             YamlEventScanResult.TooDeep => "is nested too deeply.",
             YamlEventScanResult.UnsupportedTag => "uses a YAML tag outside the core schema.",
+            YamlEventScanResult.CollectionKey => "uses a collection as a mapping key.",
             _ => "contains an alias to a collection that encloses it.",
         };
         if (failure is not null)

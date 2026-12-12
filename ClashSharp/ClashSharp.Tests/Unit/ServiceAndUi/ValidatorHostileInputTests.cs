@@ -101,6 +101,14 @@ public sealed class ValidatorHostileInputTests
     [InlineData("a: !!set {x: ~}\n", "UnsupportedTag")]
     [InlineData("a: !local x\n", "UnsupportedTag")]
     [InlineData("%TAG !e! tag:yaml.org,2002:\n---\na: !e!binary eA==\n", "UnsupportedTag")]
+    [InlineData("? [a]\n: v\n", "CollectionKey")]
+    [InlineData("x: {? [a, b] : v}\n", "CollectionKey")]
+    [InlineData("x:\n  ? {a: b}\n  : v\n", "CollectionKey")]
+    [InlineData("a: &k [1]\nx: {*k : v}\n", "CollectionKey")]
+    [InlineData("x: {? [a] : v}\ny: [unclosed\n", "CollectionKey")]
+    [InlineData("a: &k foo\nx: {*k : v}\n", "Accepted")]
+    [InlineData("a: [[1, 2], {b: [c]}]\nd: {e: [f]}\n", "Accepted")]
+    [InlineData("- {a: [b]}\n- [c, {d: e}]\n", "Accepted")]
     public void EventScan_ClassifiesAliasesAndTagsLikeMihomo(string text, string expected)
     {
         Assert.Equal(
@@ -405,6 +413,38 @@ public sealed class ValidatorHostileInputTests
                 CancellationToken.None);
 
         Assert.True(new FileInfo(effective.ConfigurationPath).Length < 8 * source.Length + 4096);
+    }
+
+    /// <summary>Simulates an alias graph used as a mapping key, which every loader would hash structurally.</summary>
+    /// <remarks>
+    /// Measured with YamlDotNet 18.1: eight levels of ten aliases as a key took 1.7 s to load and each level
+    /// multiplies that by about ten, so a few hundred bytes held an import or the service for hours.
+    /// </remarks>
+    [Fact]
+    public void AliasGraphAsAMappingKey_IsRefusedBeforeAnyLoaderHashesIt()
+    {
+        StringBuilder builder = new();
+        builder.AppendLine("mixed-port: 7890");
+        builder.AppendLine("l0: &l0 [aaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbb]");
+        for (int level = 1; level <= 12; level++)
+        {
+            builder.Append('l').Append(level).Append(": &l").Append(level).Append(" [");
+            builder.Append(string.Join(", ", Enumerable.Repeat("*l" + (level - 1), 10)));
+            builder.AppendLine("]");
+        }
+
+        builder.AppendLine("x: {? *l12 : v}");
+        string document = MihomoServiceTestSupport.BuildManagedServiceConfiguration(builder.ToString());
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+
+        MihomoServiceConfigurationTrustException service = Assert.Throws<MihomoServiceConfigurationTrustException>(
+            () => MihomoServiceConfigurationTrustValidator.ValidatePolicyText(document));
+        ArgumentException app = Assert.Throws<ArgumentException>(
+            () => ClashSharp.Service.MihomoYamlSemanticValidator.LoadUniqueRootMappingNode(document, "text"));
+
+        Assert.Contains("collection as a mapping key", service.Message, StringComparison.Ordinal);
+        Assert.Contains("collection as a mapping key", app.Message, StringComparison.Ordinal);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Refusing the alias key took {watch.Elapsed}.");
     }
 
     [Fact]
