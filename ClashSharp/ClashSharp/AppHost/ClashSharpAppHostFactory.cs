@@ -265,6 +265,7 @@ internal static class ClashSharpAppHostFactory
                     installerTransactionState,
                     provider.GetRequiredService<MutationAdmissionBarrier>()));
             services.AddDeferredStartupStep<InstallerTransactionStartupGate>("installer-transaction-gate", 125);
+            services.AddDeferredStartupStep<DataGenerationSetAsideStartupStep>("data-generation-set-aside", 130);
             services.AddDeferredStartupStep<ControllerCredentialStartupStep>("controller-credential", 140);
             services.AddDeferredStartupStep<GenerationRecoveryDataStartupStep>("recovery-data-generation", 142);
             services.AddDeferredStartupStep<RuntimeShutdownOwnershipStartupStep>("runtime-shutdown-ownership", 145);

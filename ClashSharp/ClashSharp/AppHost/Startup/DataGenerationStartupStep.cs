@@ -44,7 +44,7 @@ internal sealed class DataGenerationStartupStep(
             {
                 await lease.RetainRecoveryOnlyAsync().ConfigureAwait(false);
                 if (ExceptionGraphClassifier.IsProcessFatal(failure) || ExceptionGraphClassifier.IsCallerCancellation(failure, cancellationToken)) { throw; }
-                return StartupStepResult.Fatal("data-generation.recovery_required");
+                return StartupStepResult.Fatal(DataGenerationSetAside.RecoveryRequiredDiagnosticCode);
             }
             _ = await bootstrap.InitializeAdmittedAsync(lease, cancellationToken).ConfigureAwait(false);
             BindOpenedData();
@@ -59,7 +59,7 @@ internal sealed class DataGenerationStartupStep(
             {
                 await lease.RetainRecoveryOnlyAsync().ConfigureAwait(false);
                 if (ExceptionGraphClassifier.IsProcessFatal(failure) || ExceptionGraphClassifier.IsCallerCancellation(failure, cancellationToken)) { throw; }
-                result = StartupStepResult.Fatal("data-generation.recovery_required");
+                result = StartupStepResult.Fatal(DataGenerationSetAside.RecoveryRequiredDiagnosticCode);
             }
         }
         _opened = result.Outcome is StartupStepOutcome.Succeeded or StartupStepOutcome.Warning;
@@ -82,7 +82,7 @@ internal sealed class DataGenerationStartupStep(
         {
             await lease.RetainRecoveryOnlyAsync().ConfigureAwait(false);
             if (ExceptionGraphClassifier.IsProcessFatal(failure) || ExceptionGraphClassifier.IsCallerCancellation(failure, cancellationToken)) { throw; }
-            return StartupStepResult.Fatal("data-generation.recovery_required");
+            return StartupStepResult.Fatal(DataGenerationSetAside.RecoveryRequiredDiagnosticCode);
         }
     }
 
@@ -163,7 +163,7 @@ internal sealed class DataGenerationStartupStep(
             {
                 await lease.RetainRecoveryOnlyAsync().ConfigureAwait(false);
                 if (ExceptionGraphClassifier.IsProcessFatal(failure) || ExceptionGraphClassifier.IsCallerCancellation(failure, cancellationToken)) { throw; }
-                result = StartupStepResult.Fatal("data-generation.recovery_required");
+                result = StartupStepResult.Fatal(DataGenerationSetAside.RecoveryRequiredDiagnosticCode);
             }
         }
         if (result.Outcome == StartupStepOutcome.Fatal) { return result; }

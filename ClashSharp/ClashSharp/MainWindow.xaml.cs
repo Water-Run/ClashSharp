@@ -63,6 +63,7 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
         TimeSpan.FromSeconds(5);
 
     private readonly IApplicationLifetimeRequestSink _startupLifetimeRequests;
+    private bool _startupRecoveryConfirming;
 
     private readonly MainWindowComposition _composition;
 
@@ -240,7 +241,68 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
                 : "Clash# could not finish starting.");
         StartupDiagnosticText.Text = diagnostic;
         StartupDiagnosticText.Visibility = Visibility.Visible;
+        ShowStartupRecovery(StringComparer.Ordinal.Equals(
+            diagnostic,
+            DataGenerationSetAside.RecoveryRequiredDiagnosticCode));
         PrimaryWindowActivation.BringToFront(this);
+    }
+
+    /// <summary>Offers to keep unreadable data aside and start again; see <see cref="DataGenerationSetAside"/>.</summary>
+    private void ShowStartupRecovery(bool available)
+    {
+        _startupRecoveryConfirming = false;
+        StartupRecoveryText.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        StartupRecoveryButton.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        StartupRecoveryButton.IsEnabled = available;
+        if (!available)
+        {
+            return;
+        }
+
+        StartupRecoveryText.Text = _composition.ResolveStartupText(
+            "Startup.Recovery.Description",
+            "Clash# cannot read its data. You can move the current data, unchanged, to a backup folder and start again with default settings. Nothing is deleted.");
+        StartupRecoveryButton.Content = _composition.ResolveStartupText(
+            "Startup.Recovery.SetAside",
+            "Keep the data aside and start again");
+    }
+
+    /// <summary>First click explains the consequence; the second records the request and restarts Clash#.</summary>
+    private void StartupRecoveryButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_startupRecoveryConfirming)
+        {
+            _startupRecoveryConfirming = true;
+            StartupRecoveryText.Text = _composition.ResolveStartupText(
+                "Startup.Recovery.ConfirmDescription",
+                "Clash# will restart and move the current data to a dated folder next to it. Profiles, subscriptions, triggers and logs will not appear until you copy them back from that folder.");
+            StartupRecoveryButton.Content = _composition.ResolveStartupText(
+                "Startup.Recovery.Confirm",
+                "Move the data aside and restart");
+            return;
+        }
+
+        StartupRecoveryButton.IsEnabled = false;
+        try
+        {
+            DataGenerationSetAside.Request(AppDataPathService.ResolveLocalDataDirectory());
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ShowStartupRecovery(available: true);
+            StartupRecoveryText.Text = _composition.ResolveStartupText(
+                "Startup.Recovery.RequestFailed",
+                "Clash# could not record the request. Close programs that may be using its data folder and try again.");
+            return;
+        }
+
+        if (!_startupLifetimeRequests.TryRequest(ApplicationLifetimeRequest.Restart("data-generation-set-aside")))
+        {
+            // Another exit is already in progress; the recorded request is applied at the next start.
+            StartupRecoveryText.Text = _composition.ResolveStartupText(
+                "Startup.Recovery.AppliedAtNextStart",
+                "The data will be moved aside the next time Clash# starts.");
+        }
     }
 
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)

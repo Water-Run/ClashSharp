@@ -176,6 +176,19 @@
                     TextAlignment="Center"
                     TextWrapping="Wrap"
                     Visibility="Collapsed" />
+                <TextBlock
+                    x:Name="StartupRecoveryText"
+                    HorizontalAlignment="Center"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
+                <Button
+                    x:Name="StartupRecoveryButton"
+                    HorizontalAlignment="Center"
+                    AutomationProperties.AutomationId="StartupRecoveryButton"
+                    Click="StartupRecoveryButton_Click"
+                    Style="{ThemeResource AccentButtonStyle}"
+                    Visibility="Collapsed" />
             </StackPanel>
         </Grid>
     </Grid>
