@@ -47,6 +47,33 @@ public sealed partial class LogStorageServiceTests
     }
 
     /// <summary>
+    /// Simulates a startup diagnostic arriving while maintenance holds the writer monitor. A queued entry lives
+    /// only in memory, and the process recording a terminating failure may exit next, so the strict append
+    /// reports the busy store at once and lets the caller write its own fallback record.
+    /// </summary>
+    [Fact]
+    public async Task StrictAppendDuringCompaction_ReportsTheBusyStoreInsteadOfQueuing()
+    {
+        using TempDatabase database = new();
+        await using LogStorageService storage = new(database.Path, static () => "profile-a");
+        SeedDeferredWriteLogs(storage);
+        Task maintenance;
+        using (PinnedCompaction compaction = await PinnedCompaction.StartAsync(storage, database.Path))
+        {
+            maintenance = compaction.Maintenance;
+            Stopwatch elapsed = Stopwatch.StartNew();
+
+            Assert.Throws<IOException>(() => storage.AppendLogOrThrow("Error", "ApplicationLifecycle", "terminating", null));
+
+            Assert.True(elapsed.Elapsed < ForegroundReadDeadline, $"The strict append waited {elapsed.Elapsed}.");
+            Assert.Equal(0, storage.CaptureMetrics().PendingLogEntries);
+            Assert.False(maintenance.IsCompleted);
+        }
+
+        await maintenance.WaitAsync(TestTimeouts.Completion);
+    }
+
+    /// <summary>
     /// Verifies a full queue makes the next append wait for the writer monitor instead of dropping it,
     /// and that every accepted entry is persisted once maintenance ends.
     /// </summary>

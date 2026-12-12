@@ -57,9 +57,18 @@ public sealed partial class LogStorageService
 
         // A scheduled drain means maintenance held the monitor: take it only if it is free right now,
         // otherwise join the queue without waiting again. A free monitor keeps read-your-writes.
-        bool entered = draining ? Monitor.TryEnter(_syncLock) : Monitor.TryEnter(_syncLock, LogWriterWait);
+        bool entered = draining && !reportStorageFailure
+            ? Monitor.TryEnter(_syncLock)
+            : Monitor.TryEnter(_syncLock, LogWriterWait);
         if (!entered)
         {
+            // A deferred entry lives only in memory until a drain writes it, and the strict caller may be a
+            // process that is about to exit; it falls back to its own record instead of waiting.
+            if (reportStorageFailure)
+            {
+                throw new IOException("Log storage is busy; the entry was not written.");
+            }
+
             if (TryDeferLog(entry))
             {
                 return;
