@@ -52,6 +52,7 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
 
     /// <summary>Win32 message identifier for querying minimum and maximum sizing information.</summary>
     private const uint WmGetminmaxinfo = 0x0024;
+    private const uint WmEndsession = 0x0016;
 
     /// <summary>Registered shell message broadcast after Explorer recreates the taskbar.</summary>
     private const string TaskbarCreatedMessageName = "TaskbarCreated";
@@ -1147,6 +1148,12 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
         if (_trayService?.TryHandleWindowMessage(uMsg, wParam, lParam) == true)
         {
             return 0;
+        }
+
+        // A nonzero wParam means the session is ending; the process is terminated after this returns.
+        if (uMsg == WmEndsession && wParam != 0)
+        {
+            _runtime?.RestoreProxyForEndingSession();
         }
 
         if (uMsg == WmGetminmaxinfo)

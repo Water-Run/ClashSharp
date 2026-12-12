@@ -127,6 +127,7 @@ internal sealed class MainWindowComposition
         private readonly IWindowPlacementStore _windowPlacementStore;
         private readonly InstallationPinningService _installationPins = new();
         private readonly NotificationService? _notifications;
+        private readonly WindowsProxyService _windowsProxy;
         private TrayNetworkObservation? _trayNetworkObservation;
         private int _trayNetworkRevision;
         private string? _networkApplicationIdentity;
@@ -149,6 +150,7 @@ internal sealed class MainWindowComposition
             IPageFactory pageFactory,
             ShellNavigationService navigation,
             IWindowPlacementStore windowPlacementStore,
+            WindowsProxyService windowsProxy,
             NotificationService? notifications = null)
         {
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
@@ -165,6 +167,7 @@ internal sealed class MainWindowComposition
             PageFactory = pageFactory ?? throw new ArgumentNullException(nameof(pageFactory));
             _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
             _windowPlacementStore = windowPlacementStore ?? throw new ArgumentNullException(nameof(windowPlacementStore));
+            _windowsProxy = windowsProxy ?? throw new ArgumentNullException(nameof(windowsProxy));
             _notifications = notifications;
             _startupGuide = startupGuideComposition.Create(errorSink, tag =>
             {
@@ -306,6 +309,20 @@ internal sealed class MainWindowComposition
                 "Startup",
                 _localization.GetString(localizationKey),
                 null);
+        }
+
+        /// <summary>Restores the Clash#-owned system proxy because Windows is ending the session.</summary>
+        /// <remarks>Called from the window procedure for WM_ENDSESSION; see <see cref="SessionEndProxyRestoration"/>.</remarks>
+        public void RestoreProxyForEndingSession()
+        {
+            SessionEndProxyRestoration.Run(
+                () => _settings.RestoreProxyOnExit,
+                _windowsProxy.RestoreOwnedProxy,
+                failure => _logs.AppendLog(
+                    "Warning",
+                    "ProxyRecovery",
+                    "The system proxy could not be restored as the Windows session ended.",
+                    failure.GetType().Name));
         }
 
         /// <summary>Returns whether the current mode owns proxy routing.</summary>
