@@ -779,7 +779,12 @@ internal static class MihomoServiceConfigurationTrustValidator
         {
             if (frames.TryPop(out int frame))
             {
-                frames.Push(frame == SequenceFrame ? SequenceFrame : MappingExpectsKey - frame);
+                frames.Push(frame switch
+                {
+                    MappingExpectsKey => MappingExpectsValue,
+                    MappingExpectsValue => MappingExpectsKey,
+                    _ => SequenceFrame,
+                });
             }
         }
 
