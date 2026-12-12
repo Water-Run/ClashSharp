@@ -1124,7 +1124,7 @@ internal static partial class LocalizationResources
             ["MihomoService.Status.Deployed"] = "Mihomo 服务已部署。",
             ["MihomoService.Status.DeployedRunning"] = "Mihomo 服务已部署并正在运行。",
             ["RuntimeFailure.Service"] = "服务不可用。请刷新状态；持续失败时运行安装器“修复”。",
-            ["RuntimeFailure.EndpointOccupied"] = "服务控制端点被其他进程占用。请关闭冲突的 Clash# 实例或同类程序，再重试；不要向该端点发送凭据。",
+            ["RuntimeFailure.EndpointOccupied"] = "服务控制端点被其他进程占用。请关闭冲突的 Clash# 实例或同类程序，再重试；Clash# 未向该端点发送凭据。",
             ["RuntimeFailure.Tun"] = "透明代理未能启动。请确认其他 TUN/VPN 已关闭，再重试。",
             ["RuntimeFailure.Configuration"] = "配置未通过校验。请检查当前配置，或恢复到上一个可用版本。",
             ["Connections.Status.DetailsOmitted"] = "连接明细过多；仍可关闭全部连接。",
