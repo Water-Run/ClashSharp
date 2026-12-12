@@ -240,6 +240,10 @@ internal static class MihomoYamlSemanticValidator
                 throw new ArgumentException(
                     "Mihomo configuration uses a collection as a mapping key.",
                     parameterName);
+            case MihomoServiceConfigurationTrustValidator.YamlEventScanResult.UndefinedAlias:
+                throw new ArgumentException(
+                    "Mihomo configuration contains an alias to an anchor that is not defined before it.",
+                    parameterName);
         }
 
         YamlStream stream = new();

@@ -745,6 +745,9 @@ internal static class MihomoServiceConfigurationTrustValidator
 
         /// <summary>A mapping key is a collection, or an alias to one.</summary>
         CollectionKey,
+
+        /// <summary>An alias names an anchor that its document has not defined before it.</summary>
+        UndefinedAlias,
     }
 
     /// <summary>
@@ -795,16 +798,28 @@ internal static class MihomoServiceConfigurationTrustValidator
             {
                 switch (parser.Current)
                 {
+                    case DocumentStart:
+                        // Anchors belong to one document; the loader resolves each document on its own.
+                        latestDefinitions.Clear();
+                        openDefinitions.Clear();
+                        collectionDefinitions.Clear();
+                        break;
                     case AnchorAlias alias:
-                        // An alias names the latest definition of its anchor, as in YAML and go-yaml.
-                        if (latestDefinitions.TryGetValue(alias.Value.Value, out int target)
-                            && openDefinitions.Contains(target))
+                        // An alias names the latest earlier definition of its anchor, as in YAML and go-yaml.
+                        // YamlDotNet instead resolves an alias to a later anchor once the document is read,
+                        // and an alias key resolved that way overflows the stack in its key comparison, so
+                        // such a document is refused; go-yaml rejects it as an unknown anchor.
+                        if (!latestDefinitions.TryGetValue(alias.Value.Value, out int target))
+                        {
+                            return YamlEventScanResult.UndefinedAlias;
+                        }
+
+                        if (openDefinitions.Contains(target))
                         {
                             return YamlEventScanResult.RecursiveAlias;
                         }
 
-                        if (InKeyPosition() && latestDefinitions.TryGetValue(alias.Value.Value, out int keyTarget)
-                            && collectionDefinitions.Contains(keyTarget))
+                        if (InKeyPosition() && collectionDefinitions.Contains(target))
                         {
                             collectionKey = true;
                         }
@@ -883,6 +898,7 @@ internal static class MihomoServiceConfigurationTrustValidator
             YamlEventScanResult.TooDeep => "is nested too deeply.",
             YamlEventScanResult.UnsupportedTag => "uses a YAML tag outside the core schema.",
             YamlEventScanResult.CollectionKey => "uses a collection as a mapping key.",
+            YamlEventScanResult.UndefinedAlias => "contains an alias to an anchor that is not defined before it.",
             _ => "contains an alias to a collection that encloses it.",
         };
         if (failure is not null)

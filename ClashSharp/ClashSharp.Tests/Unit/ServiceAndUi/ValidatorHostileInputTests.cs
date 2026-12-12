@@ -110,6 +110,11 @@ public sealed class ValidatorHostileInputTests
     [InlineData("a: &k foo\nx: {*k : v}\n", "Accepted")]
     [InlineData("a: [[1, 2], {b: [c]}]\nd: {e: [f]}\n", "Accepted")]
     [InlineData("- {a: [b]}\n- [c, {d: e}]\n", "Accepted")]
+    [InlineData("? *x\n: v\na: &x foo\n", "UndefinedAlias")]
+    [InlineData("*y : 0\np: &y [*z]\nq: &z [*y]\n", "UndefinedAlias")]
+    [InlineData("x: *later\nlater: &later 1\n", "UndefinedAlias")]
+    [InlineData("a: &k 1\n---\nb: *k\n", "UndefinedAlias")]
+    [InlineData("a: &k 1\n---\nb: &k 2\nc: *k\n", "Accepted")]
     public void EventScan_ClassifiesAliasesAndTagsLikeMihomo(string text, string expected)
     {
         Assert.Equal(
@@ -129,6 +134,29 @@ public sealed class ValidatorHostileInputTests
         MihomoServiceConfigurationTrustException failure = Assert.Throws<MihomoServiceConfigurationTrustException>(
             () => MihomoServiceConfigurationTrustValidator.ValidatePolicyText(text));
         Assert.Contains("encloses it", failure.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Simulates aliases to anchors defined later, which YamlDotNet resolves after reading the document.</summary>
+    /// <remarks>
+    /// Resolving such an alias used as a mapping key overflowed the stack in YamlDotNet 18.1, which no handler
+    /// can catch: an imported profile crashed the app and a staged one crashed the LocalSystem service. If the
+    /// scan ever lets one through, this test host crashes instead of failing.
+    /// </remarks>
+    [Theory]
+    [InlineData("x: {? *later : v}\nlater: &later [1]\n")]
+    [InlineData("? *y\n: 0\np: &y [*z]\nq: &z [*y]\n")]
+    [InlineData("x: *later\nlater: &later [1]\n")]
+    public void AliasToALaterAnchor_IsRefusedBeforeAnyLoaderResolvesIt(string fragment)
+    {
+        string text = MihomoServiceTestSupport.BuildManagedServiceConfiguration(Baseline + fragment);
+
+        MihomoServiceConfigurationTrustException service = Assert.Throws<MihomoServiceConfigurationTrustException>(
+            () => MihomoServiceConfigurationTrustValidator.ValidatePolicyText(text));
+        ArgumentException app = Assert.Throws<ArgumentException>(
+            () => ClashSharp.Service.MihomoYamlSemanticValidator.LoadUniqueRootMappingNode(text, "text"));
+
+        Assert.Contains("not defined before it", service.Message, StringComparison.Ordinal);
+        Assert.Contains("not defined before it", app.Message, StringComparison.Ordinal);
     }
 
     /// <summary>Verifies reused anchor names survive the emit-without-assignment round trip with every definition intact.</summary>
@@ -468,6 +496,9 @@ public sealed class ValidatorHostileInputTests
             "x:\n  - ? [*{0}]\n    : v\n",
             "x: {{k: [*{0}, *{0}]}}\n",
             "&{0}k key: v\ny: {{*{0}k : w}}\n",
+            // Forward references: YamlDotNet resolves them after the document and overflows the stack on a key.
+            "z: {{? *{0}f : v}}\n{0}f: &{0}f [*{0}]\n",
+            "z: *{0}g\n{0}g: &{0}g [*{0}]\n",
         ];
         for (int round = 0; round < 160; round++)
         {
