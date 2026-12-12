@@ -1,5 +1,6 @@
 extern alias ClashSharpUi;
 
+using System.Diagnostics;
 using ClashSharp.ApplicationModel.Startup;
 using PersistentStartupDiagnosticSink =
     ClashSharpUi::ClashSharp.Hosting.Startup.PersistentStartupDiagnosticSink;
@@ -457,6 +458,69 @@ public sealed class PersistentStartupDiagnosticSinkTests
 
         public override string ToString() => throw new InvalidOperationException(
             "formatting must not be used");
+    }
+
+    /// <summary>Verifies a terminating failure is persisted with its boundary, platform message and stack before the call returns.</summary>
+    [Fact]
+    public async Task TryRecordTerminalFailure_PersistsTheFailureBeforeReturning()
+    {
+        List<(string Level, string Source, string Message, string? Detail)> records = [];
+        PersistentStartupDiagnosticSink sink = new(
+            (level, source, message, detail) => records.Add((level, source, message, detail)),
+            _ => { });
+        sink.Start();
+        Exception failure = CaptureThrown(() => throw new InvalidOperationException("tile command failed"));
+
+        bool persisted = sink.TryRecordTerminalFailure("xaml", failure, "platform text", TimeSpan.FromSeconds(5));
+
+        Assert.True(persisted);
+        (string level, string source, string message, string? detail) = Assert.Single(records);
+        Assert.Equal("Error", level);
+        Assert.Equal("ApplicationLifecycle", source);
+        Assert.Equal("An unhandled exception is terminating Clash#.", message);
+        Assert.Contains("boundary=xaml; platformMessage=platform text; exceptionText=", detail, StringComparison.Ordinal);
+        Assert.Contains(nameof(CaptureThrown), detail, StringComparison.Ordinal);
+        Assert.Contains("exceptionType=System.InvalidOperationException", detail, StringComparison.Ordinal);
+        await sink.CompleteAsync(TimeSpan.FromSeconds(5));
+    }
+
+    /// <summary>Verifies the crash path never throws, whether the sink was not started, has completed or cannot persist in time.</summary>
+    [Fact]
+    public async Task TryRecordTerminalFailure_UnavailableSink_ReturnsFalseWithinTheBound()
+    {
+        PersistentStartupDiagnosticSink notStarted = new((_, _, _, _) => { }, _ => { });
+        Assert.False(notStarted.TryRecordTerminalFailure("runtime", null, null, TimeSpan.FromSeconds(1)));
+
+        PersistentStartupDiagnosticSink completed = new((_, _, _, _) => { }, _ => { });
+        completed.Start();
+        await completed.CompleteAsync(TimeSpan.FromSeconds(5));
+        Assert.False(completed.TryRecordTerminalFailure("runtime", new InvalidOperationException(), null, TimeSpan.FromSeconds(1)));
+
+        using ManualResetEventSlim releaseWriter = new();
+        PersistentStartupDiagnosticSink blocked = new((_, _, _, _) => releaseWriter.Wait(), _ => { });
+        blocked.Start();
+        Stopwatch elapsed = Stopwatch.StartNew();
+        bool persisted = blocked.TryRecordTerminalFailure("xaml", new InvalidOperationException(), null, TimeSpan.FromMilliseconds(200));
+        elapsed.Stop();
+        releaseWriter.Set();
+        await blocked.CompleteAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(persisted);
+        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(5), $"The crash path waited {elapsed.Elapsed}.");
+    }
+
+    private static Exception CaptureThrown(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception exception)
+        {
+            return exception;
+        }
+
+        throw new InvalidOperationException("The action did not throw.");
     }
 
     private static StartupDiagnosticRecord CreateRecord(string stepName)

@@ -35,6 +35,8 @@ public partial class App : Microsoft.UI.Xaml.Application
         TimeSpan.FromMilliseconds(50);
     private static readonly TimeSpan StartupShellFirstFrameTimeout =
         TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan TerminalDiagnosticTimeout =
+        TimeSpan.FromSeconds(2);
 
     /// <summary>Backing field for the singleton main window reference.</summary>
     private static Window? _mainWindow;
@@ -79,6 +81,7 @@ public partial class App : Microsoft.UI.Xaml.Application
     /// <param name="args">Launch activation details provided by the platform. Not null.</param>
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
+        RegisterTerminalFailureDiagnostics();
         try
         {
             int? installerSetup = await InstallerSetupBootstrap.TryRunAsync(Environment.GetCommandLineArgs()[1..], CancellationToken.None);
@@ -846,6 +849,21 @@ public partial class App : Microsoft.UI.Xaml.Application
         {
             _primaryInstanceBootstrap = null;
         }
+    }
+
+    /// <summary>Records failures that escape every other boundary before the process terminates.</summary>
+    /// <remarks>
+    /// Nothing is marked handled: the process terminates as before and the recovery watchdog restores
+    /// the proxy that Clash# owns. Without this record a XAML failure leaves only a native fail-fast in
+    /// Windows Error Reporting, without the managed exception. A secondary process never starts the
+    /// sink, so its records are refused and dropped.
+    /// </remarks>
+    private void RegisterTerminalFailureDiagnostics()
+    {
+        UnhandledException += (_, args) => _ = _startupDiagnostics.TryRecordTerminalFailure(
+            "xaml", args.Exception, args.Message, TerminalDiagnosticTimeout);
+        AppDomain.CurrentDomain.UnhandledException += (_, args) => _ = _startupDiagnostics.TryRecordTerminalFailure(
+            "runtime", args.ExceptionObject as Exception, null, TerminalDiagnosticTimeout);
     }
 
     private void CompleteRecoveryWatchdogNormalExit()

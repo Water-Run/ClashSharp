@@ -298,6 +298,44 @@ internal sealed class PersistentStartupDiagnosticSink : IStartupDiagnosticSink, 
         }
     }
 
+    /// <summary>Records a failure that is terminating the process and waits, within a bound, until it is persisted.</summary>
+    /// <param name="boundary">Stable name of the runtime boundary that observed the failure, such as <c>xaml</c>.</param>
+    /// <param name="exception">Terminating failure; null when the runtime supplied no managed exception.</param>
+    /// <param name="platformMessage">Message the platform reported with the failure, which WinUI can keep when the exception loses it.</param>
+    /// <param name="timeout">Longest time the terminating thread waits for persistence.</param>
+    /// <returns><see langword="true"/> when the record was persisted within <paramref name="timeout"/>.</returns>
+    /// <remarks>
+    /// The caller is already on a crash path, so an ordinary failure, including a sink that was never
+    /// started or has completed, is reported through the return value instead of an exception. The
+    /// record keeps the exception's full text with its stack, which names code locations only.
+    /// </remarks>
+    public bool TryRecordTerminalFailure(string boundary, Exception? exception, string? platformMessage, TimeSpan timeout)
+    {
+        ArgumentNullException.ThrowIfNull(boundary);
+        ValidateTimeout(timeout);
+        try
+        {
+            string detail = string.Format(
+                CultureInfo.InvariantCulture,
+                "boundary={0}; platformMessage={1}; exceptionText={2}",
+                boundary,
+                platformMessage ?? string.Empty,
+                GetExceptionTextSafely(exception));
+            Enqueue(new PersistentDiagnostic(
+                "Error",
+                "ApplicationLifecycle",
+                "An unhandled exception is terminating Clash#.",
+                detail,
+                exception));
+            FlushAsync(timeout).GetAwaiter().GetResult();
+            return true;
+        }
+        catch (Exception failure) when (StartupCompletionFailurePolicy.IsRecoverable(failure))
+        {
+            return false;
+        }
+    }
+
     /// <summary>Persists an exception thrown outside the ordered startup coordinator.</summary>
     public void RecordUnhandled(Exception exception)
     {
@@ -424,6 +462,26 @@ internal sealed class PersistentStartupDiagnosticSink : IStartupDiagnosticSink, 
             primaryFailure.GetType().FullName,
             GetExceptionMessageSafely(primaryFailure) ?? string.Empty,
             Environment.NewLine);
+    }
+
+    private static string GetExceptionTextSafely(Exception? exception)
+    {
+        const int MaximumCharacters = 16_384;
+        if (exception is null)
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            string text = exception.ToString();
+            return text.Length <= MaximumCharacters ? text : text[..MaximumCharacters];
+        }
+        catch (Exception textFailure) when (
+            StartupCompletionFailurePolicy.IsRecoverable(textFailure))
+        {
+            return string.Empty;
+        }
     }
 
     private static string? GetExceptionMessageSafely(Exception exception)
