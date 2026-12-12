@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
@@ -213,11 +214,21 @@ internal sealed partial class ClashDataPackageService
             ExportSettings(),
             await ExportFilesAsync(fullPackagePath, scope, cancellationToken));
         XDocument document = new(new XDeclaration("1.0", "utf-8", null), root);
-        // Publish a complete sibling file so a failed write cannot truncate an existing backup.
+        // Publish a complete sibling file so a failed write cannot truncate an existing backup. The bytes reach
+        // the disk before the rename: NTFS journals the rename but not file data, so after a power loss the
+        // replaced backup could otherwise be followed by a name that points at data that was never written.
         string stagingPath = fullPackagePath + ".staging." + Guid.NewGuid().ToString("N");
         try
         {
-            await File.WriteAllTextAsync(stagingPath, document.ToString(SaveOptions.DisableFormatting), cancellationToken);
+            await using (FileStream staging = new(
+                stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous))
+            {
+                byte[] bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
+                    .GetBytes(document.ToString(SaveOptions.DisableFormatting));
+                await staging.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
+                staging.Flush(flushToDisk: true);
+            }
+
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(stagingPath, fullPackagePath, overwrite: true);
         }

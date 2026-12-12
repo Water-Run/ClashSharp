@@ -281,6 +281,24 @@ internal sealed class WindowsProxyRegistryStore(Action notifySettingsChanged) : 
 /// <summary>Shared durable atomic text writer used by Windows ownership journals.</summary>
 internal static class DurableAtomicFile
 {
+    /// <summary>Writes a file as File.WriteAllText does and flushes it to the disk before returning.</summary>
+    /// <remarks>
+    /// Callers stage a file and then rename it over committed state. NTFS journals the rename but not file data,
+    /// so without the flush a power loss could leave the committed name pointing at bytes that were never written.
+    /// </remarks>
+    /// <param name="path">File to create or overwrite.</param>
+    /// <param name="contents">Text to write.</param>
+    /// <param name="encoding">Encoding, including any preamble it declares.</param>
+    public static void WriteAllTextDurably(string path, string contents, Encoding encoding)
+    {
+        ArgumentNullException.ThrowIfNull(contents);
+        ArgumentNullException.ThrowIfNull(encoding);
+        using FileStream stream = new(path, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 64 * 1024);
+        stream.Write(encoding.GetPreamble());
+        stream.Write(encoding.GetBytes(contents));
+        stream.Flush(flushToDisk: true);
+    }
+
     public static void WriteText(string path, string content)
     {
         string? directory = Path.GetDirectoryName(path);

@@ -131,6 +131,7 @@ public sealed partial class CoreConfigurationService
             lock (_syncLock)
             {
                 Directory.CreateDirectory(profileDirectory);
+                SweepInterruptedImportFiles(profileDirectory);
                 hadCommittedConfiguration = File.Exists(profileConfigPath);
                 if (hadCommittedConfiguration)
                 {

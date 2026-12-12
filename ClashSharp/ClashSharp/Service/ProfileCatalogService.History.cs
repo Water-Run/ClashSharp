@@ -40,6 +40,7 @@ public sealed partial class ProfileCatalogService
 
     private async Task RetryPendingProfileCleanupCoreAsync()
     {
+        SweepInterruptedHistoryStaging();
         IReadOnlyList<string> pendingProfileIds;
         lock (_syncLock)
         {
@@ -152,6 +153,35 @@ public sealed partial class ProfileCatalogService
         }
     }
 
+    /// <summary>Deletes staged profile text that a process exit left between staging and promotion.</summary>
+    /// <remarks>
+    /// Staging, promotion and this cleanup all run inside the catalog's mutation gate, so no staged file can
+    /// belong to a live transaction here. The text is a complete profile including node credentials, and the
+    /// transaction that owned it ended with the process; keeping it would only retain secrets nobody tracks.
+    /// </remarks>
+    private void SweepInterruptedHistoryStaging()
+    {
+        string pendingDirectory = Path.Combine(_historyRoot, ".pending");
+        if (!Directory.Exists(pendingDirectory))
+        {
+            return;
+        }
+
+        foreach (string path in Directory.EnumerateFiles(pendingDirectory, "*.yaml"))
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                TryAppendMaintenanceWarning(
+                    "A profile version staged by an interrupted import could not be removed; cleanup retries at the next start.",
+                    exception);
+            }
+        }
+    }
+
     /// <summary>Stages configuration text before the core import can mutate the current profile.</summary>
     private PendingProfileHistory StageProfileHistory(string profileId, string configurationText)
     {
@@ -162,7 +192,7 @@ public sealed partial class ProfileCatalogService
         Directory.CreateDirectory(pendingDirectory);
         string versionId = Guid.NewGuid().ToString("N");
         string pendingPath = Path.Combine(pendingDirectory, versionId + ".yaml");
-        File.WriteAllText(pendingPath, configurationText, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        DurableAtomicFile.WriteAllTextDurably(pendingPath, configurationText, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         string contentSha256 = Convert.ToHexStringLower(
             SHA256.HashData(Encoding.UTF8.GetBytes(configurationText)));
         return new PendingProfileHistory(profileId, versionId, DateTimeOffset.Now, pendingPath, contentSha256);

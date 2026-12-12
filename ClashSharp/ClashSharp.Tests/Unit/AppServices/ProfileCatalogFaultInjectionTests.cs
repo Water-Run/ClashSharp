@@ -177,6 +177,40 @@ public sealed class ProfileCatalogFaultInjectionTests
         }
     }
 
+    // ----------------------------------------------------------------------- process exit
+
+    /// <summary>Simulates a process exit between staging and promotion, then a restart and its cleanup.</summary>
+    /// <remarks>
+    /// The staged text is a complete profile with node credentials. The transaction that owned it died with the
+    /// process, so the next cleanup removes it while committed history stays intact.
+    /// </remarks>
+    [Fact]
+    public async Task ProcessExitBetweenStagingAndPromotion_LeavesNoStagedProfileAfterTheNextCleanup()
+    {
+        await using CatalogHarness harness = new();
+        using CancellationTokenSource limit = new(TimeSpan.FromSeconds(30));
+        string file = harness.Directory.Combine("input", "committed.yaml");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllTextAsync(file, V1, limit.Token);
+        ProfileImportResult committed = await harness.Service.ImportLocalProfileAsync(file, limit.Token);
+        string[] committedHistory = harness.HistoryFiles();
+        Assert.NotEmpty(committedHistory);
+        string pending = Path.Combine(harness.HistoryRoot, ".pending");
+        Directory.CreateDirectory(pending);
+        string[] orphans = [Path.Combine(pending, Guid.NewGuid().ToString("N") + ".yaml"), Path.Combine(pending, Guid.NewGuid().ToString("N") + ".yaml")];
+        foreach (string orphan in orphans)
+        {
+            await File.WriteAllTextAsync(orphan, V2, limit.Token);
+        }
+
+        await harness.ReopenAsync();
+        await harness.Service.RetryPendingProfileCleanupAsync(limit.Token);
+
+        Assert.Empty(harness.PendingHistoryFiles());
+        Assert.Equal(committedHistory.Order(StringComparer.OrdinalIgnoreCase), harness.HistoryFiles().Order(StringComparer.OrdinalIgnoreCase));
+        Assert.Equal(V1, harness.Sources.Get(committed.ProfileId));
+    }
+
     // ----------------------------------------------------------------------- subscription import
 
     [Theory]

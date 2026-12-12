@@ -56,6 +56,15 @@ public sealed partial class CoreConfigurationService
     /// <summary>Serializes complete import transactions by normalized profile path.</summary>
     private readonly ProfileOperationGate _profileImportGate = new();
 
+    // Transaction copies the profile import paths create beside config.yaml; see SweepInterruptedImportFiles.
+    private static readonly string[] InterruptedImportFilePatterns =
+    [
+        "config.yaml.staging.*",
+        "config.yaml.backup.*",
+        "config.yaml.runtime-staging.*",
+        "config.yaml.runtime-backup.*",
+    ];
+
     /// <summary>Absolute directory path for mihomo runtime configuration.</summary>
     private readonly string _configurationDirectoryPath;
 
@@ -93,7 +102,7 @@ public sealed partial class CoreConfigurationService
             validator,
             getString,
             File.ReadAllText,
-            File.WriteAllText,
+            DurableAtomicFile.WriteAllTextDurably,
             dataGenerationId)
     {
     }
@@ -281,6 +290,7 @@ public sealed partial class CoreConfigurationService
             lock (_syncLock)
             {
                 Directory.CreateDirectory(profileDirectory);
+                SweepInterruptedImportFiles(profileDirectory);
                 hadCommittedConfiguration = File.Exists(profileConfigPath);
                 if (hadCommittedConfiguration)
                 {
@@ -331,6 +341,32 @@ public sealed partial class CoreConfigurationService
             nodeCount,
             ruleCount,
             GetString("CoreConfiguration.Imported"));
+    }
+
+    /// <summary>Deletes staging and backup copies that an interrupted import left in one profile directory.</summary>
+    /// <remarks>
+    /// Every import of a profile holds that profile's import gate from staging to cleanup, and promotion renames
+    /// a flushed candidate over <c>config.yaml</c>, so a copy left by an earlier process is never the only copy of
+    /// the committed configuration and no live transaction owns it. The copies hold profile text with node
+    /// credentials. A file that cannot be removed now is retried by the next import of the profile.
+    /// </remarks>
+    /// <param name="profileDirectory">Directory of the profile whose import gate the caller holds.</param>
+    private static void SweepInterruptedImportFiles(string profileDirectory)
+    {
+        foreach (string pattern in InterruptedImportFilePatterns)
+        {
+            foreach (string path in Directory.EnumerateFiles(profileDirectory, pattern, SearchOption.TopDirectoryOnly))
+            {
+                try
+                {
+                    File.Delete(path);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    // Not a correctness problem: the copy is inert and the next import of this profile retries.
+                }
+            }
+        }
     }
 
     /// <summary>Returns the imported profile configuration path for <paramref name="profileId"/>.</summary>
