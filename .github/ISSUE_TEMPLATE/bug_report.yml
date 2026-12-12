@@ -1,0 +1,69 @@
+name: Bug report
+description: Something in Clash# or its installer does not work as expected.
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report suspected security vulnerabilities privately as described in [SECURITY.md](https://github.com/Water-Run/ClashSharp/blob/main/SECURITY.md), not here.
+        Do not paste subscription URLs, MCP tokens, controller secrets or other personal data. Replace them with placeholders.
+  - type: input
+    id: version
+    attributes:
+      label: Clash# version
+      description: Shown on the About page, or in the title of the installer window.
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows edition and build
+      description: Run `winver` to see it.
+      placeholder: Windows 11 Pro 24H2, build 26100.4652
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - App window, pages or tiles
+        - Proxy mode, system proxy or transparent proxy
+        - Profiles, subscriptions or nodes
+        - Notifications or tray
+        - Triggers
+        - MCP server
+        - Installer (install, repair, upgrade or uninstall)
+        - Data export, import or statistics
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Settings › Proxy
+        2. Turn off transparent proxy
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Support code and diagnostics
+      description: Support codes shown on the page or in the notification. If the installer is involved, copy the diagnostic code under "Details" in the installer window.
+      render: text
+  - type: input
+    id: language
+    attributes:
+      label: Interface language
+      placeholder: English

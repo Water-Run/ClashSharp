@@ -23,6 +23,8 @@ public sealed class RepositoryTopologyTests
             ".github/workflows/ci.yml",
             "CodingStyle.md",
             "docs/architecture/stabilization-ledger.md",
+            "SECURITY.md",
+            "CHANGELOG.md",
         ];
 
         Assert.All(paths, path => Assert.True(File.Exists(Path.Combine(RepositoryRoot, path)), path));
@@ -72,6 +74,22 @@ public sealed class RepositoryTopologyTests
             Assert.Equal("true", properties["GenerateDocumentationFile"]);
             Assert.Contains("CS1591", properties["WarningsAsErrors"], StringComparison.Ordinal);
         }
+    }
+
+    /// <summary>Verifies every documentation-generating project reports unnecessary usings during the build.</summary>
+    [Fact]
+    public void ProductionProjects_ReportUnnecessaryUsingsDuringTheBuild()
+    {
+        XDocument targets = XDocument.Load(Path.Combine(RepositoryRoot, "Directory.Build.targets"));
+        XElement item = Assert.Single(targets.Descendants("EditorConfigFiles"));
+        Assert.Equal(
+            "$(MSBuildThisFileDirectory)eng/ProductionAnalyzers.globalconfig",
+            (string?)item.Attribute("Include"));
+        Assert.Equal("'$(GenerateDocumentationFile)' == 'true'", (string?)item.Parent!.Attribute("Condition"));
+
+        string configuration = File.ReadAllText(Path.Combine(RepositoryRoot, "eng", "ProductionAnalyzers.globalconfig"));
+        Assert.Matches(@"(?m)^is_global = true\r?$", configuration);
+        Assert.Matches(@"(?m)^dotnet_diagnostic\.IDE0005\.severity = warning\r?$", configuration);
     }
 
     /// <summary>Verifies Windows system-library imports cannot resolve through writable search locations.</summary>
@@ -485,6 +503,38 @@ public sealed class RepositoryTopologyTests
             "ClashSharp.Installer.Presentation.Tests.csproj\n          -c Release -p:Platform=AnyCPU --no-build",
             normalizedWorkflow,
             StringComparison.Ordinal);
+    }
+
+    /// <summary>Verifies every workflow pins actions by commit, starts read-only and writes only code-scanning results.</summary>
+    [Fact]
+    public void Workflows_UseImmutableActionsAndLeastPrivilege()
+    {
+        string[] workflows = Directory.GetFiles(Path.Combine(RepositoryRoot, ".github", "workflows"), "*.yml");
+        Assert.NotEmpty(workflows);
+        foreach (string path in workflows)
+        {
+            string name = Path.GetFileName(path);
+            string workflow = File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal);
+            foreach (Match use in Regex.Matches(workflow, @"uses:\s*[^@\s]+@(?<revision>[^\s#]+)"))
+            {
+                Assert.True(
+                    Regex.IsMatch(use.Groups["revision"].Value, "^[0-9a-f]{40}$"),
+                    $"{name} must pin '{use.Value}' to a full commit.");
+            }
+
+            Assert.True(
+                workflow.Contains("\npermissions:\n  contents: read\n", StringComparison.Ordinal),
+                $"{name} must start from read-only contents permission.");
+            Assert.False(
+                workflow.Contains("pull_request_target", StringComparison.Ordinal),
+                $"{name} must not run untrusted pull requests with repository permissions.");
+            string[] writes = Regex.Matches(workflow, @"(?m)^\s*(?<scope>[a-z-]+):\s*write\s*$")
+                .Select(match => match.Groups["scope"].Value)
+                .ToArray();
+            Assert.True(
+                writes.Length == 0 || (name == "codeql.yml" && writes.All(scope => scope == "security-events")),
+                $"{name} grants write permissions: {string.Join(", ", writes)}");
+        }
     }
 
     /// <summary>Ensures CI exercises the Sandbox report gate in both supported PowerShell editions.</summary>

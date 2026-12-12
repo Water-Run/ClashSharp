@@ -83,6 +83,16 @@ jobs:
         shell: pwsh
         run: ./eng/Test-ReleaseEnvironmentContract.ps1
 
+      - name: Verify release notes contract (Windows PowerShell 5.1)
+        if: steps.scope.outputs.product != 'false'
+        shell: powershell
+        run: ./eng/Test-ReleaseNotesContract.ps1
+
+      - name: Verify release notes contract (PowerShell 7)
+        if: steps.scope.outputs.product != 'false'
+        shell: pwsh
+        run: ./eng/Test-ReleaseNotesContract.ps1
+
       - name: Verify product CI input contract (PowerShell 7)
         if: steps.scope.outputs.product != 'false'
         shell: pwsh

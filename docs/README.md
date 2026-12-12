@@ -21,6 +21,10 @@
 | [验收范围与交付顺序](reviews/2026-10-26-validation-scope.md) | 既定 Server 2025 验收范围及用户反馈、修复、发布顺序 |
 | [安装器构建说明](../ClashSharp/Installer/README.md) | 安装载荷、开发构建、正式入口和打包约束 |
 | [Agent 接入指南](guides/native-agent.zh-CN.md) | MCP 客户端配置、权限和排障；另有 [English](guides/native-agent.md) |
+| [正式发布流程](guides/release.md) | 定版、正式构建、生成发布资产与校验和、创建草稿 Release |
+| [变更日志](../CHANGELOG.md) | 各版本的用户可见变化，正式发布说明从这里生成 |
+| [安全策略](../SECURITY.md) | 私下报告漏洞、安全边界与下载校验 |
+| [贡献指南](../CONTRIBUTING.md) | 开发环境、构建与测试命令、提交要求 |
 | [编码约定](../CodingStyle.md) | 分层、生命周期、错误处理、文档和验证要求 |
 
 ## 历史资料
