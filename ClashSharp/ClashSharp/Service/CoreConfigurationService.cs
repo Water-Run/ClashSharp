@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -57,12 +58,18 @@ public sealed partial class CoreConfigurationService
     private readonly ProfileOperationGate _profileImportGate = new();
 
     // Unpromoted copies the profile import paths create beside config.yaml; see SweepInterruptedImportFiles.
-    // Backups are not listed: after a failed rollback one is the last copy of the previous source.
     private static readonly string[] InterruptedImportFilePatterns =
     [
         "config.yaml.staging.*",
         "config.yaml.runtime-staging.*",
         "config.yaml.restore.*",
+    ];
+
+    // Backups of the previous source; the sweep keeps only the newest of each kind.
+    private static readonly string[] ImportBackupFilePatterns =
+    [
+        "config.yaml.backup.*",
+        "config.yaml.runtime-backup.*",
     ];
 
     /// <summary>Absolute directory path for mihomo runtime configuration.</summary>
@@ -345,13 +352,13 @@ public sealed partial class CoreConfigurationService
             GetString("CoreConfiguration.Imported"));
     }
 
-    /// <summary>Deletes unpromoted copies that an interrupted import left in one profile directory.</summary>
+    /// <summary>Deletes unpromoted copies an interrupted import left in one profile directory and thins its backups.</summary>
     /// <remarks>
     /// Every import of a profile holds that profile's import gate from staging to cleanup, so no live transaction
     /// owns such a copy, and both promotion and rollback rename a flushed file over <c>config.yaml</c>, so an
-    /// unpromoted copy is never the only good one. Backups are kept: when a rollback fails, the backup is the
-    /// last copy of the previous source. The swept copies hold profile text with node credentials. A file that
-    /// cannot be removed now is retried by the next import of the profile.
+    /// unpromoted copy is never the only good one. The newest backup of each kind stays: when a rollback fails,
+    /// it is the last copy of the previous source. The copies hold profile text with node credentials. A file
+    /// that cannot be removed now is retried by the next import of the profile.
     /// </remarks>
     /// <param name="profileDirectory">Directory of the profile whose import gate the caller holds.</param>
     private static void SweepInterruptedImportFiles(string profileDirectory)
@@ -360,14 +367,21 @@ public sealed partial class CoreConfigurationService
         {
             foreach (string path in Directory.EnumerateFiles(profileDirectory, pattern, SearchOption.TopDirectoryOnly))
             {
-                try
-                {
-                    File.Delete(path);
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                {
-                    // Not a correctness problem: the copy is inert and the next import of this profile retries.
-                }
+                TryDeleteSidecar(path);
+            }
+        }
+
+        // A backup left by a failed rollback is the last copy of the previous source, so the newest of each
+        // kind stays until a later import supersedes it; older ones hold older versions and would otherwise
+        // pile up, each a full copy with node credentials. Copies keep their source's write time, so the
+        // creation time orders them.
+        foreach (string pattern in ImportBackupFilePatterns)
+        {
+            foreach (string path in Directory.EnumerateFiles(profileDirectory, pattern, SearchOption.TopDirectoryOnly)
+                         .OrderByDescending(File.GetCreationTimeUtc)
+                         .Skip(1))
+            {
+                TryDeleteSidecar(path);
             }
         }
     }
@@ -525,15 +539,33 @@ public sealed partial class CoreConfigurationService
                     }
                 }
 
-                DeleteFileIfPresent(stagingPath);
-                DeleteFileIfPresent(backupPath);
             }
-
-            return null;
         }
         catch (Exception rollbackFailure)
         {
             return rollbackFailure;
+        }
+
+        // The configuration is back; leftover sidecars are only clutter, and the next import of this
+        // profile sweeps them, so failing to delete one does not make the rollback a failure.
+        lock (_syncLock)
+        {
+            TryDeleteSidecar(stagingPath);
+            TryDeleteSidecar(backupPath);
+        }
+
+        return null;
+    }
+
+    private static void TryDeleteSidecar(string path)
+    {
+        try
+        {
+            DeleteFileIfPresent(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Swept by the next import of this profile.
         }
     }
 

@@ -588,7 +588,10 @@ public sealed partial class RuntimeConfigurationTransactionTests
     }
 
     /// <summary>Simulates a scanner holding the backup without delete sharing while the source is rolled back.</summary>
-    /// <remarks>Renaming the backup itself would fail and leave the rejected source in place.</remarks>
+    /// <remarks>
+    /// Renaming the backup itself would fail and leave the rejected source in place, and failing to delete the
+    /// backup afterwards must not turn a completed restore into a reported rollback failure.
+    /// </remarks>
     [Fact]
     public async Task ImportAndApplyProfileConfigurationAsync_RollbackRestoresTheSourceWhileTheBackupIsHeldOpen()
     {
@@ -614,20 +617,21 @@ public sealed partial class RuntimeConfigurationTransactionTests
 
         try
         {
-            // The backup cannot be deleted while it is held, so the transaction still reports that failure.
-            await Assert.ThrowsAsync<AggregateException>(() =>
-                service.ImportAndApplyProfileConfigurationAsync(
-                    "profile-one",
-                    "Profile One",
-                    ProfileConfiguration("new-node"),
-                    ClashSharpMode.RuleTakeover,
-                    effectiveTunEnabled: false,
-                    mixedPort: 17909,
-                    runtime,
-                    CancellationToken.None));
+            // The source is restored; the held backup only stays behind for the next import to sweep.
+            ProfileRuntimeConfigurationTransactionResult result = await service.ImportAndApplyProfileConfigurationAsync(
+                "profile-one",
+                "Profile One",
+                ProfileConfiguration("new-node"),
+                ClashSharpMode.RuleTakeover,
+                effectiveTunEnabled: false,
+                mixedPort: 17909,
+                runtime,
+                CancellationToken.None);
 
+            Assert.False(result.IsApplied);
             Assert.Contains("name: old-node", File.ReadAllText(imported.ConfigPath), StringComparison.Ordinal);
             Assert.Empty(Directory.GetFiles(profileDirectory, "config.yaml.restore.*"));
+            Assert.Single(Directory.GetFiles(profileDirectory, "config.yaml.runtime-backup.*"));
         }
         finally
         {

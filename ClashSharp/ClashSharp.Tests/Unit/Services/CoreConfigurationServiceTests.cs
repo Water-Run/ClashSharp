@@ -213,29 +213,34 @@ public sealed class CoreConfigurationServiceTests
         AssertNoImportSidecars(Path.GetDirectoryName(result.ConfigPath)!);
     }
 
-    /// <summary>Simulates a process exit that left transaction copies beside a profile, then the next import of it.</summary>
+    /// <summary>Simulates process exits that left transaction copies beside a profile, then the next import of it.</summary>
     /// <remarks>
-    /// Unpromoted copies hold profile text with node credentials and no live transaction owns them. Backups stay:
-    /// after a failed rollback a backup is the last copy of the previous source.
+    /// Unpromoted copies hold profile text with node credentials and no live transaction owns them. The newest
+    /// backup of each kind stays, since after a failed rollback it is the last copy of the previous source;
+    /// older ones would otherwise pile up.
     /// </remarks>
     [Fact]
-    public async Task ImportProfileConfigurationAsync_RemovesUnpromotedCopiesAnInterruptedImportLeftBehind_AndKeepsBackups()
+    public async Task ImportProfileConfigurationAsync_SweepsUnpromotedCopiesAndKeepsOnlyTheNewestBackups()
     {
         using TempDirectory tempDirectory = new();
         const string profileId = "interrupted-profile";
         WriteCommittedProfile(tempDirectory.Path, profileId, ProfileConfiguration("old-node"));
         string profileDirectory = Path.Combine(tempDirectory.Path, "profiles", profileId);
-        string[] swept = ["config.yaml.staging.", "config.yaml.runtime-staging.", "config.yaml.restore."];
-        string[] kept = ["config.yaml.backup.", "config.yaml.runtime-backup."];
-        List<string> keptNames = [];
-        foreach (string prefix in swept.Concat(kept))
+        foreach (string prefix in new[] { "config.yaml.staging.", "config.yaml.runtime-staging.", "config.yaml.restore." })
         {
-            string name = prefix + Guid.NewGuid().ToString("N");
-            File.WriteAllText(Path.Combine(profileDirectory, name), ProfileConfiguration("secret-node"));
-            if (kept.Contains(prefix))
-            {
-                keptNames.Add(name);
-            }
+            File.WriteAllText(Path.Combine(profileDirectory, prefix + Guid.NewGuid().ToString("N")), ProfileConfiguration("secret-node"));
+        }
+
+        List<string> keptNames = [];
+        foreach (string prefix in new[] { "config.yaml.backup.", "config.yaml.runtime-backup." })
+        {
+            string older = Path.Combine(profileDirectory, prefix + Guid.NewGuid().ToString("N"));
+            string newer = Path.Combine(profileDirectory, prefix + Guid.NewGuid().ToString("N"));
+            File.WriteAllText(older, ProfileConfiguration("older-node"));
+            File.WriteAllText(newer, ProfileConfiguration("newer-node"));
+            File.SetCreationTimeUtc(older, DateTime.UtcNow.AddHours(-2));
+            File.SetCreationTimeUtc(newer, DateTime.UtcNow.AddHours(-1));
+            keptNames.Add(Path.GetFileName(newer));
         }
 
         CoreConfigurationService service = CreateService(tempDirectory.Path, validator: new FakeCoreConfigurationValidator());
