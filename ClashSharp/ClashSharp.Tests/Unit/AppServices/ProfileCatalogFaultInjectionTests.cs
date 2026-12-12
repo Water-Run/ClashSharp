@@ -211,6 +211,41 @@ public sealed class ProfileCatalogFaultInjectionTests
         Assert.Equal(V1, harness.Sources.Get(committed.ProfileId));
     }
 
+    /// <summary>Simulates a catalog that no longer parses, as a torn write or a disk error leaves it, at the next start.</summary>
+    /// <remarks>
+    /// The catalog is the only record of the user's profiles. It used to be replaced by the default catalog on the
+    /// next save with nothing kept; now it is kept aside and the default catalog is saved at once, because a data
+    /// generation snapshot requires the file to exist.
+    /// </remarks>
+    [Theory]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("{\"Profiles\": [{\"Id\": \"subscription-1\", \"Na")]
+    public async Task UnreadableCatalogAtStart_IsKeptAsideAndReplacedByASavedDefault(string unreadable)
+    {
+        await using CatalogHarness harness = new();
+        using CancellationTokenSource limit = new(TimeSpan.FromSeconds(30));
+        string file = harness.Directory.Combine("input", "committed.yaml");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllTextAsync(file, V1, limit.Token);
+        ProfileImportResult committed = await harness.Service.ImportLocalProfileAsync(file, limit.Token);
+        await File.WriteAllTextAsync(harness.CatalogPath, unreadable, limit.Token);
+
+        await harness.ReopenAsync();
+        IReadOnlyList<ConfigurationProfile> profiles = harness.Service.GetProfiles();
+
+        Assert.DoesNotContain(profiles, profile => profile.Id == committed.ProfileId);
+        string kept = Assert.Single(Directory.GetFiles(
+            Path.GetDirectoryName(harness.CatalogPath)!, Path.GetFileName(harness.CatalogPath) + ".corrupt.*"));
+        Assert.Equal(unreadable, await File.ReadAllTextAsync(kept, limit.Token));
+        using (System.Text.Json.JsonDocument saved = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(harness.CatalogPath, limit.Token)))
+        {
+            Assert.Equal(System.Text.Json.JsonValueKind.Object, saved.RootElement.ValueKind);
+        }
+
+        Assert.Contains(harness.Log.Entries, entry => entry.Message.Contains("kept aside", StringComparison.Ordinal));
+    }
+
     // ----------------------------------------------------------------------- subscription import
 
     [Theory]

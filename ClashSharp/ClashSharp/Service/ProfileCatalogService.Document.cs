@@ -164,6 +164,7 @@ public sealed partial class ProfileCatalogService
             return _cachedDocument;
         }
 
+        bool keptUnreadableCatalogAside = false;
         if (File.Exists(_catalogPath))
         {
             try
@@ -175,10 +176,13 @@ public sealed partial class ProfileCatalogService
                     _cachedDocument = EnsureBuiltInProfile(document, getString);
                     return _cachedDocument;
                 }
+
+                keptUnreadableCatalogAside = QuarantineUnreadableCatalog("Profile catalog JSON is null.");
             }
             catch (JsonException exception)
             {
                 _log.AppendLog("Warning", "Profiles", "Profile catalog JSON could not be read.", exception.Message);
+                keptUnreadableCatalogAside = QuarantineUnreadableCatalog(exception.Message);
             }
             catch (IOException exception)
             {
@@ -187,7 +191,44 @@ public sealed partial class ProfileCatalogService
         }
 
         _cachedDocument = BuildDefaultDocument(getString);
+        if (keptUnreadableCatalogAside)
+        {
+            // An established data generation must keep a catalog: snapshots of it require the file.
+            try
+            {
+                SaveDocument(_cachedDocument);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                _log.AppendLog("Warning", "Profiles", "Default profile catalog could not be saved.", exception.Message);
+            }
+        }
+
         return _cachedDocument;
+    }
+
+    /// <summary>Moves a catalog that does not parse aside before the default catalog replaces it.</summary>
+    /// <remarks>
+    /// The catalog is the only record of the profiles, links and history the user has. The next save would
+    /// overwrite an unreadable one with the default catalog, so it is kept as <c>&lt;catalog&gt;.corrupt.&lt;guid&gt;</c>,
+    /// the name the settings repository uses, where support or the user can recover it.
+    /// </remarks>
+    /// <param name="reason">Why the catalog could not be used.</param>
+    /// <returns>True when the catalog was moved aside; false when it is still in place.</returns>
+    private bool QuarantineUnreadableCatalog(string reason)
+    {
+        string destination = $"{_catalogPath}.corrupt.{Guid.NewGuid():N}";
+        try
+        {
+            File.Move(_catalogPath, destination);
+            _log.AppendLog("Warning", "Profiles", "Unreadable profile catalog was kept aside and the default catalog was loaded.", destination + " (" + reason + ")");
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _log.AppendLog("Error", "Profiles", "Unreadable profile catalog could not be kept aside; the next save replaces it.", exception.Message);
+            return false;
+        }
     }
 
     /// <summary>Saves the profile catalog document to disk and updates the in-memory cache.</summary>
