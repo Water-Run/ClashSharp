@@ -16,7 +16,7 @@ internal sealed class PipeServerHarness : IAsyncDisposable
     private readonly MihomoChildSupervisor _supervisor;
     private readonly Task _serverTask;
 
-    private PipeServerHarness(string token)
+    private PipeServerHarness(string token, Action<MihomoServiceOptions>? beforeServerStarts)
     {
         using WindowsIdentity identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
         SecurityIdentifier sid = identity.User
@@ -49,6 +49,7 @@ internal sealed class PipeServerHarness : IAsyncDisposable
                     runtimeLogs,
                     Logs)),
             Logs);
+        beforeServerStarts?.Invoke(Options);
         _serverTask = server.RunAsync(_stopping.Token);
     }
 
@@ -67,12 +68,13 @@ internal sealed class PipeServerHarness : IAsyncDisposable
         return identity.User is { } sid && !sid.IsWellKnown(WellKnownSidType.LocalSystemSid);
     }
 
-    internal static PipeServerHarness Start()
+    /// <summary>Starts the server loop; <paramref name="beforeServerStarts"/> runs first, for example to occupy the pipe name.</summary>
+    internal static PipeServerHarness Start(Action<MihomoServiceOptions>? beforeServerStarts = null)
     {
         string token = Convert.ToHexString(Guid.NewGuid().ToByteArray())
             .PadRight(64, '0')
             .ToLowerInvariant();
-        return new PipeServerHarness(token);
+        return new PipeServerHarness(token, beforeServerStarts);
     }
 
     internal async Task<NamedPipeClientStream> ConnectAsync()

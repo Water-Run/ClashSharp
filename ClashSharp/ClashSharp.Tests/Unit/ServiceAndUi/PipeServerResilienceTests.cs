@@ -66,6 +66,61 @@ public sealed class PipeServerResilienceTests
         }
     }
 
+    /// <summary>Simulates another process holding the service pipe name when the server creates its instance.</summary>
+    /// <remarks>
+    /// The server recreates its single instance for every connection, so the name is briefly free. Before the
+    /// retry, the creation failure escaped the loop and the host stopped the whole LocalSystem service.
+    /// </remarks>
+    [Fact]
+    public async Task SquattedPipeName_KeepsTheServerAliveAndServesOnceTheNameIsFree()
+    {
+        if (!PipeServerHarness.CanRun())
+        {
+            return;
+        }
+
+        System.IO.Pipes.NamedPipeServerStream? squatter = null;
+        await using PipeServerHarness harness = PipeServerHarness.Start(options =>
+            squatter = new System.IO.Pipes.NamedPipeServerStream(
+                options.PipeName,
+                System.IO.Pipes.PipeDirection.InOut,
+                1,
+                System.IO.Pipes.PipeTransmissionMode.Byte,
+                System.IO.Pipes.PipeOptions.Asynchronous | System.IO.Pipes.PipeOptions.FirstPipeInstance));
+        try
+        {
+            System.Diagnostics.Stopwatch waited = System.Diagnostics.Stopwatch.StartNew();
+            while (!harness.Logs.ReadLatest(50).Any(entry => entry.Contains("could not be created", StringComparison.Ordinal)))
+            {
+                Assert.False(harness.ServerTask.IsCompleted, "The pipe server loop ended while its name was taken.");
+                Assert.True(waited.Elapsed < TimeSpan.FromSeconds(10), "The server never reported the taken pipe name.");
+                await Task.Delay(50);
+            }
+
+            await Task.Delay(300);
+            Assert.False(harness.ServerTask.IsCompleted, "The pipe server loop ended while its name was taken.");
+        }
+        finally
+        {
+            squatter?.Dispose();
+        }
+
+        await AssertServerStillServesAsync(harness);
+        Assert.Contains(harness.Logs.ReadLatest(50), entry => entry.Contains("created after", StringComparison.Ordinal));
+    }
+
+    /// <summary>Pins the pipe re-creation backoff: fast first retries, then at most one attempt every two seconds.</summary>
+    [Theory]
+    [InlineData(1, 50)]
+    [InlineData(2, 100)]
+    [InlineData(6, 1600)]
+    [InlineData(7, 2000)]
+    [InlineData(int.MaxValue, 2000)]
+    public void PipeCreationRetryDelay_DoublesFromFiftyMillisecondsUpToTwoSeconds(int failures, int expectedMilliseconds)
+    {
+        Assert.Equal(TimeSpan.FromMilliseconds(expectedMilliseconds), MihomoServicePipeServer.PipeCreationRetryDelay(failures));
+    }
+
     [Fact]
     public async Task StoppingWhileAClientHoldsAnIdleConnection_CompletesWithoutWaitingForTheFrameTimeout()
     {

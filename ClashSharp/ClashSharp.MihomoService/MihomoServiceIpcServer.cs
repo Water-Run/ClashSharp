@@ -260,9 +260,46 @@ internal sealed class MihomoServicePipeServer
     internal async Task RunAsync(CancellationToken stoppingToken)
     {
         _logs.Append("service", "Authenticated named-pipe server starting.");
+        int creationFailures = 0;
         while (!stoppingToken.IsCancellationRequested)
         {
-            await using NamedPipeServerStream pipe = CreateServerStream(_options);
+            NamedPipeServerStream createdPipe;
+            try
+            {
+                createdPipe = CreateServerStream(_options);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Each connection gets a new single instance, so the name is briefly free. Another process
+                // that takes it, or an instance still closing, must not end the service: the client checks
+                // the server process against SCM and never talks to an impostor, so waiting is enough.
+                creationFailures++;
+                if (creationFailures == 1 || creationFailures % 30 == 0)
+                {
+                    _logs.Append(
+                        "ipc",
+                        $"Pipe instance could not be created ({exception.GetType().Name}, attempt {creationFailures}); retrying.");
+                }
+
+                try
+                {
+                    await Task.Delay(PipeCreationRetryDelay(creationFailures), stoppingToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                continue;
+            }
+
+            if (creationFailures > 0)
+            {
+                _logs.Append("ipc", $"Pipe instance created after {creationFailures} failed attempt(s).");
+                creationFailures = 0;
+            }
+
+            await using NamedPipeServerStream pipe = createdPipe;
             try
             {
                 await pipe.WaitForConnectionAsync(stoppingToken).ConfigureAwait(false);
@@ -284,6 +321,10 @@ internal sealed class MihomoServicePipeServer
 
         _logs.Append("service", "Authenticated named-pipe server stopped.");
     }
+
+    /// <summary>Returns the wait before creating the pipe instance again: 50 ms, doubling up to two seconds.</summary>
+    internal static TimeSpan PipeCreationRetryDelay(int failures) =>
+        TimeSpan.FromMilliseconds(Math.Min(2000, 50 * (1L << Math.Clamp(failures - 1, 0, 6))));
 
     internal static NamedPipeServerStream CreateServerStream(MihomoServiceOptions options)
     {
