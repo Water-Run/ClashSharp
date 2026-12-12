@@ -254,6 +254,12 @@ internal sealed class PersistentStartupDiagnosticSink : IStartupDiagnosticSink, 
                     continue;
                 }
 
+                if (item.Handled is not null)
+                {
+                    item.Handled.Set();
+                    continue;
+                }
+
                 CompleteFlush(item.Flush!);
             }
         }
@@ -303,11 +309,13 @@ internal sealed class PersistentStartupDiagnosticSink : IStartupDiagnosticSink, 
     /// <param name="exception">Terminating failure; null when the runtime supplied no managed exception.</param>
     /// <param name="platformMessage">Message the platform reported with the failure, which WinUI can keep when the exception loses it.</param>
     /// <param name="timeout">Longest time the terminating thread waits for persistence.</param>
-    /// <returns><see langword="true"/> when the record was persisted within <paramref name="timeout"/>.</returns>
+    /// <returns><see langword="true"/> when the consumer handled the record within <paramref name="timeout"/>.</returns>
     /// <remarks>
     /// The caller is already on a crash path, so an ordinary failure, including a sink that was never
     /// started or has completed, is reported through the return value instead of an exception. The
-    /// record keeps the exception's full text with its stack, which names code locations only.
+    /// record keeps the exception's full text with its stack, which names code locations only. The
+    /// terminating thread waits on a plain signal that the consumer sets after this record, never on an
+    /// asynchronous flush; the signal is not disposed because the consumer may set it after a timeout.
     /// </remarks>
     public bool TryRecordTerminalFailure(string boundary, Exception? exception, string? platformMessage, TimeSpan timeout)
     {
@@ -327,8 +335,8 @@ internal sealed class PersistentStartupDiagnosticSink : IStartupDiagnosticSink, 
                 "An unhandled exception is terminating Clash#.",
                 detail,
                 exception));
-            FlushAsync(timeout).GetAwaiter().GetResult();
-            return true;
+            ManualResetEventSlim handled = new();
+            return _records.Writer.TryWrite(QueueItem.ForHandledSignal(handled)) && handled.Wait(timeout);
         }
         catch (Exception failure) when (StartupCompletionFailurePolicy.IsRecoverable(failure))
         {
@@ -519,19 +527,24 @@ internal sealed class PersistentStartupDiagnosticSink : IStartupDiagnosticSink, 
 
     private sealed class QueueItem
     {
-        private QueueItem(PersistentDiagnostic? diagnostic, TaskCompletionSource? flush)
+        private QueueItem(PersistentDiagnostic? diagnostic, TaskCompletionSource? flush, ManualResetEventSlim? handled)
         {
             Diagnostic = diagnostic;
             Flush = flush;
+            Handled = handled;
         }
 
         public PersistentDiagnostic? Diagnostic { get; }
 
         public TaskCompletionSource? Flush { get; }
 
-        public static QueueItem ForDiagnostic(PersistentDiagnostic diagnostic) => new(diagnostic, null);
+        public ManualResetEventSlim? Handled { get; }
 
-        public static QueueItem ForFlush(TaskCompletionSource flush) => new(null, flush);
+        public static QueueItem ForDiagnostic(PersistentDiagnostic diagnostic) => new(diagnostic, null, null);
+
+        public static QueueItem ForFlush(TaskCompletionSource flush) => new(null, flush, null);
+
+        public static QueueItem ForHandledSignal(ManualResetEventSlim handled) => new(null, null, handled);
     }
 
     private sealed record PersistentDiagnostic(
