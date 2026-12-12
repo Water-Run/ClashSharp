@@ -238,6 +238,9 @@ public sealed partial class LogStorageService
                 _pendingLogs.Clear();
                 _pendingFailure = null;
             }
+
+            // Losses before the deletion belong to the deleted history too.
+            Interlocked.Exchange(ref _unwrittenLogEntries, 0);
         }
     }
 }
