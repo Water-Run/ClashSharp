@@ -362,11 +362,12 @@ internal sealed class MihomoServicePipeServer
             .ConfigureAwait(false);
     }
 
-    /// <summary>Drops a connection whose client process is not in the installed package family, before reading any bytes.</summary>
+    /// <summary>Drops a connection whose client is neither in the installed package family nor elevated, before reading any bytes.</summary>
     /// <remarks>
     /// The DACL already limits connections to the owner user, and the token is readable by that user's other
     /// programs. Requiring the package family keeps ordinary same-user programs from commanding the
-    /// LocalSystem service; code running inside the Clash# process itself is outside this boundary.
+    /// LocalSystem service; code running inside the Clash# process itself is outside this boundary. Setup runs
+    /// elevated and outside the package and must reach the service to confirm a deployment.
     /// </remarks>
     private void RequireInstalledPackageClient(NamedPipeServerStream pipe)
     {
@@ -376,7 +377,9 @@ internal sealed class MihomoServicePipeServer
         }
 
         string? actual = _clientIdentity.ReadPackageFamilyName(pipe);
-        if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+        // An elevated administrator, such as Setup checking the service it just deployed, can already stop,
+        // reconfigure or replace this service through SCM, so answering it widens nothing.
+        if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase) && !_clientIdentity.IsElevated(pipe))
         {
             _logs.Append("ipc", actual is null
                 ? "Pipe client rejected: the process has no package identity."

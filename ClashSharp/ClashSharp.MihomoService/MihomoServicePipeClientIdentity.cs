@@ -13,6 +13,11 @@ internal interface IMihomoServicePipeClientIdentity
     /// <returns>The client's package family name, or null when it runs without package identity or cannot be inspected.</returns>
     /// <exception cref="IOException">The client process identifier could not be read from the pipe.</exception>
     string? ReadPackageFamilyName(NamedPipeServerStream pipe);
+
+    /// <summary>Reports whether the connected client process runs with an elevated administrator token.</summary>
+    /// <param name="pipe">A connected server pipe.</param>
+    /// <returns>True only when the client's token is elevated; false when it is not or cannot be inspected.</returns>
+    bool IsElevated(NamedPipeServerStream pipe) => false;
 }
 
 /// <summary>Rejects a pipe client that is not a process of the installed Clash# package.</summary>
@@ -32,6 +37,8 @@ internal sealed class MihomoServicePipeClientRejectedException : UnauthorizedAcc
 internal sealed class WindowsMihomoServicePipeClientIdentity : IMihomoServicePipeClientIdentity
 {
     private const uint ProcessQueryLimitedInformation = 0x00001000;
+    private const uint TokenQuery = 0x0008;
+    private const int TokenElevationClass = 20;
     private const int ErrorSuccess = 0;
     private const int ErrorInsufficientBuffer = 122;
     private const int AppModelErrorNoPackage = 15700;
@@ -70,6 +77,46 @@ internal sealed class WindowsMihomoServicePipeClientIdentity : IMihomoServicePip
         result = GetPackageFamilyNameNative(process, ref length, buffer);
         return result == ErrorSuccess && length > 0 ? new string(buffer, 0, (int)length - 1) : null;
     }
+
+    /// <inheritdoc />
+    public bool IsElevated(NamedPipeServerStream pipe)
+    {
+        ArgumentNullException.ThrowIfNull(pipe);
+        if (!GetNamedPipeClientProcessIdNative(pipe.SafePipeHandle, out uint processId) || processId == 0)
+        {
+            return false;
+        }
+
+        using SafeProcessHandle process = OpenProcessNative(ProcessQueryLimitedInformation, false, processId);
+        if (process.IsInvalid || !OpenProcessTokenNative(process, TokenQuery, out SafeAccessTokenHandle token))
+        {
+            return false;
+        }
+
+        using (token)
+        {
+            return GetTokenInformationNative(token, TokenElevationClass, out int elevated, sizeof(int), out _)
+                && elevated != 0;
+        }
+    }
+
+    [DllImport("advapi32.dll", EntryPoint = "OpenProcessToken", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool OpenProcessTokenNative(
+        SafeProcessHandle process,
+        uint desiredAccess,
+        out SafeAccessTokenHandle token);
+
+    [DllImport("advapi32.dll", EntryPoint = "GetTokenInformation", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetTokenInformationNative(
+        SafeAccessTokenHandle token,
+        int tokenInformationClass,
+        out int tokenInformation,
+        int tokenInformationLength,
+        out int returnLength);
 
     [DllImport("kernel32.dll", EntryPoint = "GetNamedPipeClientProcessId", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

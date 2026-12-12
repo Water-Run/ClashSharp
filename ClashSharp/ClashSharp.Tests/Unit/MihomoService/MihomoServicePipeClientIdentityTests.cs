@@ -40,11 +40,14 @@ public sealed class MihomoServicePipeClientIdentityTests
     /// while the same request from a matching client is answered.
     /// </summary>
     [Theory]
-    [InlineData(null, false)]
-    [InlineData("Other.App_0123456789abc", false)]
-    [InlineData("clashsharp.app_0123456789ABC", true)]
-    [InlineData(PackageFamily, true)]
-    public async Task PipeServer_AnswersOnlyClientsOfTheConfiguredPackageFamily(string? clientFamily, bool answered)
+    [InlineData(null, false, false)]
+    [InlineData("Other.App_0123456789abc", false, false)]
+    [InlineData("clashsharp.app_0123456789ABC", false, true)]
+    [InlineData(PackageFamily, false, true)]
+    [InlineData(null, true, true)]
+    [InlineData("Other.App_0123456789abc", true, true)]
+    public async Task PipeServer_AnswersOnlyClientsOfTheConfiguredPackageFamilyOrElevatedAdministrators(
+        string? clientFamily, bool elevated, bool answered)
     {
         using WindowsIdentity identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
         SecurityIdentifier sid = identity.User ?? throw new InvalidOperationException("The test identity has no user SID.");
@@ -72,7 +75,7 @@ public sealed class MihomoServicePipeClientIdentityTests
             restartBackoffs: [TimeSpan.Zero],
             stopTimeout: TimeSpan.FromSeconds(1),
             serviceVersion: "identity-test");
-        FixedClientIdentity clientIdentity = new(clientFamily);
+        FixedClientIdentity clientIdentity = new(clientFamily, elevated);
         MihomoServicePipeServer server = new(
             options,
             new MihomoServiceCommandProcessor(options, supervisor, logs,
@@ -133,6 +136,28 @@ public sealed class MihomoServicePipeClientIdentityTests
         Assert.Null(WindowsMihomoServicePipeClientIdentity.Instance.ReadPackageFamilyName(server));
     }
 
+    /// <summary>
+    /// Verifies the Windows reader reports the real elevation of a connected client: Setup checks the deployed
+    /// service from an elevated process outside the package, and before this the service rejected it, so every
+    /// installation with the service failed its readiness check in a Windows Sandbox run.
+    /// </summary>
+    [Fact]
+    public async Task WindowsIdentity_ReportsTheElevationOfTheConnectedClient()
+    {
+        string name = "clashsharp-elevation-" + Guid.NewGuid().ToString("N");
+        await using NamedPipeServerStream server = new(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        await using NamedPipeClientStream client = new(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(5));
+        Task connecting = server.WaitForConnectionAsync(deadline.Token);
+        await client.ConnectAsync(deadline.Token);
+        await connecting;
+        using WindowsIdentity identity = WindowsIdentity.GetCurrent();
+
+        bool expected = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+
+        Assert.Equal(expected, WindowsMihomoServicePipeClientIdentity.Instance.IsElevated(server));
+    }
+
     private static async Task Exchange(NamedPipeClientStream client, MihomoServiceIpcRequest request, Guid requestId, CancellationToken token)
     {
         await MihomoServiceIpcFrameCodec.WriteRequestAsync(client, request, token);
@@ -142,7 +167,7 @@ public sealed class MihomoServicePipeClientIdentityTests
         Assert.Equal("identity-test", response.Snapshot?.ServiceVersion);
     }
 
-    private sealed class FixedClientIdentity(string? family) : IMihomoServicePipeClientIdentity
+    private sealed class FixedClientIdentity(string? family, bool elevated) : IMihomoServicePipeClientIdentity
     {
         public int Reads { get; private set; }
 
@@ -151,5 +176,7 @@ public sealed class MihomoServicePipeClientIdentityTests
             Reads++;
             return family;
         }
+
+        public bool IsElevated(NamedPipeServerStream pipe) => elevated;
     }
 }
