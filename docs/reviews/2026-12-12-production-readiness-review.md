@@ -253,6 +253,12 @@ Windows 沙盒中已完成：安装、启动、卸载、中断安装；联网后
 - **正式打包**：在长期签名身份的正式构建上运行 `New-ReleaseBundle.ps1`。
 - [12 月 10 日检查点](2026-12-10-pause-checkpoint-and-gaps.md)中的 A 组其余各项。
 
+**暂停检查点（2026-12-13）**：维护者要求收尾暂停。已确定的后续安排如下，均未开始：
+
+- **升级演练**：新增一个手动触发的工作流，在一次性 GitHub 运行器上用同一张临时证书构建 1.0.0.0 与 1.0.0.1 两个仅供测试的安装包，再在 Windows 沙盒中验证更新路径。安装器要求升级前后的包证书一致（`InstallerMachineCertificateOwnership.RequireManifest`），而内部候选每次运行都生成新证书，所以两次独立的候选包之间测不了升级。正式发布 1.0.1 也必须沿用同一张长期证书。
+- **正式打包**：维护者已授权在本机用长期身份 `CN=WaterRun, OU="Clash#"`（指纹 `59ED7BC9…`，已在本机证书库）按[正式发布流程](../guides/release.md)运行 `build.ps1 -PinnedSelfSignedRelease` 与 `New-ReleaseBundle.ps1`，只在本地生成，不创建 Release、不上传。
+- **真实服务商订阅**：由维护者在自己的机器上验证。
+
 ### 发布前
 
 1. 私密漏洞报告已开启，`SECURITY.md` 中的报告链接可用。
