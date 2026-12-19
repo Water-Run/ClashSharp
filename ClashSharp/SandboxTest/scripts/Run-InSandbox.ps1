@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Executes one offline MSIX smoke scenario inside a newly owned Windows Sandbox guest.
+    Executes one offline MSIX or standalone Setup.exe scenario inside a newly owned Windows Sandbox guest.
 .DESCRIPTION
     Refuses host paths and accounts before importing helpers or creating output. Identity and
     read-only mapping checks precede every mutation. Cleanup owns only resources absent at entry.
@@ -28,6 +28,7 @@ $environment = [pscustomobject]@{
 }
 Assert-SandboxGuestIdentity $plan $environment
 $candidate = $plan.candidate
+$isInstaller = Test-SandboxInstallerScenario $plan.scenario
 $dependencyPath = ($candidate.files | Where-Object role -CEQ 'dependency').path
 $dependencyName = [IO.Path]::GetFileNameWithoutExtension($dependencyPath)
 $startedAt = [DateTime]::UtcNow
@@ -38,6 +39,8 @@ $stage = 'C:\ClashSharpTestPayload'
 $stageOwned = $false
 $certificateOwned = $false
 $packageAttempted = $false
+$installerAttempted = $false
+$installerUninstalled = $false
 $installedPackage = $null
 $launched = $null
 $dependencyBefore = @()
@@ -45,6 +48,13 @@ $dependenciesAttempted = $false
 $proxyBefore = $null
 $servicesBefore = $null
 $certificatePath = 'Cert:\LocalMachine\TrustedPeople\' + $candidate.certificateThumbprint
+$userCertificatePath = 'Cert:\CurrentUser\TrustedPeople\' + $candidate.certificateThumbprint
+$programFilesPath = 'C:\Program Files\ClashSharp'
+$programDataPath = 'C:\ProgramData\ClashSharp'
+$packageDataPath = Join-Path $env:LOCALAPPDATA ('Packages\' + $candidate.familyName)
+$desktopShortcutPath = Join-Path $env:USERPROFILE 'Desktop\Clash#.lnk'
+$installerCheck = $null
+$proxyConfigCheck = $null
 
 function Invoke-SandboxStep {
     <#
@@ -64,7 +74,7 @@ function Invoke-SandboxStep {
     try { $null = & $Action }
     catch {
         $errorCode = '{0}:{1}:0x{2:X8}' -f $Name, $_.Exception.GetType().Name, $_.Exception.HResult
-        if ($Name -ceq 'launch-package') {
+        if (($Name -ceq 'launch-package' -or $Name -ceq 'relaunch-with-proxy-config') -and $null -ne $launched) {
             # Preserve bounded structural evidence before cleanup destroys this owned guest.
             # Raw exceptions, paths, log text and credential values never enter this receipt.
             try {
@@ -136,6 +146,240 @@ function Get-SandboxServices {
         Sort-Object Name | ForEach-Object { '{0}:{1}' -f $_.Name, $_.Status }) -join '|')
 }
 
+function Stop-SandboxAppProcesses {
+    <#
+    .SYNOPSIS
+        Stops the tracked ClashSharp application process and waits for ClashSharp helper processes to exit.
+    .DESCRIPTION
+        Terminates the owned application process if still active and waits up to 15 seconds for
+        associated processes such as RecoveryWatchdog to finish exiting before installer maintenance.
+    #>
+    param()
+    if ($null -ne $script:launched) {
+        try {
+            if (-not $script:launched.HasExited) { $script:launched.Kill() }
+            if (-not $script:launched.WaitForExit(10000)) { throw 'sandbox.process.cleanup_timeout' }
+        } finally { $script:launched.Dispose(); $script:launched = $null }
+    }
+    $wait = [Diagnostics.Stopwatch]::StartNew()
+    while ($wait.Elapsed.TotalSeconds -lt 15) {
+        $alive = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'ClashSharp*' -and $_.ProcessName -cne 'ClashSharp.MihomoService' })
+        if ($alive.Count -eq 0) { return }
+        Start-Sleep -Milliseconds 250
+    }
+    throw 'sandbox.process.still_running'
+}
+
+function Invoke-SandboxAppLaunchAndVerify {
+    <#
+    .SYNOPSIS
+        Starts the installed packaged ClashSharp.exe, verifies 30s stability and SQLite startup evidence.
+    .DESCRIPTION
+        Checks the installed executable digest, confirms MSIX package full name on the live process,
+        waits for the main window to remain present for 30 seconds, and reads aggregate startup counts.
+    .PARAMETER InstalledPackage
+        Registered AppX package object returned by Get-AppxPackage.
+    .PARAMETER KeepRunning
+        When false, terminates the owned application process after startup evidence is collected.
+    #>
+    param([Parameter(Mandatory)][object]$InstalledPackage, [bool]$KeepRunning = $false)
+    if (-not ('SandboxProcessIdentity' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+public static class SandboxProcessIdentity {
+    [DllImport(@"C:\Windows\System32\kernel32.dll", SetLastError = true)]
+    private static extern SafeProcessHandle OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport(@"C:\Windows\System32\kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetPackageFullName(SafeProcessHandle process, ref uint length, StringBuilder name);
+    public static string Read(uint pid) {
+        using (var process = OpenProcess(0x1000, false, pid)) {
+            if (process.IsInvalid) { throw new InvalidOperationException("sandbox.process.open"); }
+            uint length = 0;
+            if (GetPackageFullName(process, ref length, null) != 122 || length > 4096) {
+                throw new InvalidOperationException("sandbox.process.unpackaged");
+            }
+            var text = new StringBuilder((int)length);
+            if (GetPackageFullName(process, ref length, text) != 0) {
+                throw new InvalidOperationException("sandbox.process.identity");
+            }
+            return text.ToString();
+        }
+    }
+}
+'@
+    }
+    $executable = Join-Path $InstalledPackage.InstallLocation $candidate.executable
+    if ((Get-SandboxFileSha256 $executable) -cne $candidate.executableSha256) { throw 'sandbox.executable.changed' }
+    $startInfo = [Diagnostics.ProcessStartInfo]::new($executable)
+    $startInfo.UseShellExecute = $false
+    $startInfo.WorkingDirectory = $InstalledPackage.InstallLocation
+    $launchStartedAt = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $script:launched = [Diagnostics.Process]::Start($startInfo)
+    if ([SandboxProcessIdentity]::Read([uint32]$launched.Id) -cne $candidate.fullName) {
+        throw 'sandbox.process.wrong_package'
+    }
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while ($timer.Elapsed.TotalSeconds -lt 60) {
+        $launched.Refresh()
+        if ($launched.HasExited) { throw 'sandbox.process.early_exit' }
+        if ($launched.MainWindowHandle -ne [IntPtr]::Zero) { break }
+        Start-Sleep -Milliseconds 200
+    }
+    if ($launched.MainWindowHandle -eq [IntPtr]::Zero) { throw 'sandbox.window.missing' }
+    $stable = [Diagnostics.Stopwatch]::StartNew()
+    while ($stable.Elapsed.TotalMilliseconds -lt 30000) {
+        Start-Sleep -Milliseconds 200
+        $launched.Refresh()
+        if ($launched.HasExited -or $launched.MainWindowHandle -eq [IntPtr]::Zero) {
+            throw 'sandbox.window.unstable'
+        }
+    }
+    Import-Module 'C:\ClashSharpTestInput\SandboxStartupEvidence.psm1' -Force -ErrorAction Stop
+    $localStatePath = Join-Path $env:LOCALAPPDATA ('Packages\' + $candidate.familyName + '\LocalState')
+    $startup = Get-SandboxStartupEvidence -LocalStatePath $localStatePath -StartedAtUnixTime $launchStartedAt
+    $launched.Refresh()
+    if ($launched.HasExited -or $launched.MainWindowHandle -eq [IntPtr]::Zero) {
+        throw 'sandbox.window.unstable'
+    }
+    $result = [ordered]@{
+        processId = $launched.Id; packageFullName = $candidate.fullName
+        executableSha256 = (Get-SandboxFileSha256 $executable); mainWindowObserved = $true
+        stabilizationMs = [long]$stable.Elapsed.TotalMilliseconds; termination = 'owned-process'; startup = $startup
+    }
+    if (-not $KeepRunning) { Stop-SandboxAppProcesses }
+    return $result
+}
+
+function Invoke-SandboxInstallerAction {
+    <#
+    .SYNOPSIS
+        Drives Setup.exe in the isolated guest through native UI Automation and reads its terminal diagnostic code.
+    .DESCRIPTION
+        Launches Setup.exe from the staged release directory, waits for the requested action button
+        to become enabled, invokes it, polls the read-only diagnostic code until installer.completed
+        is observed, and closes the installer window cleanly.
+    .PARAMETER SetupPath
+        Exact staged Setup.exe path.
+    .PARAMETER ActionButtonId
+        WPF AutomationId of the button to invoke (PrimaryActionButton or SecondaryActionButton).
+    .PARAMETER TimeoutSeconds
+        Maximum duration to wait for the installer operation to finish.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$SetupPath,
+        [Parameter(Mandatory)][ValidateSet('PrimaryActionButton', 'SecondaryActionButton')][string]$ActionButtonId,
+        [int]$TimeoutSeconds = 300
+    )
+    Add-Type -AssemblyName UIAutomationClient
+    Add-Type -AssemblyName UIAutomationTypes
+    $startInfo = [Diagnostics.ProcessStartInfo]::new($SetupPath)
+    $startInfo.UseShellExecute = $false
+    $startInfo.WorkingDirectory = [IO.Path]::GetDirectoryName($SetupPath)
+    $proc = [Diagnostics.Process]::Start($startInfo)
+    try {
+        $root = [System.Windows.Automation.AutomationElement]::RootElement
+        $windowCond = [System.Windows.Automation.PropertyCondition]::new(
+            [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $proc.Id)
+        $window = $null
+        $waitWin = [Diagnostics.Stopwatch]::StartNew()
+        while ($waitWin.Elapsed.TotalSeconds -lt 60) {
+            if ($proc.HasExited) { throw 'sandbox.installer.early_exit' }
+            $window = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $windowCond)
+            if ($null -ne $window) { break }
+            Start-Sleep -Milliseconds 250
+        }
+        if ($null -eq $window) { throw 'sandbox.installer.window_missing' }
+
+        $buttonCond = [System.Windows.Automation.PropertyCondition]::new(
+            [System.Windows.Automation.AutomationElement]::AutomationIdProperty, $ActionButtonId)
+        $button = $null
+        $waitBtn = [Diagnostics.Stopwatch]::StartNew()
+        while ($waitBtn.Elapsed.TotalSeconds -lt 60) {
+            if ($proc.HasExited) { throw 'sandbox.installer.early_exit' }
+            $candidateBtn = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $buttonCond)
+            if ($null -ne $candidateBtn -and $candidateBtn.Current.IsEnabled -and -not $candidateBtn.Current.IsOffscreen) {
+                $button = $candidateBtn
+                break
+            }
+            Start-Sleep -Milliseconds 250
+        }
+        if ($null -eq $button) { throw ('sandbox.installer.button_missing:' + $ActionButtonId) }
+
+        $invoke = $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+        $invoke.Invoke()
+
+        $expanderCond = [System.Windows.Automation.PropertyCondition]::new(
+            [System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'DetailsExpander')
+        $cancelCond = [System.Windows.Automation.PropertyCondition]::new(
+            [System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'CancelOperationButton')
+        $editCond = [System.Windows.Automation.PropertyCondition]::new(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
+
+        $diagnosticCode = $null
+        $waitDone = [Diagnostics.Stopwatch]::StartNew()
+        $sawBusy = $false
+        while ($waitDone.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+            if ($proc.HasExited) { throw 'sandbox.installer.exited_during_operation' }
+            $cancelBtn = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cancelCond)
+            $isBusy = ($null -ne $cancelBtn -and -not $cancelBtn.Current.IsOffscreen)
+            if ($isBusy) { $sawBusy = $true }
+            if (-not $isBusy) {
+                $expander = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $expanderCond)
+                if ($null -ne $expander) {
+                    try {
+                        $ec = $expander.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+                        if ($ec.Current.ExpandCollapseState -eq [System.Windows.Automation.ExpandCollapseState]::Collapsed) {
+                            $ec.Expand()
+                            Start-Sleep -Milliseconds 150
+                        }
+                    } catch { }
+                }
+                $edit = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $editCond)
+                if ($null -ne $edit) {
+                    try {
+                        $vp = $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+                        $code = [string]$vp.Current.Value
+                        if (-not [string]::IsNullOrWhiteSpace($code) -and
+                            $code -cne 'installer.runtime.ready' -and
+                            $code -cne 'installer.runtime.inspecting') {
+                            $diagnosticCode = $code.Trim()
+                            if ($diagnosticCode -ceq 'installer.completed') { break }
+                            if ($sawBusy -or $waitDone.Elapsed.TotalSeconds -gt 10) {
+                                throw ('sandbox.installer.failed:' + $diagnosticCode)
+                            }
+                        }
+                    } catch {
+                        if ($_.Exception.Message -like 'sandbox.installer.failed:*') { throw }
+                    }
+                }
+            }
+            Start-Sleep -Milliseconds 500
+        }
+        if ($diagnosticCode -cne 'installer.completed') {
+            throw ('sandbox.installer.timeout:' + [string]$diagnosticCode)
+        }
+        $closeCond = [System.Windows.Automation.PropertyCondition]::new(
+            [System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'CloseInstallerButton')
+        $closeBtn = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $closeCond)
+        if ($null -ne $closeBtn -and $closeBtn.Current.IsEnabled) {
+            try { ($closeBtn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)).Invoke() } catch { }
+        }
+        if (-not $proc.WaitForExit(15000)) {
+            $null = $proc.CloseMainWindow()
+            if (-not $proc.WaitForExit(5000)) { $proc.Kill(); $null = $proc.WaitForExit(5000) }
+        }
+        return $diagnosticCode
+    } finally {
+        if (-not $proc.HasExited) {
+            try { $proc.Kill(); $null = $proc.WaitForExit(5000) } catch { }
+        }
+        $proc.Dispose()
+    }
+}
+
 function Remove-SandboxStage {
     <#
     .SYNOPSIS
@@ -181,6 +425,16 @@ try {
             (Test-Path -LiteralPath $stage) -or (Test-Path -LiteralPath $certificatePath)) {
             throw 'sandbox.preexisting.resource'
         }
+        if ($isInstaller) {
+            if ((Test-Path -LiteralPath $userCertificatePath) -or
+                (Test-Path -LiteralPath $programFilesPath) -or
+                (Test-Path -LiteralPath $programDataPath) -or
+                (Test-Path -LiteralPath $packageDataPath) -or
+                (Test-Path -LiteralPath $desktopShortcutPath) -or
+                @(Get-Service | Where-Object { $_.Name -like 'ClashSharp*' }).Count -ne 0) {
+                throw 'sandbox.preexisting.installer_resource'
+            }
+        }
         $proxyKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey(
             'Software\Microsoft\Windows\CurrentVersion\Internet Settings', $false)
         try {
@@ -196,163 +450,241 @@ try {
     }
     Invoke-SandboxStep 'verify-payload' {
         Assert-SandboxPayload $plan 'C:\ClashSharpTestInput\payload'
-        $checks.isolation.payloadFilesVerified = 4
+        if ($isInstaller) { $checks.isolation.payloadFilesVerified = 10 } else { $checks.isolation.payloadFilesVerified = 4 }
     }
     Invoke-SandboxStep 'copy-payload' {
         $null = New-Item -ItemType Directory -Path $stage -ErrorAction Stop
         $script:stageOwned = $true
-        foreach ($file in $candidate.files) {
-            $target = Join-Path $stage $file.path
-            $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
-            [IO.File]::Copy((Join-Path 'C:\ClashSharpTestInput\payload' $file.path), $target, $false)
+        if ($isInstaller) {
+            foreach ($file in $candidate.installer.files) {
+                $target = Join-Path $stage $file.path
+                $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+                [IO.File]::Copy((Join-Path 'C:\ClashSharpTestInput\payload' $file.path), $target, $false)
+            }
+            $nestedStage = Join-Path $stage 'payload'
+            foreach ($file in $candidate.files) {
+                $target = Join-Path $nestedStage $file.path
+                $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+                [IO.File]::Copy((Join-Path 'C:\ClashSharpTestInput\payload\payload' $file.path), $target, $false)
+            }
+        } else {
+            foreach ($file in $candidate.files) {
+                $target = Join-Path $stage $file.path
+                $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+                [IO.File]::Copy((Join-Path 'C:\ClashSharpTestInput\payload' $file.path), $target, $false)
+            }
         }
         Assert-SandboxPayload $plan $stage
     }
-    Invoke-SandboxStep 'import-certificate' {
-        $script:certificateOwned = $true
-        $cert = Import-Certificate -FilePath (Join-Path $stage 'ClashSharp_TemporaryKey.cer') -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople'
-        if ($cert.Thumbprint -cne $candidate.certificateThumbprint) { throw 'sandbox.certificate.identity' }
-    }
-    Invoke-SandboxStep 'install-dependencies' {
-        $script:dependenciesAttempted = $true
-        Add-AppxPackage -Path (Join-Path $stage $dependencyPath)
-    }
-    Invoke-SandboxStep 'install-package' {
-        $script:packageAttempted = $true
-        Add-AppxPackage -Path (Join-Path $stage 'ClashSharp_1.0.0.0_x64.msix')
-    }
-    Invoke-SandboxStep 'verify-package' {
-        $packages = @(Get-AppxPackage -Name $candidate.packageName)
-        if ($packages.Count -ne 1 -or $packages[0].PackageFullName -cne $candidate.fullName -or
-            $packages[0].PackageFamilyName -cne $candidate.familyName -or
-            [string]$packages[0].Version -cne $candidate.version -or $packages[0].Status -ne 'Ok') {
-            throw 'sandbox.package.registration'
+    if ($isInstaller) {
+        $setupPath = Join-Path $stage 'Setup.exe'
+        $script:installerCheck = [ordered]@{
+            verifyPayloadPassed = $false
+            installDiagnostic = $null
+            uninstallDiagnostic = $null
+            serviceInstalled = $false
+            setupSha256 = (Get-SandboxFileSha256 $setupPath)
         }
-        $script:installedPackage = $packages[0]
-        $checks.package = [ordered]@{ installed = $true; name = $candidate.packageName
-            fullName = $packages[0].PackageFullName; version = [string]$packages[0].Version
-            source = 'ClashSharp_1.0.0.0_x64.msix'; dependencyCount = 1; certificateStore = 'LocalMachine/TrustedPeople' }
-    }
-    if ($plan.scenario -ceq 'launch-no-proxy') {
-        Invoke-SandboxStep 'launch-package' {
-            Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-using System.Text;
-using Microsoft.Win32.SafeHandles;
-public static class SandboxProcessIdentity {
-    [DllImport(@"C:\Windows\System32\kernel32.dll", SetLastError = true)]
-    private static extern SafeProcessHandle OpenProcess(uint access, bool inherit, uint pid);
-    [DllImport(@"C:\Windows\System32\kernel32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetPackageFullName(SafeProcessHandle process, ref uint length, StringBuilder name);
-    public static string Read(uint pid) {
-        using (var process = OpenProcess(0x1000, false, pid)) {
-            if (process.IsInvalid) { throw new InvalidOperationException("sandbox.process.open"); }
-            uint length = 0;
-            if (GetPackageFullName(process, ref length, null) != 122 || length > 4096) {
-                throw new InvalidOperationException("sandbox.process.unpackaged");
-            }
-            var text = new StringBuilder((int)length);
-            if (GetPackageFullName(process, ref length, text) != 0) {
-                throw new InvalidOperationException("sandbox.process.identity");
-            }
-            return text.ToString();
-        }
-    }
-}
-'@
-            $executable = Join-Path $installedPackage.InstallLocation $candidate.executable
-            if ((Get-SandboxFileSha256 $executable) -cne $candidate.executableSha256) { throw 'sandbox.executable.changed' }
-            $startInfo = [Diagnostics.ProcessStartInfo]::new($executable)
-            $startInfo.UseShellExecute = $false
-            $startInfo.WorkingDirectory = $installedPackage.InstallLocation
-            $launchStartedAt = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-            $script:launched = [Diagnostics.Process]::Start($startInfo)
-            if ([SandboxProcessIdentity]::Read([uint32]$launched.Id) -cne $candidate.fullName) {
-                throw 'sandbox.process.wrong_package'
-            }
-            $timer = [Diagnostics.Stopwatch]::StartNew()
-            while ($timer.Elapsed.TotalSeconds -lt 60) {
-                $launched.Refresh()
-                if ($launched.HasExited) { throw 'sandbox.process.early_exit' }
-                if ($launched.MainWindowHandle -ne [IntPtr]::Zero) { break }
-                Start-Sleep -Milliseconds 200
-            }
-            if ($launched.MainWindowHandle -eq [IntPtr]::Zero) { throw 'sandbox.window.missing' }
-            $stable = [Diagnostics.Stopwatch]::StartNew()
-            while ($stable.Elapsed.TotalMilliseconds -lt 30000) {
-                Start-Sleep -Milliseconds 200
-                $launched.Refresh()
-                if ($launched.HasExited -or $launched.MainWindowHandle -eq [IntPtr]::Zero) {
-                    throw 'sandbox.window.unstable'
+        Invoke-SandboxStep 'verify-installer-payload' {
+            $psi = [Diagnostics.ProcessStartInfo]::new($setupPath)
+            $psi.Arguments = '--verify-payload'
+            $psi.UseShellExecute = $false
+            $psi.CreateNoWindow = $true
+            $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
+            $p = [Diagnostics.Process]::Start($psi)
+            try {
+                $outText = $p.StandardOutput.ReadToEnd()
+                $errText = $p.StandardError.ReadToEnd()
+                if (-not $p.WaitForExit(90000)) { $p.Kill(); throw 'sandbox.installer.verify_timeout' }
+                if ($p.ExitCode -ne 0 -or -not [string]::IsNullOrWhiteSpace($errText)) { throw 'sandbox.installer.verify_failed' }
+                $audit = $outText | ConvertFrom-Json
+                if ($audit.schemaVersion -ne 1 -or $audit.status -cne 'passed' -or $audit.packageVersion -cne $candidate.version) {
+                    throw 'sandbox.installer.verify_contract'
                 }
+                $script:installerCheck.verifyPayloadPassed = $true
+            } finally { $p.Dispose() }
+        }
+        Invoke-SandboxStep 'installer-install' {
+            $script:installerAttempted = $true
+            $script:installerCheck.installDiagnostic = Invoke-SandboxInstallerAction -SetupPath $setupPath -ActionButtonId 'PrimaryActionButton'
+        }
+        Invoke-SandboxStep 'verify-package' {
+            $packages = @(Get-AppxPackage -Name $candidate.packageName)
+            if ($packages.Count -ne 1 -or $packages[0].PackageFullName -cne $candidate.fullName -or
+                $packages[0].PackageFamilyName -cne $candidate.familyName -or
+                [string]$packages[0].Version -cne $candidate.version -or $packages[0].Status -ne 'Ok') {
+                throw 'sandbox.package.registration'
             }
-            Import-Module 'C:\ClashSharpTestInput\SandboxStartupEvidence.psm1' -Force -ErrorAction Stop
-            $localStatePath = Join-Path $env:LOCALAPPDATA ('Packages\' + $candidate.familyName + '\LocalState')
-            $startup = Get-SandboxStartupEvidence -LocalStatePath $localStatePath -StartedAtUnixTime $launchStartedAt
-            $launched.Refresh()
-            if ($launched.HasExited -or $launched.MainWindowHandle -eq [IntPtr]::Zero) {
-                throw 'sandbox.window.unstable'
+            $svc = Get-Service -Name 'ClashSharpMihomoService' -ErrorAction Stop
+            if ($svc.Status -ne [ServiceProcess.ServiceControllerStatus]::Running) { throw 'sandbox.service.not_running' }
+            if (-not (Test-Path -LiteralPath $certificatePath) -or -not (Test-Path -LiteralPath $programFilesPath)) {
+                throw 'sandbox.installer.artifacts_missing'
             }
-            $checks.launch = [ordered]@{ processId = $launched.Id; packageFullName = $candidate.fullName
-                executableSha256 = (Get-SandboxFileSha256 $executable); mainWindowObserved = $true
-                stabilizationMs = [long]$stable.Elapsed.TotalMilliseconds; termination = 'owned-process'; startup = $startup }
+            $script:installerCheck.serviceInstalled = $true
+            $script:installedPackage = $packages[0]
+            $checks.package = [ordered]@{ installed = $true; name = $candidate.packageName
+                fullName = $packages[0].PackageFullName; version = [string]$packages[0].Version
+                source = 'ClashSharp_1.0.0.0_x64.msix'; dependencyCount = 1; certificateStore = 'LocalMachine/TrustedPeople' }
+        }
+        Invoke-SandboxStep 'launch-package' {
+            $checks.launch = Invoke-SandboxAppLaunchAndVerify -InstalledPackage $installedPackage -KeepRunning $false
+        }
+        if ($plan.scenario -ceq 'startup-with-proxy-config') {
+            $script:proxyConfigCheck = [ordered]@{
+                staged = $false
+                configSha256 = $null
+                relaunchProcessId = 0
+                relaunchStabilizationMs = 0L
+                relaunchStartup = $null
+            }
+            Invoke-SandboxStep 'stage-proxy-config' {
+                Import-Module 'C:\ClashSharpTestInput\SandboxStartupEvidence.psm1' -Force -ErrorAction Stop
+                $localStatePath = Join-Path $env:LOCALAPPDATA ('Packages\' + $candidate.familyName + '\LocalState')
+                $generation = Resolve-SandboxStartupGeneration -LocalStatePath $localStatePath
+                $mihomoDir = Join-Path $generation.GenerationRoot 'mihomo'
+                $null = [IO.Directory]::CreateDirectory($mihomoDir)
+                $configPath = Join-Path $mihomoDir 'config.yaml'
+                $offlineConfig = "mixed-port: 10000`nallow-lan: false`nmode: rule`nlog-level: info`nproxies: []`nproxy-groups: []`nrules:`n  - MATCH,DIRECT`n"
+                [IO.File]::WriteAllText($configPath, $offlineConfig, [Text.UTF8Encoding]::new($false))
+                $script:proxyConfigCheck.staged = $true
+                $script:proxyConfigCheck.configSha256 = Get-SandboxFileSha256 $configPath
+            }
+            Invoke-SandboxStep 'relaunch-with-proxy-config' {
+                $relaunch = Invoke-SandboxAppLaunchAndVerify -InstalledPackage $installedPackage -KeepRunning $false
+                $script:proxyConfigCheck.relaunchProcessId = $relaunch.processId
+                $script:proxyConfigCheck.relaunchStabilizationMs = $relaunch.stabilizationMs
+                $script:proxyConfigCheck.relaunchStartup = $relaunch.startup
+                $checks.proxyConfig = $script:proxyConfigCheck
+            }
+        }
+        Invoke-SandboxStep 'installer-uninstall' {
+            Stop-SandboxAppProcesses
+            $script:installerCheck.uninstallDiagnostic = Invoke-SandboxInstallerAction -SetupPath $setupPath -ActionButtonId 'SecondaryActionButton'
+            $script:installerUninstalled = $true
+            $checks.installer = $script:installerCheck
+        }
+    } else {
+        Invoke-SandboxStep 'import-certificate' {
+            $script:certificateOwned = $true
+            $cert = Import-Certificate -FilePath (Join-Path $stage 'ClashSharp_TemporaryKey.cer') -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople'
+            if ($cert.Thumbprint -cne $candidate.certificateThumbprint) { throw 'sandbox.certificate.identity' }
+        }
+        Invoke-SandboxStep 'install-dependencies' {
+            $script:dependenciesAttempted = $true
+            Add-AppxPackage -Path (Join-Path $stage $dependencyPath)
+        }
+        Invoke-SandboxStep 'install-package' {
+            $script:packageAttempted = $true
+            Add-AppxPackage -Path (Join-Path $stage 'ClashSharp_1.0.0.0_x64.msix')
+        }
+        Invoke-SandboxStep 'verify-package' {
+            $packages = @(Get-AppxPackage -Name $candidate.packageName)
+            if ($packages.Count -ne 1 -or $packages[0].PackageFullName -cne $candidate.fullName -or
+                $packages[0].PackageFamilyName -cne $candidate.familyName -or
+                [string]$packages[0].Version -cne $candidate.version -or $packages[0].Status -ne 'Ok') {
+                throw 'sandbox.package.registration'
+            }
+            $script:installedPackage = $packages[0]
+            $checks.package = [ordered]@{ installed = $true; name = $candidate.packageName
+                fullName = $packages[0].PackageFullName; version = [string]$packages[0].Version
+                source = 'ClashSharp_1.0.0.0_x64.msix'; dependencyCount = 1; certificateStore = 'LocalMachine/TrustedPeople' }
+        }
+        if ($plan.scenario -ceq 'launch-no-proxy') {
+            Invoke-SandboxStep 'launch-package' {
+                $checks.launch = Invoke-SandboxAppLaunchAndVerify -InstalledPackage $installedPackage -KeepRunning $true
+            }
         }
     }
 } catch {
     if ($null -eq $failure) { $failure = 'sandbox.scenario.failed' }
 } finally {
-    foreach ($cleanup in @(
-        @{ Name = 'cleanup-package'; Action = {
-            if ($null -ne $script:launched) {
+    if ($isInstaller) {
+        try { Stop-SandboxAppProcesses } catch { }
+        if ($script:installerAttempted -and -not $script:installerUninstalled -and (Test-Path -LiteralPath (Join-Path $stage 'Setup.exe'))) {
+            try { $null = Invoke-SandboxInstallerAction -SetupPath (Join-Path $stage 'Setup.exe') -ActionButtonId 'SecondaryActionButton' } catch { }
+        }
+        foreach ($cleanup in @(
+            @{ Name = 'cleanup-payload'; Action = { Remove-SandboxStage } },
+            @{ Name = 'verify-cleanup'; Action = {
+                $proxyAfter = Get-SandboxProxyFingerprint
+                $checks.proxy = [ordered]@{ beforeSha256 = $proxyBefore; afterSha256 = $proxyAfter
+                    enabledBefore = $false; unchanged = ($proxyBefore -ceq $proxyAfter) }
+                $processes = @([Diagnostics.Process]::GetProcesses())
                 try {
-                    if (-not $script:launched.HasExited) { $script:launched.Kill() }
-                    if (-not $script:launched.WaitForExit(10000)) { throw 'sandbox.process.cleanup_timeout' }
-                } finally { $script:launched.Dispose(); $script:launched = $null }
-            }
-            if ($script:packageAttempted) {
-                $owned = @(Get-AppxPackage -Name $candidate.packageName |
-                    Where-Object PackageFullName -CEQ $candidate.fullName)
-                foreach ($package in $owned) { Remove-AppxPackage -Package $package.PackageFullName }
-            }
-            if ($script:dependenciesAttempted) {
-                foreach ($dependency in @(Get-AppxPackage -Name $dependencyName)) {
-                    if ($script:dependencyBefore -cnotcontains $dependency.PackageFullName) {
-                        Remove-AppxPackage -Package $dependency.PackageFullName
+                    $checks.cleanup = [ordered]@{
+                        packageAbsent = (@(Get-AppxPackage -Name $candidate.packageName).Count -eq 0)
+                        certificateAbsent = ((-not (Test-Path -LiteralPath $certificatePath)) -and (-not (Test-Path -LiteralPath $userCertificatePath)))
+                        stagingAbsent = (-not (Test-Path -LiteralPath $stage))
+                        ownedProcessesAbsent = (@($processes | Where-Object { $_.ProcessName -like 'ClashSharp*' -or $_.ProcessName -ceq 'mihomo' }).Count -eq 0)
+                        serviceAbsent = (@(Get-Service | Where-Object { $_.Name -like 'ClashSharp*' }).Count -eq 0)
+                        programFilesAbsent = (-not (Test-Path -LiteralPath $programFilesPath))
+                        programDataAbsent = (-not (Test-Path -LiteralPath $programDataPath))
+                        packageDataAbsent = (-not (Test-Path -LiteralPath $packageDataPath))
+                        desktopShortcutAbsent = (-not (Test-Path -LiteralPath $desktopShortcutPath))
+                        proxyUnchanged = ($proxyBefore -ceq $proxyAfter)
+                    }
+                } finally { foreach ($process in $processes) { $process.Dispose() } }
+                if (@($checks.cleanup.Values | Where-Object { -not $_ }).Count -ne 0) {
+                    throw 'sandbox.cleanup.postcondition'
+                }
+            } }
+        )) {
+            try { Invoke-SandboxStep $cleanup.Name $cleanup.Action } catch { }
+        }
+    } else {
+        foreach ($cleanup in @(
+            @{ Name = 'cleanup-package'; Action = {
+                if ($null -ne $script:launched) {
+                    try {
+                        if (-not $script:launched.HasExited) { $script:launched.Kill() }
+                        if (-not $script:launched.WaitForExit(10000)) { throw 'sandbox.process.cleanup_timeout' }
+                    } finally { $script:launched.Dispose(); $script:launched = $null }
+                }
+                if ($script:packageAttempted) {
+                    $owned = @(Get-AppxPackage -Name $candidate.packageName |
+                        Where-Object PackageFullName -CEQ $candidate.fullName)
+                    foreach ($package in $owned) { Remove-AppxPackage -Package $package.PackageFullName }
+                }
+                if ($script:dependenciesAttempted) {
+                    foreach ($dependency in @(Get-AppxPackage -Name $dependencyName)) {
+                        if ($script:dependencyBefore -cnotcontains $dependency.PackageFullName) {
+                            Remove-AppxPackage -Package $dependency.PackageFullName
+                        }
                     }
                 }
-            }
-        } },
-        @{ Name = 'cleanup-certificate'; Action = {
-            if ($script:certificateOwned -and (Test-Path -LiteralPath $certificatePath)) {
-                Remove-Item -LiteralPath $certificatePath -ErrorAction Stop
-            }
-        } },
-        @{ Name = 'cleanup-payload'; Action = { Remove-SandboxStage } },
-        @{ Name = 'verify-cleanup'; Action = {
-            $dependencyAfter = @(Get-AppxPackage -Name $dependencyName |
-                Select-Object -ExpandProperty PackageFullName | Sort-Object)
-            $proxyAfter = Get-SandboxProxyFingerprint
-            $checks.proxy = [ordered]@{ beforeSha256 = $proxyBefore; afterSha256 = $proxyAfter
-                enabledBefore = $false; unchanged = ($proxyBefore -ceq $proxyAfter) }
-            $processes = @([Diagnostics.Process]::GetProcesses())
-            try {
-                $checks.cleanup = [ordered]@{
-                    packageAbsent = (@(Get-AppxPackage -Name $candidate.packageName).Count -eq 0)
-                    certificateAbsent = (-not (Test-Path -LiteralPath $certificatePath))
-                    stagingAbsent = (-not (Test-Path -LiteralPath $stage))
-                    ownedProcessesAbsent = (@($processes | Where-Object { $_.ProcessName -like 'ClashSharp*' }).Count -eq 0)
-                    dependenciesRestored = (($dependencyBefore -join '|') -ceq ($dependencyAfter -join '|'))
-                    servicesUnchanged = ($servicesBefore -ceq (Get-SandboxServices))
-                    proxyUnchanged = ($proxyBefore -ceq $proxyAfter)
+            } },
+            @{ Name = 'cleanup-certificate'; Action = {
+                if ($script:certificateOwned -and (Test-Path -LiteralPath $certificatePath)) {
+                    Remove-Item -LiteralPath $certificatePath -ErrorAction Stop
                 }
-            } finally { foreach ($process in $processes) { $process.Dispose() } }
-            if (@($checks.cleanup.Values | Where-Object { -not $_ }).Count -ne 0) {
-                throw 'sandbox.cleanup.postcondition'
-            }
-        } }
-    )) {
-        try { Invoke-SandboxStep $cleanup.Name $cleanup.Action } catch { }
+            } },
+            @{ Name = 'cleanup-payload'; Action = { Remove-SandboxStage } },
+            @{ Name = 'verify-cleanup'; Action = {
+                $dependencyAfter = @(Get-AppxPackage -Name $dependencyName |
+                    Select-Object -ExpandProperty PackageFullName | Sort-Object)
+                $proxyAfter = Get-SandboxProxyFingerprint
+                $checks.proxy = [ordered]@{ beforeSha256 = $proxyBefore; afterSha256 = $proxyAfter
+                    enabledBefore = $false; unchanged = ($proxyBefore -ceq $proxyAfter) }
+                $processes = @([Diagnostics.Process]::GetProcesses())
+                try {
+                    $checks.cleanup = [ordered]@{
+                        packageAbsent = (@(Get-AppxPackage -Name $candidate.packageName).Count -eq 0)
+                        certificateAbsent = (-not (Test-Path -LiteralPath $certificatePath))
+                        stagingAbsent = (-not (Test-Path -LiteralPath $stage))
+                        ownedProcessesAbsent = (@($processes | Where-Object { $_.ProcessName -like 'ClashSharp*' }).Count -eq 0)
+                        dependenciesRestored = (($dependencyBefore -join '|') -ceq ($dependencyAfter -join '|'))
+                        servicesUnchanged = ($servicesBefore -ceq (Get-SandboxServices))
+                        proxyUnchanged = ($proxyBefore -ceq $proxyAfter)
+                    }
+                } finally { foreach ($process in $processes) { $process.Dispose() } }
+                if (@($checks.cleanup.Values | Where-Object { -not $_ }).Count -ne 0) {
+                    throw 'sandbox.cleanup.postcondition'
+                }
+            } }
+        )) {
+            try { Invoke-SandboxStep $cleanup.Name $cleanup.Action } catch { }
+        }
     }
     $status = 'passed'
     if ($null -ne $failure) { $status = 'failed' }

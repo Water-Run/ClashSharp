@@ -9,17 +9,22 @@
 .PARAMETER Launch
     Starts the prepared guest and waits for terminal evidence; omitted means preparation only.
 .PARAMETER Scenario
-    Comma-separated implemented scenarios. The unfinished full matrix is deliberately rejected.
+    Comma-separated implemented scenarios: install-only, launch-no-proxy, cleanup-uninstall,
+    startup-with-proxy-config.
 .PARAMETER PayloadPath
     Exact generated payload directory containing payload-provenance.json.
+.PARAMETER ReleasePath
+    Optional release root containing Setup.exe and payload/. Defaults to the parent of PayloadPath
+    when running full installer scenarios (cleanup-uninstall, startup-with-proxy-config).
 .PARAMETER TimeoutSeconds
     Maximum guest execution time, excluding bounded CLI startup and cleanup.
 .PARAMETER AllowSelfSignedCandidate
-    Allows the selected development signer without adding host trust. Guest AppX verifies deployment.
+    Allows the selected development or self-signed signer without adding host trust.
 #>
 [CmdletBinding()]
 param([switch]$Launch, [string]$Scenario = 'install-only',
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$PayloadPath,
+    [string]$ReleasePath,
     [ValidateRange(30, 1800)][int]$TimeoutSeconds = 900, [switch]$AllowSelfSignedCandidate)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -32,8 +37,8 @@ if ($scenarios.Count -eq 0 -or @($scenarios | Sort-Object -Unique).Count -ne $sc
     throw 'sandbox.scenarios.invalid'
 }
 foreach ($name in $scenarios) {
-    if ($name -cnotin @('install-only', 'launch-no-proxy')) {
-        throw 'Only install-only and launch-no-proxy are implemented. The full installer/recovery matrix has not passed.'
+    if ($name -cnotin @('install-only', 'launch-no-proxy', 'cleanup-uninstall', 'startup-with-proxy-config')) {
+        throw 'Only install-only, launch-no-proxy, cleanup-uninstall, and startup-with-proxy-config are implemented.'
     }
 }
 $mutex = [Threading.Mutex]::new($false, 'Local\ClashSharp.SandboxTest.Runner')
@@ -44,7 +49,10 @@ try {
     $cli = $null
     if ($Launch) { $cli = (Get-Command wsb.exe -CommandType Application -ErrorAction Stop).Source }
     foreach ($name in $scenarios) {
-        $plan = New-SandboxCandidatePlan -PayloadPath $PayloadPath -Scenario $name -AllowSelfSignedCandidate:$AllowSelfSignedCandidate
+        $isInstaller = Test-SandboxInstallerScenario $name
+        $planArgs = @{ PayloadPath = $PayloadPath; Scenario = $name; AllowSelfSignedCandidate = $AllowSelfSignedCandidate }
+        if ($isInstaller -and -not [string]::IsNullOrWhiteSpace($ReleasePath)) { $planArgs.ReleasePath = $ReleasePath }
+        $plan = New-SandboxCandidatePlan @planArgs
         $runPath = Join-Path $PSScriptRoot ('.sandbox\runs\' + $plan.runId)
         $null = Assert-ClashSharpOrdinaryPath $runPath -AllowMissing
         if (Test-Path -LiteralPath $runPath) { throw 'sandbox.run.exists' }
@@ -57,11 +65,28 @@ try {
             Copy-Item -LiteralPath $scriptSource -Destination (Join-Path $inputPath ([IO.Path]::GetFileName($source)))
         }
         $payloadTarget = Join-Path $inputPath 'payload'
-        foreach ($file in $plan.candidate.files) {
-            $source = Assert-ClashSharpOrdinaryPath (Join-Path $PayloadPath $file.path) -RequireFile
-            $target = Join-Path $payloadTarget $file.path
-            $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
-            [IO.File]::Copy($source, $target, $false)
+        if ($isInstaller) {
+            $releaseSource = if ([string]::IsNullOrWhiteSpace($ReleasePath)) { Split-Path -Parent (Assert-ClashSharpOrdinaryPath $PayloadPath -RequireDirectory) } else { Assert-ClashSharpOrdinaryPath $ReleasePath -RequireDirectory }
+            foreach ($file in $plan.candidate.installer.files) {
+                $source = Assert-ClashSharpOrdinaryPath (Join-Path $releaseSource $file.path) -RequireFile
+                $target = Join-Path $payloadTarget $file.path
+                $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+                [IO.File]::Copy($source, $target, $false)
+            }
+            $nestedPayload = Join-Path $payloadTarget 'payload'
+            foreach ($file in $plan.candidate.files) {
+                $source = Assert-ClashSharpOrdinaryPath (Join-Path $PayloadPath $file.path) -RequireFile
+                $target = Join-Path $nestedPayload $file.path
+                $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+                [IO.File]::Copy($source, $target, $false)
+            }
+        } else {
+            foreach ($file in $plan.candidate.files) {
+                $source = Assert-ClashSharpOrdinaryPath (Join-Path $PayloadPath $file.path) -RequireFile
+                $target = Join-Path $payloadTarget $file.path
+                $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+                [IO.File]::Copy($source, $target, $false)
+            }
         }
         Assert-SandboxPayload $plan $payloadTarget
         $planPath = Join-Path $inputPath 'scenario-plan.json'

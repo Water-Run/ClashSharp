@@ -39,26 +39,29 @@ identity to the selected provenance. Guest checks revalidate the copied bytes.
 - `install-only` installs the selected dependency and application, verifies the
   exact package registration, then removes resources introduced by the test.
 - `launch-no-proxy` additionally starts the installed executable, reads its
-  actual Windows package identity, and requires a live main window throughout
-  a 30-second observation interval. Cleanup terminates the process owned by
-  this test; this is not evidence of graceful application exit.
+  actual Windows package identity, requires a live main window throughout
+  a 30-second observation interval, and verifies current-generation SQLite
+  startup evidence (it works without a preinstalled Mihomo service since `1f3fd4b9`).
+- `cleanup-uninstall` stages the complete 10-file release directory (`Setup.exe`
+  plus adjacent `payload/`, `licenses/`, and `metadata/`), runs
+  `Setup.exe --verify-payload`, drives `Setup.exe` through UI Automation to
+  install the app, Mihomo service, and certificate, verifies live launch and
+  startup evidence, then drives `Setup.exe` through complete uninstall and
+  verifies zero leftover package, package data, `Program Files`, `ProgramData`,
+  certificates, service, processes, desktop shortcut, or proxy changes.
+- `startup-with-proxy-config` performs the full `Setup.exe` installation and
+  initial launch, writes a bounded offline `config.yaml` into the verified
+  current data generation, relaunches the packaged app for a second 30-second
+  stability and startup-evidence pass, then runs complete `Setup.exe` uninstall
+  and cleanup verification.
 
-Both scenarios require an initially disabled guest proxy, disabled networking,
-read-only inputs, and no preexisting target package, certificate, or staging
-directory. They check package and certificate absence, dependency restoration,
-staging removal, process absence, unchanged ClashSharp services, and unchanged
-WinINet proxy values after cleanup.
+All implemented scenarios require an initially disabled guest proxy, disabled
+networking, read-only inputs, and no preexisting target package, certificate,
+service, or staging directory.
 
-`startup-with-proxy-config`, `cleanup-uninstall`, `real-proxy-optional` and
-`all` are rejected before any guest starts. They are not implemented or counted
-as passing. In particular, direct MSIX removal does not validate the WPF
-installer's complete uninstall, application data deletion, or recovery journal.
-
-The current production candidate requires the Installer-owned service association before its
-first data generation can initialize. The package-only `launch-no-proxy` setup does not create
-that association and currently fails with `service.provisioning.association_missing`. Full
-Installer provisioning in the Windows 11 fixture remains required; window presence alone does
-not satisfy startup acceptance. Failed runs retain their failure status and cleanup evidence.
+`real-proxy-optional` and `all` remain rejected before any guest starts.
+`Test-SandboxReportContract.ps1` exercises all four implemented scenarios and
+negative fixtures under both Windows PowerShell 5.1 and PowerShell 7 in CI.
 
 Startup evidence now resolves the log through `Data/v1/current-generation.json`, verifies its
 payload hash and matching immutable generation marker, and rechecks the pointer after the

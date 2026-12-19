@@ -50,6 +50,39 @@ function Copy-SandboxFixture {
     return ($Value | ConvertTo-Json -Depth 15 | ConvertFrom-Json @options)
 }
 
+function New-SandboxPlanFixture {
+    <#
+    .SYNOPSIS
+        Builds a valid synthetic plan fixture for any supported Sandbox scenario.
+    .DESCRIPTION
+        Retains the four payload files for MSIX scenarios and appends the six release files under
+        candidate.installer for standalone Setup.exe scenarios.
+    .PARAMETER Scenario
+        Supported scenario name.
+    #>
+    param([string]$Scenario)
+    $plan = Copy-SandboxFixture $validPlan
+    $plan.scenario = $Scenario
+    if (Test-SandboxInstallerScenario $Scenario) {
+        $installer = [pscustomobject]@{
+            executable = 'Setup.exe'
+            length = 1
+            sha256 = ('e' * 64)
+            signerThumbprint = ('B' * 40)
+            files = @(
+                [pscustomobject]@{ role = 'setup'; path = 'Setup.exe'; length = 1; sha256 = ('e' * 64) },
+                [pscustomobject]@{ role = 'license'; path = 'LICENSE'; length = 1; sha256 = ('a' * 64) },
+                [pscustomobject]@{ role = 'readme'; path = 'README.md'; length = 1; sha256 = ('a' * 64) },
+                [pscustomobject]@{ role = 'notices'; path = 'licenses/THIRD-PARTY-NOTICES.zip'; length = 1; sha256 = ('a' * 64) },
+                [pscustomobject]@{ role = 'sources'; path = 'licenses/MIHOMO-SOURCE-MATERIALS.zip'; length = 1; sha256 = ('a' * 64) },
+                [pscustomobject]@{ role = 'setupDigest'; path = 'metadata/Setup.exe.sha256'; length = 1; sha256 = ('a' * 64) }
+            )
+        }
+        $plan.candidate | Add-Member -NotePropertyName installer -NotePropertyValue $installer
+    }
+    return (Copy-SandboxFixture $plan)
+}
+
 function New-SandboxReportFixture {
     <#
     .SYNOPSIS
@@ -60,35 +93,65 @@ function New-SandboxReportFixture {
         Report scenario name.
     #>
     param([string]$Scenario)
-    $names = @('verify-isolation', 'verify-payload', 'copy-payload', 'import-certificate',
-        'install-dependencies', 'install-package', 'verify-package')
-    if ($Scenario -ceq 'launch-no-proxy') { $names += 'launch-package' }
-    $names += @('cleanup-package', 'cleanup-certificate', 'cleanup-payload', 'verify-cleanup')
+    $isInstaller = Test-SandboxInstallerScenario $Scenario
+    if ($isInstaller) {
+        $names = @('verify-isolation', 'verify-payload', 'copy-payload', 'verify-installer-payload',
+            'installer-install', 'verify-package', 'launch-package')
+        if ($Scenario -ceq 'startup-with-proxy-config') {
+            $names += @('stage-proxy-config', 'relaunch-with-proxy-config')
+        }
+        $names += @('installer-uninstall', 'cleanup-payload', 'verify-cleanup')
+    } else {
+        $names = @('verify-isolation', 'verify-payload', 'copy-payload', 'import-certificate',
+            'install-dependencies', 'install-package', 'verify-package')
+        if ($Scenario -ceq 'launch-no-proxy') { $names += 'launch-package' }
+        $names += @('cleanup-package', 'cleanup-certificate', 'cleanup-payload', 'verify-cleanup')
+    }
     $start = [DateTimeOffset]::Parse('2026-09-07T00:00:00+00:00')
     $cursor = $start
     $stepList = @()
+    $stepStarts = @{}
     for ($index = 0; $index -lt $names.Count; $index++) {
+        $stepStarts[$names[$index]] = $cursor
         $duration = 1000
-        if ($names[$index] -ceq 'launch-package') { $duration = 30000 }
+        if ($names[$index] -ceq 'launch-package' -or $names[$index] -ceq 'relaunch-with-proxy-config') { $duration = 30000 }
         $stepFinish = $cursor.AddMilliseconds($duration)
         $stepList += @{ name = $names[$index]; status = 'passed'
             startedAt = $cursor.ToString('o'); finishedAt = $stepFinish.ToString('o')
             durationMs = $duration; error = $null }
         $cursor = $stepFinish
     }
+    $payloadCount = 4
+    if ($isInstaller) { $payloadCount = 10 }
+    $cleanupCheck = @{ packageAbsent = $true; certificateAbsent = $true; stagingAbsent = $true
+        ownedProcessesAbsent = $true; dependenciesRestored = $true; servicesUnchanged = $true; proxyUnchanged = $true }
+    if ($isInstaller) {
+        $cleanupCheck = @{ packageAbsent = $true; certificateAbsent = $true; stagingAbsent = $true
+            ownedProcessesAbsent = $true; serviceAbsent = $true; programFilesAbsent = $true
+            programDataAbsent = $true; packageDataAbsent = $true; desktopShortcutAbsent = $true; proxyUnchanged = $true }
+    }
     $checks = [ordered]@{
-        isolation = @{ inputReadOnly = $true; externalAdapterCount = 0; payloadFilesVerified = 4 }
+        isolation = @{ inputReadOnly = $true; externalAdapterCount = 0; payloadFilesVerified = $payloadCount }
         package = @{ installed = $true; name = $packageName; fullName = $fullName
             version = '1.0.0.0'; source = 'ClashSharp_1.0.0.0_x64.msix'; dependencyCount = 1; certificateStore = 'LocalMachine/TrustedPeople' }
         proxy = @{ beforeSha256 = ('c' * 64); afterSha256 = ('c' * 64); enabledBefore = $false; unchanged = $true }
-        cleanup = @{ packageAbsent = $true; certificateAbsent = $true; stagingAbsent = $true
-            ownedProcessesAbsent = $true; dependenciesRestored = $true; servicesUnchanged = $true; proxyUnchanged = $true }
+        cleanup = $cleanupCheck
     }
-    if ($Scenario -ceq 'launch-no-proxy') {
+    if ($isInstaller) {
+        $checks.installer = @{ verifyPayloadPassed = $true; installDiagnostic = 'installer.completed'
+            uninstallDiagnostic = 'installer.completed'; serviceInstalled = $true; setupSha256 = ('e' * 64) }
+    }
+    if ($Scenario -ceq 'launch-no-proxy' -or $isInstaller) {
         $checks.launch = @{ processId = 123; packageFullName = $fullName; executableSha256 = ('a' * 64)
             mainWindowObserved = $true; stabilizationMs = 30000; termination = 'owned-process'
             startup = @{ credentialCompletions = 1; windowCompletions = 1; pipelineCompletions = 1
-                failures = 0; startedAtUnixTime = $start.AddSeconds(7).ToUnixTimeSeconds() } }
+                failures = 0; startedAtUnixTime = $stepStarts['launch-package'].ToUnixTimeSeconds() } }
+    }
+    if ($Scenario -ceq 'startup-with-proxy-config') {
+        $checks.proxyConfig = @{ staged = $true; configSha256 = ('f' * 64); relaunchProcessId = 456
+            relaunchStabilizationMs = 30000
+            relaunchStartup = @{ credentialCompletions = 1; windowCompletions = 1; pipelineCompletions = 1
+                failures = 0; startedAtUnixTime = $stepStarts['relaunch-with-proxy-config'].ToUnixTimeSeconds() } }
     }
     return (Copy-SandboxFixture ([ordered]@{ schemaVersion = 2; scenario = $Scenario
         runId = $validPlan.runId; sandboxId = $validPlan.sandboxId; planSha256 = $planHash
@@ -114,13 +177,53 @@ function Assert-SandboxRejected {
     $script:assertions++
 }
 
-foreach ($scenario in @('install-only', 'launch-no-proxy')) {
-    $plan = Copy-SandboxFixture $validPlan
-    $plan.scenario = $scenario
+foreach ($scenario in @('install-only', 'launch-no-proxy', 'cleanup-uninstall', 'startup-with-proxy-config')) {
+    $plan = New-SandboxPlanFixture $scenario
     Assert-SandboxPlan $plan
     Assert-SandboxGuestIdentity $plan $validEnvironment
     Assert-SandboxScenarioReport (New-SandboxReportFixture $scenario) $plan $planHash
     $assertions += 3
+}
+$installerCleanupPlan = New-SandboxPlanFixture 'cleanup-uninstall'
+$installerProxyPlan = New-SandboxPlanFixture 'startup-with-proxy-config'
+foreach ($case in @(
+    @{ Name = 'installer verify failed'; Change = { param($r) $r.checks.installer.verifyPayloadPassed = $false } },
+    @{ Name = 'installer install failed'; Change = { param($r) $r.checks.installer.installDiagnostic = 'installer.machine.service_readiness_failed' } },
+    @{ Name = 'installer uninstall failed'; Change = { param($r) $r.checks.installer.uninstallDiagnostic = 'installer.cancelled' } },
+    @{ Name = 'installer service missing'; Change = { param($r) $r.checks.installer.serviceInstalled = $false } },
+    @{ Name = 'installer setup hash mismatch'; Change = { param($r) $r.checks.installer.setupSha256 = 'f' * 64 } },
+    @{ Name = 'installer partial payload count'; Change = { param($r) $r.checks.isolation.payloadFilesVerified = 4 } },
+    @{ Name = 'installer service leftover'; Change = { param($r) $r.checks.cleanup.serviceAbsent = $false } },
+    @{ Name = 'installer programFiles leftover'; Change = { param($r) $r.checks.cleanup.programFilesAbsent = $false } },
+    @{ Name = 'installer programData leftover'; Change = { param($r) $r.checks.cleanup.programDataAbsent = $false } },
+    @{ Name = 'installer packageData leftover'; Change = { param($r) $r.checks.cleanup.packageDataAbsent = $false } },
+    @{ Name = 'installer shortcut leftover'; Change = { param($r) $r.checks.cleanup.desktopShortcutAbsent = $false } }
+)) {
+    $report = New-SandboxReportFixture 'cleanup-uninstall'
+    & $case.Change $report
+    Assert-SandboxRejected $case.Name { Assert-SandboxScenarioReport $report $installerCleanupPlan $planHash }
+}
+foreach ($case in @(
+    @{ Name = 'proxy config unstaged'; Change = { param($r) $r.checks.proxyConfig.staged = $false } },
+    @{ Name = 'proxy config bad hash'; Change = { param($r) $r.checks.proxyConfig.configSha256 = 'invalid' } },
+    @{ Name = 'proxy config no relaunch pid'; Change = { param($r) $r.checks.proxyConfig.relaunchProcessId = 0 } },
+    @{ Name = 'proxy config short stabilization'; Change = { param($r) $r.checks.proxyConfig.relaunchStabilizationMs = 29999 } },
+    @{ Name = 'proxy config startup failure'; Change = { param($r) $r.checks.proxyConfig.relaunchStartup.failures = 1 } },
+    @{ Name = 'proxy config stale startup time'; Change = { param($r) $r.checks.proxyConfig.relaunchStartup.startedAtUnixTime-- } }
+)) {
+    $report = New-SandboxReportFixture 'startup-with-proxy-config'
+    & $case.Change $report
+    Assert-SandboxRejected $case.Name { Assert-SandboxScenarioReport $report $installerProxyPlan $planHash }
+}
+foreach ($case in @(
+    @{ Name = 'installer missing metadata'; Change = { param($p) $p.candidate.PSObject.Properties.Remove('installer') } },
+    @{ Name = 'installer wrong executable'; Change = { param($p) $p.candidate.installer.executable = 'Other.exe' } },
+    @{ Name = 'installer missing file'; Change = { param($p) $p.candidate.installer.files = @($p.candidate.installer.files | Select-Object -Skip 1) } },
+    @{ Name = 'installer setup hash mismatch'; Change = { param($p) $p.candidate.installer.files[0].sha256 = 'd' * 64 } }
+)) {
+    $plan = New-SandboxPlanFixture 'cleanup-uninstall'
+    & $case.Change $plan
+    Assert-SandboxRejected $case.Name { Assert-SandboxPlan $plan }
 }
 $reportCases = @(
     @{ Name = 'legacy schema'; Change = { param($r) $r.schemaVersion = 1 } },
@@ -215,7 +318,7 @@ foreach ($case in $environmentCases) {
     Assert-SandboxRejected $case.Name { Assert-SandboxScenarioReport $report $validPlan $planHash }
 }
 $planCases = @(
-    @{ Name = 'unsupported recovery'; Change = { param($p) $p.scenario = 'startup-with-proxy-config' } },
+    @{ Name = 'unsupported scenario'; Change = { param($p) $p.scenario = 'real-proxy-optional' } },
     @{ Name = 'extra plan'; Change = { param($p) $p | Add-Member repoRoot 'C:\private' } },
     @{ Name = 'bad run ID'; Change = { param($p) $p.runId = '..\host' } },
     @{ Name = 'bad Sandbox ID'; Change = { param($p) $p.sandboxId = 'not-an-id' } },

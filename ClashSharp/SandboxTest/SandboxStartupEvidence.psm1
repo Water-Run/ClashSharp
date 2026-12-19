@@ -98,7 +98,7 @@ function Resolve-SandboxStartupGeneration {
     $logPath = Join-Path $generationRoot 'ClashSharpLogs.sqlite3'
     $log = Get-Item -LiteralPath $logPath -Force -ErrorAction Stop
     if ($log.PSIsContainer -or $log.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) { throw 'sandbox.startup.log_path' }
-    return [pscustomobject]@{ LogPath = $logPath; ManifestHash = $metadata.Hash; MarkerHash = $marker.Hash }
+    return [pscustomobject]@{ LogPath = $logPath; GenerationRoot = $generationRoot; ManifestHash = $metadata.Hash; MarkerHash = $marker.Hash }
 }
 
 function Assert-SandboxStartupEvidence {
@@ -228,4 +228,4 @@ public static class ClashSharpSandboxStartupReader {
     return $evidence
 }
 
-Export-ModuleMember -Function Assert-SandboxStartupEvidence, Get-SandboxStartupEvidence
+Export-ModuleMember -Function Assert-SandboxStartupEvidence, Get-SandboxStartupEvidence, Resolve-SandboxStartupGeneration

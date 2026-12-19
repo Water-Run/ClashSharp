@@ -10,19 +10,41 @@ function New-SandboxCandidatePlan {
         Binds one explicit release payload to its actual MSIX, signer, certificate, and files.
     .DESCRIPTION
         Reads the exact provenance allowlist, checks package identities and bytes, and emits a
-        fresh guest plan. Development trust is evaluated without modifying host certificate stores.
+        fresh guest plan. For full installer scenarios, also verifies Setup.exe and its complete
+        six-file top-level release layout. Development trust is evaluated without modifying host
+        certificate stores.
     .PARAMETER PayloadPath
         Exact payload directory containing the generated provenance and four payload files.
     .PARAMETER Scenario
         Implemented scenario selected by the caller.
+    .PARAMETER ReleasePath
+        Optional release directory containing Setup.exe and payload/. Defaults to the parent of
+        PayloadPath for installer scenarios.
     .PARAMETER AllowSelfSignedCandidate
-        Allows an explicitly selected development signer that is not trusted by the host.
-        AppX deployment in the guest still verifies the actual package signature.
+        Allows an explicitly selected development or internal self-signed signer that is not
+        trusted by the host. Guest deployment still verifies the actual package and Setup signatures.
     #>
     param([Parameter(Mandatory)][string]$PayloadPath,
-        [Parameter(Mandatory)][ValidateSet('install-only', 'launch-no-proxy')][string]$Scenario,
+        [Parameter(Mandatory)][ValidateSet('install-only', 'launch-no-proxy', 'cleanup-uninstall', 'startup-with-proxy-config')][string]$Scenario,
+        [string]$ReleasePath,
         [switch]$AllowSelfSignedCandidate)
     $root = Assert-ClashSharpOrdinaryPath -LiteralPath $PayloadPath -RequireDirectory
+    $isInstaller = Test-SandboxInstallerScenario $Scenario
+    $releaseRoot = $null
+    if ($isInstaller) {
+        if ([string]::IsNullOrWhiteSpace($ReleasePath)) {
+            $releaseRoot = Assert-ClashSharpOrdinaryPath -LiteralPath (Split-Path -Parent $root) -RequireDirectory
+        } else {
+            $releaseRoot = Assert-ClashSharpOrdinaryPath -LiteralPath $ReleasePath -RequireDirectory
+        }
+        $expectedPayload = [IO.Path]::GetFullPath((Join-Path $releaseRoot 'payload')).TrimEnd('\', '/')
+        if ([IO.Path]::GetFullPath($root).TrimEnd('\', '/') -ine $expectedPayload) {
+            throw 'sandbox.installer.payload_mismatch'
+        }
+        if (Test-Path -LiteralPath (Join-Path $releaseRoot 'metadata\DEVELOPMENT-UNSIGNED.txt')) {
+            throw 'sandbox.installer.unsigned_development_forbidden'
+        }
+    }
     $provenancePath = Assert-ClashSharpOrdinaryPath -LiteralPath (Join-Path $root 'payload-provenance.json') -RequireFile
     $provenance = Read-SandboxJson $provenancePath
     if ($provenance.schemaVersion -ne 1 -or @($provenance.dependencies).Count -ne 1) {
@@ -94,20 +116,72 @@ function New-SandboxCandidatePlan {
         try { $executableSha256 = ([BitConverter]::ToString($hash.ComputeHash($stream))).Replace('-', '').ToLowerInvariant() }
         finally { $hash.Dispose(); $stream.Dispose() }
     } finally { $archive.Dispose() }
+    $candidateRecord = [ordered]@{
+        packageName = $identity.Name; fullName = $identity.PackageFullName; familyName = $identity.PackageFamilyName
+        version = $identity.Version; applicationId = $identity.ApplicationId
+        executable = $identity.ApplicationExecutable; executableSha256 = $executableSha256
+        certificateThumbprint = $provenance.certificate.thumbprint; files = @($files.ToArray())
+    }
+    if ($isInstaller) {
+        $installerFileSpecs = @(
+            @{ Role = 'setup'; Path = 'Setup.exe' },
+            @{ Role = 'license'; Path = 'LICENSE' },
+            @{ Role = 'readme'; Path = 'README.md' },
+            @{ Role = 'notices'; Path = 'licenses/THIRD-PARTY-NOTICES.zip' },
+            @{ Role = 'sources'; Path = 'licenses/MIHOMO-SOURCE-MATERIALS.zip' },
+            @{ Role = 'setupDigest'; Path = 'metadata/Setup.exe.sha256' }
+        )
+        $installerFiles = [Collections.Generic.List[object]]::new()
+        $setupPath = $null
+        $setupLength = 0L
+        $setupSha256 = $null
+        foreach ($spec in $installerFileSpecs) {
+            $filePath = Assert-ClashSharpOrdinaryPath -LiteralPath (Join-Path $releaseRoot $spec.Path) -RequireFile
+            $item = Get-Item -LiteralPath $filePath -Force
+            $fileHash = Get-SandboxFileSha256 $filePath
+            $installerFiles.Add([ordered]@{ role = $spec.Role; path = $spec.Path; length = $item.Length; sha256 = $fileHash })
+            if ($spec.Role -ceq 'setup') {
+                $setupPath = $filePath
+                $setupLength = $item.Length
+                $setupSha256 = $fileHash
+            }
+        }
+        $setupSig = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $setupPath
+        if ($null -eq $setupSig.SignerCertificate -or $setupSig.SignerCertificate.Thumbprint -cnotmatch '^[0-9A-F]{40}$') {
+            throw 'sandbox.installer.signature_missing'
+        }
+        if ($setupSig.Status -ne [System.Management.Automation.SignatureStatus]::Valid) {
+            if (-not $AllowSelfSignedCandidate -or
+                $setupSig.Status -notin @([System.Management.Automation.SignatureStatus]::NotTrusted,
+                    [System.Management.Automation.SignatureStatus]::UnknownError) -or
+                $setupSig.SignerCertificate.Subject -cne $setupSig.SignerCertificate.Issuer) {
+                throw 'sandbox.installer.signature_invalid'
+            }
+            $setupChain = [Security.Cryptography.X509Certificates.X509Chain]::new()
+            try {
+                $setupChain.ChainPolicy.TrustMode = [Security.Cryptography.X509Certificates.X509ChainTrustMode]::CustomRootTrust
+                $null = $setupChain.ChainPolicy.CustomTrustStore.Add($setupSig.SignerCertificate)
+                $setupChain.ChainPolicy.RevocationMode = [Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+                if (-not $setupChain.Build($setupSig.SignerCertificate)) { throw 'sandbox.installer.certificate_invalid' }
+            } finally { $setupChain.Dispose() }
+        }
+        $candidateRecord.installer = [ordered]@{
+            executable = 'Setup.exe'
+            length = $setupLength
+            sha256 = $setupSha256
+            signerThumbprint = $setupSig.SignerCertificate.Thumbprint
+            files = @($installerFiles.ToArray())
+        }
+    }
     $plan = [ordered]@{
         schemaVersion = 2; scenario = $Scenario; runId = [Guid]::NewGuid().ToString('N')
         sandboxId = [Guid]::NewGuid().ToString()
         host = [ordered]@{ computerName = $env:COMPUTERNAME
             machineId = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Cryptography').MachineGuid }
-        candidate = [ordered]@{
-            packageName = $identity.Name; fullName = $identity.PackageFullName; familyName = $identity.PackageFamilyName
-            version = $identity.Version; applicationId = $identity.ApplicationId
-            executable = $identity.ApplicationExecutable; executableSha256 = $executableSha256
-            certificateThumbprint = $provenance.certificate.thumbprint; files = @($files.ToArray())
-        }
+        candidate = $candidateRecord
     } | ConvertTo-Json -Depth 10 | ConvertFrom-Json
     Assert-SandboxPlan $plan
-    Assert-SandboxPayload $plan $root
+    if ($isInstaller) { Assert-SandboxPayload $plan $releaseRoot } else { Assert-SandboxPayload $plan $root }
     return $plan
 }
 

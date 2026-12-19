@@ -1,4 +1,4 @@
-Set-StrictMode -Version Latest
+﻿Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 function Assert-SandboxObject {
@@ -82,24 +82,36 @@ function Read-SandboxJson {
     } finally { $stream.Dispose() }
 }
 
+function Test-SandboxInstallerScenario {
+    <#
+    .SYNOPSIS
+        Reports whether a scenario exercises the standalone Setup.exe installer flow.
+    .DESCRIPTION
+        Distinguishes full installer/recovery scenarios from direct MSIX smoke scenarios.
+    .PARAMETER Scenario
+        Scenario name from the Sandbox plan.
+    #>
+    param([Parameter(Mandatory)][string]$Scenario)
+    return $Scenario -cin @('cleanup-uninstall', 'startup-with-proxy-config')
+}
+
 function Assert-SandboxPlan {
     <#
     .SYNOPSIS
         Validates the complete immutable guest plan and candidate file allowlist.
     .DESCRIPTION
         Requires supported version, scenario, identifiers, package identity, executable digest,
-        certificate thumbprint, and exactly four canonical file roles with typed sizes and hashes.
+        certificate thumbprint, four canonical payload roles, and—for installer scenarios—the
+        complete six-file Setup.exe release layout.
     .PARAMETER Plan
         Parsed schema version 2 plan.
     #>
     param([Parameter(Mandatory)][object]$Plan)
     Assert-SandboxObject $Plan @('schemaVersion', 'scenario', 'runId', 'sandboxId', 'host', 'candidate')
     Assert-SandboxObject $Plan.host @('computerName', 'machineId')
-    Assert-SandboxObject $Plan.candidate @('packageName', 'fullName', 'familyName', 'version',
-        'applicationId', 'executable', 'executableSha256', 'certificateThumbprint', 'files')
     if (($Plan.schemaVersion -isnot [int] -and $Plan.schemaVersion -isnot [long]) -or
         $Plan.schemaVersion -ne 2 -or
-        $Plan.scenario -cnotin @('install-only', 'launch-no-proxy') -or
+        $Plan.scenario -cnotin @('install-only', 'launch-no-proxy', 'cleanup-uninstall', 'startup-with-proxy-config') -or
         $Plan.runId -isnot [string] -or $Plan.runId -cnotmatch '^[0-9a-f]{32}$' -or
         $Plan.sandboxId -isnot [string] -or
         $Plan.sandboxId -cnotmatch '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' -or
@@ -109,6 +121,11 @@ function Assert-SandboxPlan {
         $Plan.host.machineId -notmatch '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$') {
         throw 'sandbox.plan.identity'
     }
+    $isInstaller = Test-SandboxInstallerScenario $Plan.scenario
+    $candidateFields = @('packageName', 'fullName', 'familyName', 'version',
+        'applicationId', 'executable', 'executableSha256', 'certificateThumbprint', 'files')
+    if ($isInstaller) { $candidateFields += 'installer' }
+    Assert-SandboxObject $Plan.candidate $candidateFields
     $candidate = $Plan.candidate
     Assert-SandboxStringFields $candidate @('packageName', 'fullName', 'familyName', 'version',
         'applicationId', 'executable', 'executableSha256', 'certificateThumbprint')
@@ -143,6 +160,42 @@ function Assert-SandboxPlan {
             throw 'sandbox.plan.file'
         }
     }
+    if ($isInstaller) {
+        $installer = $candidate.installer
+        Assert-SandboxObject $installer @('executable', 'length', 'sha256', 'signerThumbprint', 'files')
+        Assert-SandboxStringFields $installer @('executable', 'sha256', 'signerThumbprint')
+        if ($installer.executable -cne 'Setup.exe' -or
+            ($installer.length -isnot [int] -and $installer.length -isnot [long]) -or
+            $installer.length -lt 1 -or $installer.length -gt 1073741824 -or
+            $installer.sha256 -cnotmatch '^[0-9a-f]{64}$' -or
+            $installer.signerThumbprint -cnotmatch '^[0-9A-F]{40}$' -or
+            $installer.files -isnot [array] -or $installer.files.Count -ne 6) {
+            throw 'sandbox.plan.installer'
+        }
+        $installerPaths = @{
+            setup = 'Setup.exe'
+            license = 'LICENSE'
+            readme = 'README.md'
+            notices = 'licenses/THIRD-PARTY-NOTICES.zip'
+            sources = 'licenses/MIHOMO-SOURCE-MATERIALS.zip'
+            setupDigest = 'metadata/Setup.exe.sha256'
+        }
+        $seenInstaller = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($file in $installer.files) {
+            Assert-SandboxObject $file @('role', 'path', 'length', 'sha256')
+            Assert-SandboxStringFields $file @('role', 'path', 'sha256')
+            if ($file.role -isnot [string] -or @($installerPaths.Keys) -cnotcontains $file.role -or
+                -not $seenInstaller.Add($file.role) -or $file.path -cne $installerPaths[$file.role] -or
+                ($file.length -isnot [int] -and $file.length -isnot [long]) -or
+                $file.length -lt 1 -or $file.length -gt 1073741824 -or
+                $file.sha256 -isnot [string] -or $file.sha256 -cnotmatch '^[0-9a-f]{64}$') {
+                throw 'sandbox.plan.installer_file'
+            }
+            if ($file.role -ceq 'setup' -and ($file.length -ne $installer.length -or $file.sha256 -cne $installer.sha256)) {
+                throw 'sandbox.plan.installer_file'
+            }
+        }
+    }
 }
 
 function Assert-SandboxPayload {
@@ -150,16 +203,29 @@ function Assert-SandboxPayload {
     .SYNOPSIS
         Rechecks every immutable candidate file against the selected plan.
     .DESCRIPTION
-        Requires all four files to exist as non-reparse files with the expected size and digest.
+        Requires every payload file (and, for installer scenarios, all six top-level release files)
+        to exist as non-reparse files with the expected size and digest.
     .PARAMETER Plan
         Validated guest plan.
     .PARAMETER Root
-        Exact payload directory to read.
+        Exact payload directory (MSIX scenarios) or release root (installer scenarios) to read.
     #>
     param([Parameter(Mandatory)][object]$Plan, [Parameter(Mandatory)][string]$Root)
     Assert-SandboxPlan $Plan
+    $payloadRoot = $Root
+    if (Test-SandboxInstallerScenario $Plan.scenario) {
+        foreach ($file in $Plan.candidate.installer.files) {
+            $path = Join-Path $Root $file.path
+            $item = Get-Item -LiteralPath $path -Force -ErrorAction Stop
+            if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                $item.Length -ne $file.length -or (Get-SandboxFileSha256 $path) -cne $file.sha256) {
+                throw 'sandbox.payload.changed'
+            }
+        }
+        $payloadRoot = Join-Path $Root 'payload'
+    }
     foreach ($file in $Plan.candidate.files) {
-        $path = Join-Path $Root $file.path
+        $path = Join-Path $payloadRoot $file.path
         $item = Get-Item -LiteralPath $path -Force -ErrorAction Stop
         if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
             $item.Length -ne $file.length -or (Get-SandboxFileSha256 $path) -cne $file.sha256) {
@@ -239,5 +305,5 @@ function Get-SandboxProxyFingerprint {
 }
 
 Export-ModuleMember -Function Assert-SandboxObject, Get-SandboxFileSha256, Read-SandboxJson,
-    Assert-SandboxPlan, Assert-SandboxPayload, Assert-SandboxGuestIdentity, Get-SandboxProxyFingerprint,
-    Assert-SandboxStringFields
+    Test-SandboxInstallerScenario, Assert-SandboxPlan, Assert-SandboxPayload, Assert-SandboxGuestIdentity,
+    Get-SandboxProxyFingerprint, Assert-SandboxStringFields
