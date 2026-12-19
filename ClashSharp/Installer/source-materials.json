@@ -6,8 +6,8 @@
   "sourceCommit": "0455d0d28c4526937380505153e65a843d8612e8",
   "goVersion": "go1.27.5",
   "bundledBinary": {
-    "length": 60534272,
-    "sha256": "91be933ae4f611efc7b85658b8f3e0ec350d35aaab6b0381e7ea1dbdca4e088c",
+    "length": 60535808,
+    "sha256": "4dc54e7f93997a9f309856d5b000a93e455441f01c1a92b2616872df3fd9ae33",
     "releaseAssetId": 734504977,
     "releaseAssetSha256": "f6b855de8722781caea62686f0301f89625fc558d48c1103ffdd98dad7f7f488",
     "vcsModified": true
@@ -43,14 +43,14 @@
       "archivePath": "ca-certificates.crt",
       "length": 180744,
       "sha256": "0e4c9a8eb123513b1c131c0aec2d3f9ddaad02b77b8af53bff30e1e7fc3c6b71",
-      "binaryOffset": 52170272
+      "binaryOffset": 52171808
     },
     {
       "role": "security-overlay",
-      "file": "mihomo-v1.19.34-security-overlay-20261213.tar.gz",
+      "file": "mihomo-v1.19.34-security-overlay-20261219.tar.gz",
       "archivePath": "security-overlay.tar.gz",
-      "length": 15861471,
-      "sha256": "754bab1ea1f3cc5ec2e76e28cfc5ba0989b0129b182218106d0cde61f342d048",
+      "length": 15887736,
+      "sha256": "8f433bcf9a0311291f3f56cdffd2f002a4d4c5e360a16c33dd3c14a1d4d92e05",
       "repositoryPath": "ClashSharp/Installer/SourceMaterials/security-overlay.tar.gz"
     }
   ]
