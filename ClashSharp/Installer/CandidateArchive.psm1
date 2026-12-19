@@ -194,6 +194,7 @@ function Expand-ClashSharpCandidateArchive {
                 if ($entry.FullName -cne $expected[$index] -or $entry.ExternalAttributes -ne 0) { throw 'transport.entry-identity' }
                 $limit = if ($index -eq 0) { 65536 } else { 1073741824 }
                 if ($entry.Length -le 0 -or $entry.Length -gt $limit) { throw 'transport.entry-budget' }
+                if ($entry.CompressedLength -gt $entry.Length) { throw 'transport.entry-expanded-length' }
                 $total += $entry.Length
             }
             if ($total -gt 4294967296) { throw 'transport.archive-budget' }
