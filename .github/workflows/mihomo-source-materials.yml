@@ -1,0 +1,176 @@
+name: Verify Mihomo offline source materials
+run-name: Verify Mihomo offline source materials (${{ github.sha }})
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package pinned Mihomo source materials
+    runs-on: windows-2025
+    timeout-minutes: 15
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      zip_sha256: ${{ steps.pack.outputs.zip_sha256 }}
+      zip_length: ${{ steps.pack.outputs.zip_length }}
+      source_commit: ${{ steps.pack.outputs.source_commit }}
+      bundled_binary_sha256: ${{ steps.pack.outputs.bundled_binary_sha256 }}
+    steps:
+      - name: Require mainline manual dispatch
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REPOSITORY -cne 'Water-Run/ClashSharp' -or $env:GITHUB_REF -cne 'refs/heads/main' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch') {
+            throw 'Source-materials verification requires manual mainline dispatch.'
+          }
+
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+
+      - name: Acquire pinned Mihomo source materials
+        shell: pwsh
+        run: ./Tools/Get-MihomoSourceMaterials.ps1
+
+      - name: Verify source-materials contract
+        shell: pwsh
+        run: ./ClashSharp/Installer/Test-SourceMaterialsContract.ps1
+
+      - name: Package MIHOMO-SOURCE-MATERIALS.zip
+        id: pack
+        shell: pwsh
+        run: |
+          Import-Module (Join-Path $PWD 'ClashSharp/Installer/SourceMaterials.psm1') -Force
+          $zipPath = Join-Path $PWD 'artifacts/source-materials-verification/MIHOMO-SOURCE-MATERIALS.zip'
+          $packaged = New-ClashSharpMihomoSourceMaterials -RepositoryRoot $PWD `
+            -InputRoot (Join-Path $PWD 'artifacts/release-inputs/1.0.0/source-materials') `
+            -OutputPath $zipPath
+          $verified = Get-ClashSharpMihomoSourceMaterialsContract -RepositoryRoot $PWD -LiteralPath $zipPath
+          if ($verified.Sha256 -cne $packaged.Sha256 -or $verified.Length -ne $packaged.Length) {
+            throw 'Packaged source materials failed read-back verification.'
+          }
+          "zip_sha256=$($verified.Sha256)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "zip_length=$($verified.Length)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "source_commit=$($verified.SourceCommit)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "bundled_binary_sha256=$($verified.BinarySha256)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Upload MIHOMO-SOURCE-MATERIALS.zip
+        id: upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: mihomo-source-materials-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/source-materials-verification/MIHOMO-SOURCE-MATERIALS.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 5
+
+  linux-offline-build:
+    name: Cross-compile Windows Mihomo offline on Linux x86_64
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Download exact packaged source materials
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact_id }}
+          merge-multiple: true
+          path: materials-input
+
+      - name: Verify archive digest, extract, and execute BUILD-OFFLINE.py
+        shell: bash
+        env:
+          EXPECTED_ZIP_SHA256: ${{ needs.package.outputs.zip_sha256 }}
+          EXPECTED_ZIP_LENGTH: ${{ needs.package.outputs.zip_length }}
+          EXPECTED_SOURCE_COMMIT: ${{ needs.package.outputs.source_commit }}
+          EXPECTED_BUNDLED_SHA256: ${{ needs.package.outputs.bundled_binary_sha256 }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, struct, subprocess, zipfile
+          from pathlib import Path
+
+          zip_path = Path("materials-input/MIHOMO-SOURCE-MATERIALS.zip")
+          data = zip_path.read_bytes()
+          actual_sha = hashlib.sha256(data).hexdigest()
+          if len(data) != int(os.environ["EXPECTED_ZIP_LENGTH"]) or actual_sha != os.environ["EXPECTED_ZIP_SHA256"]:
+              raise RuntimeError("Downloaded MIHOMO-SOURCE-MATERIALS.zip digest or length mismatch")
+
+          work = Path("materials-work")
+          work.mkdir(mode=0o700)
+          with zipfile.ZipFile(zip_path) as zf:
+              for info in zf.infolist():
+                  name = info.filename
+                  if "/" in name or "\\" in name or name in ("", ".", ".."):
+                      raise RuntimeError(f"Unexpected archive entry: {name}")
+                  zf.extract(info, work)
+
+          env = os.environ.copy()
+          env.update({
+              "HTTP_PROXY": "http://127.0.0.1:9",
+              "HTTPS_PROXY": "http://127.0.0.1:9",
+              "ALL_PROXY": "http://127.0.0.1:9",
+              "http_proxy": "http://127.0.0.1:9",
+              "https_proxy": "http://127.0.0.1:9",
+              "NO_PROXY": "",
+          })
+          subprocess.run(["python3", str(work / "BUILD-OFFLINE.py")], check=True, env=env)
+
+          result = json.loads((work / "build/result.json").read_text(encoding="utf-8"))
+          if (result.get("state") != "completed"
+                  or result.get("sourceCommit") != os.environ["EXPECTED_SOURCE_COMMIT"]
+                  or result.get("goDownloadsDisabled") is not True
+                  or result.get("binaryExecuted") is not False):
+              raise RuntimeError(f"Unexpected BUILD-OFFLINE result: {result}")
+
+          exe = work / "build/mihomo-windows-amd64-v1.exe"
+          raw = exe.read_bytes()
+          if len(raw) != result["binaryLength"] or hashlib.sha256(raw).hexdigest() != result["binarySha256"]:
+              raise RuntimeError("Output binary digest or length mismatch")
+          if raw[:2] != b"MZ":
+              raise RuntimeError("Output is not a PE executable (missing MZ header)")
+          pe_offset = struct.unpack_from("<I", raw, 0x3C)[0]
+          if raw[pe_offset:pe_offset + 4] != b"PE\x00\x00":
+              raise RuntimeError("Output is missing PE signature")
+          machine = struct.unpack_from("<H", raw, pe_offset + 4)[0]
+          opt_magic = struct.unpack_from("<H", raw, pe_offset + 24)[0]
+          if machine != 0x8664 or opt_magic != 0x020B:
+              raise RuntimeError(f"Output is not PE32+ x86_64 Windows binary: machine={hex(machine)} magic={hex(opt_magic)}")
+          if b"LISTEN_NAMEDPIPE_SDDL" not in raw:
+              raise RuntimeError("Output binary is missing LISTEN_NAMEDPIPE_SDDL guard")
+
+          summary = {
+              "schemaVersion": 1,
+              "status": "passed",
+              "archiveSha256": actual_sha,
+              "sourceCommit": result["sourceCommit"],
+              "toolchainVersion": result["toolchainVersion"],
+              "bundledBinarySha256": os.environ["EXPECTED_BUNDLED_SHA256"],
+              "rebuiltBinarySha256": result["binarySha256"],
+              "rebuiltBinaryLength": result["binaryLength"],
+              "pe32PlusAmd64Verified": True,
+              "namedPipeSddlGuardPresent": True,
+              "goDownloadsDisabled": True,
+              "binaryExecuted": False,
+          }
+          out_dir = Path("artifacts/linux-offline-build")
+          out_dir.mkdir(parents=True, exist_ok=True)
+          (out_dir / "linux-offline-build-result.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(summary, indent=2))
+          PY
+
+      - name: Upload Linux offline build evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: mihomo-linux-offline-build-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/linux-offline-build/linux-offline-build-result.json
+            materials-work/build/result.json
+            materials-work/build/build-info.txt
+            materials-work/build/build.log
+          if-no-files-found: warn
+          retention-days: 5
