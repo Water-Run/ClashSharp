@@ -109,8 +109,10 @@ function Assert-SandboxStartupEvidence {
         Rejects partial, duplicated, failed, or incorrectly typed aggregate observations.
     .PARAMETER Evidence
         Aggregate observations from the candidate's startup log after this launch began.
+    .PARAMETER ExistingGeneration
+        Allows zero pre-generation credential rows in the active generation database when relaunching against an already-initialized data generation.
     #>
-    param([object]$Evidence)
+    param([object]$Evidence, [switch]$ExistingGeneration)
     $names = @('credentialCompletions', 'windowCompletions', 'pipelineCompletions', 'failures', 'startedAtUnixTime')
     if ($Evidence -isnot [pscustomobject] -or @($Evidence.PSObject.Properties).Count -ne $names.Count) {
         throw 'sandbox.startup.evidence_shape'
@@ -121,7 +123,12 @@ function Assert-SandboxStartupEvidence {
             throw 'sandbox.startup.evidence_type'
         }
     }
-    if ($Evidence.credentialCompletions -ne 1 -or $Evidence.windowCompletions -ne 1 -or
+    $credentialReady = if ($ExistingGeneration) {
+        $Evidence.credentialCompletions -eq 0 -or $Evidence.credentialCompletions -eq 1
+    } else {
+        $Evidence.credentialCompletions -eq 1
+    }
+    if (-not $credentialReady -or $Evidence.windowCompletions -ne 1 -or
         $Evidence.pipelineCompletions -ne 1 -or $Evidence.failures -ne 0 -or $Evidence.startedAtUnixTime -le 0) {
         throw 'sandbox.startup.not_ready'
     }
@@ -143,11 +150,14 @@ function Get-SandboxStartupEvidence {
         Exact candidate LocalState directory whose current generation owns the startup log.
     .PARAMETER StartedAtUnixTime
         UTC seconds captured immediately before starting this candidate process.
+    .PARAMETER ExistingGeneration
+        Allows zero pre-generation credential rows in the active generation database when relaunching against an already-initialized data generation.
     #>
     [CmdletBinding(DefaultParameterSetName = 'Database')]
     param([Parameter(Mandatory, ParameterSetName = 'Database')][string]$LiteralPath,
         [Parameter(Mandatory, ParameterSetName = 'Generation')][string]$LocalStatePath,
-        [Parameter(Mandatory)][ValidateRange(1, [long]::MaxValue)][long]$StartedAtUnixTime)
+        [Parameter(Mandatory)][ValidateRange(1, [long]::MaxValue)][long]$StartedAtUnixTime,
+        [switch]$ExistingGeneration)
     $generation = $null
     if ($PSCmdlet.ParameterSetName -ceq 'Generation') {
         $generation = Resolve-SandboxStartupGeneration $LocalStatePath
@@ -224,7 +234,7 @@ public static class ClashSharpSandboxStartupReader {
     }
     $evidence = [pscustomobject]@{ credentialCompletions = $counts[0]; windowCompletions = $counts[1]
         pipelineCompletions = $counts[2]; failures = $counts[3]; startedAtUnixTime = $StartedAtUnixTime }
-    Assert-SandboxStartupEvidence $evidence
+    Assert-SandboxStartupEvidence $evidence -ExistingGeneration:$ExistingGeneration
     return $evidence
 }
 

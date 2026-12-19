@@ -203,11 +203,19 @@ foreach ($case in @(
     & $case.Change $report
     Assert-SandboxRejected $case.Name { Assert-SandboxScenarioReport $report $installerCleanupPlan $planHash }
 }
+$relaunchZeroCredReport = New-SandboxReportFixture 'startup-with-proxy-config'
+$relaunchZeroCredReport.checks.proxyConfig.relaunchStartup.credentialCompletions = 0
+Assert-SandboxScenarioReport $relaunchZeroCredReport $installerProxyPlan $planHash
+$assertions++
 foreach ($case in @(
     @{ Name = 'proxy config unstaged'; Change = { param($r) $r.checks.proxyConfig.staged = $false } },
     @{ Name = 'proxy config bad hash'; Change = { param($r) $r.checks.proxyConfig.configSha256 = 'invalid' } },
     @{ Name = 'proxy config no relaunch pid'; Change = { param($r) $r.checks.proxyConfig.relaunchProcessId = 0 } },
     @{ Name = 'proxy config short stabilization'; Change = { param($r) $r.checks.proxyConfig.relaunchStabilizationMs = 29999 } },
+    @{ Name = 'proxy config duplicate credential'; Change = { param($r) $r.checks.proxyConfig.relaunchStartup.credentialCompletions = 2 } },
+    @{ Name = 'proxy config negative credential'; Change = { param($r) $r.checks.proxyConfig.relaunchStartup.credentialCompletions = -1 } },
+    @{ Name = 'proxy config missing window'; Change = { param($r) $r.checks.proxyConfig.relaunchStartup.windowCompletions = 0 } },
+    @{ Name = 'proxy config missing pipeline'; Change = { param($r) $r.checks.proxyConfig.relaunchStartup.pipelineCompletions = 0 } },
     @{ Name = 'proxy config startup failure'; Change = { param($r) $r.checks.proxyConfig.relaunchStartup.failures = 1 } },
     @{ Name = 'proxy config stale startup time'; Change = { param($r) $r.checks.proxyConfig.relaunchStartup.startedAtUnixTime-- } }
 )) {

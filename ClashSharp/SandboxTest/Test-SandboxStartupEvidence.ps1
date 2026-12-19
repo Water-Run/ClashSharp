@@ -193,6 +193,21 @@ try {
     if (-not (Test-Path -LiteralPath $generationLog)) { throw 'Junction cleanup changed its target.' }
     $null = Get-SandboxStartupEvidence -LocalStatePath $localState -StartedAtUnixTime $startedAt
     $assertions++
+    $relaunchPath = Join-Path $testRoot 'relaunch-no-credential.sqlite3'
+    [ClashSharpSandboxStartupFixture]::Create($relaunchPath, ($fixtureSql + [Environment]::NewLine + "DELETE FROM Logs WHERE Detail LIKE 'order=140;%';"))
+    Assert-StartupReadRejected $relaunchPath
+    $relaunchEvidence = Get-SandboxStartupEvidence -LiteralPath $relaunchPath -StartedAtUnixTime $startedAt -ExistingGeneration
+    if ($relaunchEvidence.credentialCompletions -ne 0 -or $relaunchEvidence.windowCompletions -ne 1 -or
+        $relaunchEvidence.pipelineCompletions -ne 1 -or $relaunchEvidence.failures -ne 0) {
+        throw 'Existing-generation startup evidence mismatch.'
+    }
+    $assertions++
+    $relaunchDupPath = Join-Path $testRoot 'relaunch-dup-credential.sqlite3'
+    [ClashSharpSandboxStartupFixture]::Create($relaunchDupPath, ($fixtureSql + [Environment]::NewLine + "INSERT INTO Logs SELECT * FROM Logs WHERE Detail LIKE 'order=140;%';"))
+    $dupRejected = $false
+    try { $null = Get-SandboxStartupEvidence -LiteralPath $relaunchDupPath -StartedAtUnixTime $startedAt -ExistingGeneration } catch { $dupRejected = $true }
+    if (-not $dupRejected) { throw 'Existing-generation reader accepted duplicate credential completions.' }
+    $assertions++
     Write-Output "Sandbox startup evidence: $assertions assertions passed."
 } finally {
     $resolved = [IO.Path]::GetFullPath($testRoot)

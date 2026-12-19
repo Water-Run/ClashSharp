@@ -153,7 +153,7 @@ function Assert-SandboxScenarioReport {
             'relaunchStabilizationMs', 'relaunchStartup')
         Assert-SandboxStringFields $proxyConfig @('configSha256')
         $relaunchStep = @($Report.steps | Where-Object { $_.name -ceq 'relaunch-with-proxy-config' })[0]
-        Assert-SandboxStartupEvidence $proxyConfig.relaunchStartup
+        Assert-SandboxStartupEvidence $proxyConfig.relaunchStartup -ExistingGeneration
         $relaunchStart = [DateTimeOffset]::ParseExact($relaunchStep.startedAt, 'o', [Globalization.CultureInfo]::InvariantCulture)
         $relaunchFinish = [DateTimeOffset]::ParseExact($relaunchStep.finishedAt, 'o', [Globalization.CultureInfo]::InvariantCulture)
         if ($proxyConfig.relaunchStartup.startedAtUnixTime -lt $relaunchStart.ToUnixTimeSeconds() -or
