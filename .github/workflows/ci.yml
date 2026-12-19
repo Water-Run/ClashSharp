@@ -128,6 +128,11 @@ jobs:
         shell: pwsh
         run: ./ClashSharp/Installer/Test-InternalCandidateContract.ps1
 
+      - name: Verify upgrade rehearsal workflow contract
+        if: steps.scope.outputs.product != 'false'
+        shell: pwsh
+        run: ./ClashSharp/Installer/Test-UpgradeRehearsalContract.ps1
+
       - name: Verify existing internal candidate source contract
         if: steps.scope.outputs.product != 'false'
         shell: pwsh

@@ -1,0 +1,98 @@
+name: Upgrade rehearsal packages
+run-name: Upgrade rehearsal packages (${{ github.sha }})
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-pair:
+    name: Build 1.0.0.0 and 1.0.0.1 rehearsal packages under one temporary certificate
+    runs-on: windows-2025
+    timeout-minutes: 50
+    steps:
+      - name: Require mainline manual dispatch
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REPOSITORY -cne 'Water-Run/ClashSharp' -or $env:GITHUB_REF -cne 'refs/heads/main' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch') {
+            throw 'Upgrade rehearsal packages require manual mainline dispatch.'
+          }
+
+      - name: Check out trusted controller
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+
+      - name: Verify upgrade rehearsal contract
+        shell: pwsh
+        run: ./ClashSharp/Installer/Test-UpgradeRehearsalContract.ps1
+
+      - name: Check out exact source checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: ${{ github.sha }}
+          path: rehearsal-source
+          persist-credentials: false
+
+      - name: Set up pinned source SDK
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          global-json-file: rehearsal-source/global.json
+
+      - name: Restore exact source dependencies
+        shell: pwsh
+        working-directory: rehearsal-source
+        run: |
+          dotnet restore ClashSharp/ClashSharp.slnx --locked-mode
+          if ($LASTEXITCODE) { throw 'Locked restore failed.' }
+
+      - name: Acquire pinned source inputs
+        shell: pwsh
+        working-directory: rehearsal-source
+        run: |
+          ./Tools/Get-ReleaseInputs.ps1
+          $inputRoot = Join-Path $PWD 'artifacts/release-inputs/1.0.0'
+          $assets = @('Country.mmdb', 'GeoIP.dat', 'GeoSite.dat', 'ASN.mmdb') | ForEach-Object { Join-Path $inputRoot $_ }
+          ./Tools/Prepare-GeoData.ps1 -AssetPath $assets
+          ./Tools/Get-MihomoSourceMaterials.ps1
+
+      - name: Build matched 1.0.0.0 and 1.0.0.1 test installers
+        shell: pwsh
+        env:
+          REHEARSAL_SOURCE_COMMIT: ${{ github.sha }}
+          INTERNAL_DISPOSABLE_RUNNER: ${{ runner.environment }}
+        run: |
+          $null = [IO.Directory]::CreateDirectory((Join-Path $PWD 'artifacts'))
+          $result = ./Tools/New-UpgradeRehearsalPackages.ps1 `
+            -RepositoryRoot (Join-Path $PWD 'rehearsal-source') `
+            -SourceCommit $env:REHEARSAL_SOURCE_COMMIT `
+            -OutputDirectory (Join-Path $PWD 'artifacts/upgrade-rehearsal')
+          if (-not $result.temporarySigningMaterialRemoved -or $result.publicReleaseAuthorized -or $result.promotionAuthorized -or -not $result.sameSigningIdentity -or -not $result.samePackageFamilyName) {
+            throw 'Upgrade rehearsal output failed identity or cleanup checks.'
+          }
+
+      - name: Upload upgrade rehearsal packages
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: upgrade-rehearsal-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/upgrade-rehearsal/public/upgrade-1.0.0.0.zip
+            artifacts/upgrade-rehearsal/public/upgrade-1.0.0.1.zip
+            artifacts/upgrade-rehearsal/public/upgrade-rehearsal-result.json
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 5
+
+      - name: Retain failed rehearsal diagnostics
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: upgrade-rehearsal-failure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/upgrade-rehearsal/build-1.0.0.0.log
+            artifacts/upgrade-rehearsal/build-1.0.0.1.log
+            artifacts/upgrade-rehearsal/operation-result.json
+          if-no-files-found: warn
+          retention-days: 5
