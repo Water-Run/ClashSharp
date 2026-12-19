@@ -1,6 +1,6 @@
 # ClashSharp 开发文档
 
-当前 1.0.0 源码已将内置 Mihomo 的 `github.com/gobwas/ws` 更新至 1.5.0。产品提交 `147ad48a` 的历史签名 ZIP 含受 GO-2026-6940 影响的旧核心，应停止分发。源码迭代可用 `gh workflow run release-preflight.yml --ref main -f security_only=true` 独立扫描内核，完整发布预检仍检查发布环境。构建记录见[开发执行账本](reviews/1.0.0-execution-ledger.md)。
+当前 1.0.0 源码（`783d8f34`）已用 `go1.27.5` 重编内置 Mihomo 并将 `github.com/gobwas/ws` 更新至 1.6.0（修复 `GO-2026-7150`），历史签名包应停止分发。GitHub `release` 保护环境、发布预检（`50493753046`）、定期安全审计（`50493756674`）、Linux x86_64 离线交叉编译（`50493759875`）、同签名 `1.0.0.0 → 1.0.0.1` 沙盒原地升级（`50493763067`）、完整四场景 Windows Sandbox 与服务 ACL 实测，以及全量 CI（`50496521296`，14,173/14,173 通过）与 CodeQL（`50496521327`）均已通过；待维护者完成最终真机体验验收后定版发布。源码迭代可用 `gh workflow run release-preflight.yml --ref main -f security_only=true` 独立扫描内核。构建与验收记录见[开发执行账本](reviews/1.0.0-execution-ledger.md)。
 
 | 入口 | 用途 |
 | --- | --- |
