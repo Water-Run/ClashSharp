@@ -304,28 +304,33 @@ function Invoke-SandboxInstallerAction {
         $windowCond = [System.Windows.Automation.PropertyCondition]::new(
             [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $proc.Id)
         $window = $null
-        $waitWin = [Diagnostics.Stopwatch]::StartNew()
-        while ($waitWin.Elapsed.TotalSeconds -lt 60) {
-            if ($proc.HasExited) { throw 'sandbox.installer.early_exit' }
-            $window = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $windowCond)
-            if ($null -ne $window) { break }
-            Start-Sleep -Milliseconds 250
-        }
-        if ($null -eq $window) { throw 'sandbox.installer.window_missing' }
-
         $buttonCond = [System.Windows.Automation.PropertyCondition]::new(
             [System.Windows.Automation.AutomationElement]::AutomationIdProperty, $ActionButtonId)
         $button = $null
+        $observedWindow = $false
         $waitBtn = [Diagnostics.Stopwatch]::StartNew()
         while ($waitBtn.Elapsed.TotalSeconds -lt 60) {
             if ($proc.HasExited) { throw 'sandbox.installer.early_exit' }
-            $candidateBtn = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $buttonCond)
-            if ($null -ne $candidateBtn -and $candidateBtn.Current.IsEnabled -and $candidateBtn.Current.BoundingRectangle.Width -gt 0) {
-                $button = $candidateBtn
-                break
+            # A transient HWND can be the first child for the Setup PID. Acquire the
+            # window and action together and never invoke an operation more than once.
+            foreach ($candidate in $root.FindAll([System.Windows.Automation.TreeScope]::Children, $windowCond)) {
+                $observedWindow = $true
+                try {
+                    $candidateBtn = $candidate.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $buttonCond)
+                    if ($null -ne $candidateBtn -and $candidateBtn.Current.IsEnabled -and
+                        -not $candidateBtn.Current.IsOffscreen -and $candidateBtn.Current.BoundingRectangle.Width -gt 0) {
+                        $button = $candidateBtn
+                        $window = $candidate
+                        break
+                    }
+                } catch [System.Windows.Automation.ElementNotAvailableException] {
+                    continue
+                }
             }
+            if ($null -ne $button) { break }
             Start-Sleep -Milliseconds 250
         }
+        if (-not $observedWindow) { throw 'sandbox.installer.window_missing' }
         if ($null -eq $button) { throw ('sandbox.installer.button_missing:' + $ActionButtonId) }
 
         $invoke = $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)

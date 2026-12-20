@@ -23,8 +23,14 @@ public sealed class SubscriptionNativeImportTests
         using ScratchDirectory scratch = new("native-profile-runtime");
         string packageRoot = Path.GetDirectoryName(typeof(ProductBuilder).Assembly.Location)!;
         string binary = Path.Combine(packageRoot, "Binaries", "mihomo.exe");
-        int mixedPort = FreePort();
-        int controllerPort = FreePort();
+        // Reserve distinct ports through native validation. Releasing the first port
+        // before choosing the second can assign the same endpoint to both listeners.
+        using TcpListener mixedReservation = new(IPAddress.Loopback, 0);
+        using TcpListener controllerReservation = new(IPAddress.Loopback, 0);
+        mixedReservation.Start();
+        controllerReservation.Start();
+        int mixedPort = ((IPEndPoint)mixedReservation.LocalEndpoint).Port;
+        int controllerPort = ((IPEndPoint)controllerReservation.LocalEndpoint).Port;
         const string secret = "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef";
         string candidate = MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(Profile, mixedPort, ClashSharpMode.RuleTakeover, false, secret);
         // Keep the production overlay, isolating only its fixed controller port from the user's live clients.
@@ -42,6 +48,8 @@ public sealed class SubscriptionNativeImportTests
             RedirectStandardError = true
         };
         foreach (string argument in new[] { "-d", scratch.Path, "-f", config }) { start.ArgumentList.Add(argument); }
+        mixedReservation.Stop();
+        controllerReservation.Stop();
         using Process process = Process.Start(start)!;
         Task<string> stdout = process.StandardOutput.ReadToEndAsync();
         Task<string> stderr = process.StandardError.ReadToEndAsync();
@@ -53,7 +61,15 @@ public sealed class SubscriptionNativeImportTests
             while (true)
             {
                 deadline.Token.ThrowIfCancellationRequested();
-                Assert.False(process.HasExited, "The real core exited before its authenticated controller was ready.");
+                Assert.False(process.HasExited, "The real core exited before both of its listeners were ready.");
+                // The version API can answer before the mixed proxy starts accepting
+                // requests. Do not send the controller token to an unrelated listener.
+                if (!WindowsTcpOwnerVerifier.Instance.IsLoopbackListenerOwnedBy(controllerPort, process.Id)
+                    || !WindowsTcpOwnerVerifier.Instance.IsLoopbackListenerOwnedBy(mixedPort, process.Id))
+                {
+                    await Task.Delay(50, deadline.Token);
+                    continue;
+                }
                 try { using HttpResponseMessage ready = await controller.GetAsync("version", deadline.Token); ready.EnsureSuccessStatusCode(); break; }
                 catch (HttpRequestException) { await Task.Delay(50, deadline.Token); }
             }
@@ -80,13 +96,6 @@ public sealed class SubscriptionNativeImportTests
             Assert.True(process.WaitForExit(5000), "The owned native validation core must exit before scratch cleanup.");
             await Task.WhenAll(stdout, stderr);
         }
-    }
-
-    private static int FreePort()
-    {
-        using TcpListener listener = new(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     [Fact]
