@@ -138,6 +138,8 @@ Transparent proxy (TUN) is controlled by *Transparent proxy* under **Settings �
 
 Before proxy mode starts, Clash# checks for an external mihomo process, an occupied port, a Windows manual proxy and other TUN or VPN adapters, and offers fixes for what can be handled safely. **Settings › Windows integration** diagnoses WSL, terminals and Microsoft Store apps separately, which do not read the system proxy, and applies or reverts a fix for each one.
 
+Terminal repair keeps your existing `NO_PROXY` exclusions. A `*` bypasses the proxy for every address. Reopen the terminal after making changes. The localhost bridge supports WSL 1 and mirrored networking. Clash# leaves the bridge unchanged if it detects NAT or cannot identify the network mode.
+
 <img src="./docs/assets/screenshots/en/settings-startup.png" alt="Startup settings" width="100%" />
 
 ## Agents with your consent (MCP)
@@ -183,6 +185,8 @@ The default is flag replacement and text completion, and **Disabled** turns ever
 ## Your data is portable
 
 **Settings › Data** exports Clash# settings to a single file, optionally including proxy configuration and subscriptions, and imports it again. Logs are exported separately as an SQLite database. Traffic, connection, node-health and rule-hit statistics are kept locally, by profile, node and time, with a clean-up preview before anything is deleted. Raw per-connection records are kept for 90 days and then removed automatically; total and daily traffic and the per-profile, per-node and per-rule statistics stay until you clear them.
+
+Keep backups private. They may contain subscription URLs and credentials. Clash# checks the file structure before asking you to confirm the import. If startup cannot verify the runtime configuration, back up your data before choosing to start over. Clash# sets the original folder aside and creates a new one with the defaults.
 
 <img src="./docs/assets/screenshots/en/statistics.png" alt="Statistics" width="49%" />&nbsp;<img src="./docs/assets/screenshots/en/settings-data.png" alt="Data settings" width="49%" />
 

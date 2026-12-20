@@ -150,6 +150,9 @@ public sealed class GitHubReleaseUpdateCheckerTests
     [InlineData("""{"tag_name":"v4.0.0","draft":true,"draft":false}""")]
     [InlineData("""{"tag_name":"v1.0.0","tag_name":"v4.0.0"}""")]
     [InlineData("""{"tag_name":"v4.0.0\uD800"}""")]
+    [InlineData("""{"tag_name":"v4.0.0\u0000"}""")]
+    [InlineData("""{"tag_name":"v4.0.0\n"}""")]
+    [InlineData("""{"tag_name":" v4.0.0"}""")]
     [InlineData("""{"tag_name":"v4.0.0+build..1"}""")]
     [InlineData("""{"tag_name":"v4.0.0""")]
     public async Task InvalidOrNonStableRelease_IsUnavailableAndDoesNotPoisonRetry(string payload)
@@ -180,6 +183,41 @@ public sealed class GitHubReleaseUpdateCheckerTests
         GitHubReleaseUpdateChecker checker = new(client, "1.0.0");
         Assert.Equal(ApplicationUpdateAvailability.Current, (await checker.CheckAsync(default)).Availability);
         Assert.Equal(ApplicationUpdateAvailability.Unavailable, (await checker.CheckAsync(default)).Availability);
+    }
+
+    [Theory]
+    [InlineData("\"other\"")]
+    [InlineData("malformed")]
+    [InlineData("*")]
+    [InlineData("\"stable\", \"other\"")]
+    public async Task ConflictingValidator_DropsTheObsoleteReleaseAndRetriesWithoutConditions(string conflictingTag)
+    {
+        int step = 0;
+        using StubHandler handler = new(request =>
+        {
+            if (step == 0 || step > 2) { Assert.Empty(request.Headers.IfNoneMatch); }
+            else { Assert.Equal("\"stable\"", Assert.Single(request.Headers.IfNoneMatch).Tag); }
+            HttpResponseMessage response = step++ switch
+            {
+                0 => JsonResponse("""{"tag_name":"v2.0.0"}"""),
+                1 or 2 => new(HttpStatusCode.NotModified),
+                3 => new(HttpStatusCode.BadGateway),
+                _ => JsonResponse("""{"tag_name":"v1.0.0"}"""),
+            };
+            if (step <= 3)
+            {
+                Assert.True(response.Headers.TryAddWithoutValidation("ETag",
+                    step switch { 1 => "\"stable\"", 2 => "W/\"stable\"", _ => conflictingTag }));
+            }
+            return response;
+        });
+        using HttpClient client = new(handler);
+        GitHubReleaseUpdateChecker checker = new(client, "1.0.0");
+        Assert.Equal("2.0.0", (await checker.CheckAsync(default)).LatestVersion);
+        Assert.Equal("2.0.0", (await checker.CheckAsync(default)).LatestVersion);
+        Assert.Equal(ApplicationUpdateAvailability.Unavailable, (await checker.CheckAsync(default)).Availability);
+        Assert.Equal(ApplicationUpdateAvailability.Unavailable, (await checker.CheckAsync(default)).Availability);
+        Assert.Equal(ApplicationUpdateAvailability.Current, (await checker.CheckAsync(default)).Availability);
     }
 
     [Fact]

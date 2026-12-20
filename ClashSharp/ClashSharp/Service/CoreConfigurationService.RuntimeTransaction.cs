@@ -86,11 +86,34 @@ public sealed partial class CoreConfigurationService
         await _runtimeConfigurationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!File.Exists(GetRuntimeGenerationStatePath())) { return false; }
+            string manifest = GetRuntimeGenerationStatePath();
+            if (!File.Exists(manifest))
+            {
+                // A clean install has no applied generation. Leftover live bytes or snapshots
+                // cannot tell us which generation was verified, even if their hashes agree.
+                string snapshots = GetRuntimeSnapshotsDirectoryPath();
+                if (Directory.Exists(manifest) || Path.Exists(_configurationFilePath)
+                    || (Directory.Exists(snapshots) && Directory.EnumerateFiles(snapshots, "*.yaml").Any()))
+                {
+                    throw new InvalidDataException("The runtime configuration manifest is missing.");
+                }
+
+                return false;
+            }
             RuntimeConfigurationGenerationState state = await LoadOrBootstrapRuntimeGenerationStateAsync(cancellationToken)
                 .ConfigureAwait(false);
-            if (!IsRuntimeGenerationConverged(state) || state.AppliedGeneration is not long generation)
+            if (!IsRuntimeGenerationConverged(state))
             {
+                return false;
+            }
+
+            if (state.AppliedGeneration is not long generation)
+            {
+                if (Path.Exists(_configurationFilePath))
+                {
+                    throw new InvalidDataException("An inactive runtime has an unverified configuration.");
+                }
+
                 return false;
             }
 

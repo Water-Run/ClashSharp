@@ -21,6 +21,9 @@ public sealed partial class ClashDataPackageServiceTests
     [InlineData("ClashSharpDataPackage", "OtherFormat", "1", "Settings")]
     [InlineData("ClashSharpDataPackage", "ClashSharp.XmlDataPackage", "999", "Settings")]
     [InlineData("ClashSharpDataPackage", "ClashSharp.XmlDataPackage", "1", "UnknownScope")]
+    [InlineData("ClashSharpDataPackage", "ClashSharp.XmlDataPackage", "1", "0")]
+    [InlineData("ClashSharpDataPackage", "ClashSharp.XmlDataPackage", "1", "Settings,SettingsAndProxyConfiguration")]
+    [InlineData("{urn:other}ClashSharpDataPackage", "ClashSharp.XmlDataPackage", "1", "Settings")]
     public void ReadImportScope_RejectsUnsupportedHeaderBeforeConfirmation(
         string rootName, string format, string version, string scope)
     {
@@ -28,9 +31,40 @@ public sealed partial class ClashDataPackageServiceTests
         string path = Path.Combine(directory.Path, "unsupported.xml");
         new XDocument(new XElement(rootName,
             new XAttribute("Format", format), new XAttribute("Version", version),
-            new XAttribute("Scope", scope))).Save(path);
+            new XAttribute("Scope", scope), new XElement("Settings"))).Save(path);
 
         Assert.Throws<InvalidDataException>(() => ClashDataPackageService.ReadImportScope(path));
+    }
+
+    [Theory]
+    [InlineData("<Settings><Setting Name='MixedPort' Value='12345'/></Settings><Settings><Setting Name='MixedPort' Value='14444'/></Settings>")]
+    [InlineData("<Settings/><Files/><Files/>")]
+    [InlineData("<Settings/><Files xmlns='urn:other'/>")]
+    [InlineData("<Settings><Setting xmlns='urn:other' Name='MixedPort' Value='14444'/></Settings>")]
+    [InlineData("<Settings><Setting Name='ActiveProfileId'/></Settings>")]
+    [InlineData("<Settings><Setting Value='x'/></Settings>")]
+    [InlineData("<Settings><Setting Name='ActiveProfileId' Value='a'>b</Setting></Settings>")]
+    [InlineData("<Settings/>lost")]
+    [InlineData("<Settings/><Files><File Path='mihomo/x.yaml'>Y<part>Q==</part></File></Files>")]
+    [InlineData("<Settings/><Files><File xmlns='urn:other' Path='mihomo/x.yaml'>YQ==</File></Files>")]
+    public async Task AmbiguousBackup_IsRejectedBeforeConfirmationAndBeforeEitherImportPath(string sections)
+    {
+        using TemporaryDirectory directory = new();
+        using MutationAdmissionLease lease = await PackageTestOperations.AcquireLeaseAsync();
+        string path = Path.Combine(directory.Path, "ambiguous.xml");
+        await File.WriteAllTextAsync(path, $"""
+            <ClashSharpDataPackage Format="ClashSharp.XmlDataPackage" Version="1" Scope="SettingsAndProxyConfiguration">
+            {sections}
+            </ClashSharpDataPackage>
+            """);
+        FakeClashDataPackageSettings settings = new() { MixedPort = 15555, ActiveProfileId = "original" };
+        ClashDataPackageService service = new(settings, directory.Path);
+        Assert.Throws<InvalidDataException>(() => ClashDataPackageService.ReadImportScope(path));
+        Assert.Throws<InvalidDataException>(() => service.ReadImportPlan(path, default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.ImportAndCommitAsync(path, lease));
+        Assert.Equal(15555, settings.MixedPort);
+        Assert.Equal("original", settings.ActiveProfileId);
+        Assert.False(Directory.Exists(Path.Combine(directory.Path, "mihomo")));
     }
 
     [Theory]

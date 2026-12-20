@@ -33,6 +33,46 @@ public sealed partial class RuntimeConfigurationTransactionTests
         else { Assert.Equal("mixed-port: 8088\n", await File.ReadAllTextAsync(Assert.Single(preserved))); }
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Startup_MissingManifestWithRuntimeResidue_RequiresRecoveryWithoutChangingFiles(bool live, bool snapshot)
+    {
+        using TempDirectory directory = new();
+        CoreConfigurationService service = CreateService(directory.Path, new RecordingValidator());
+        Assert.False(await service.RestoreGeneratedFileAtStartupAsync(default));
+        RuntimeConfigurationTransactionResult applied = await service.ApplyRuntimeConfigurationAsync(
+            ClashSharpMode.Disabled, false, 17890, new RecordingRuntime(), default);
+        string manifest = Path.Combine(directory.Path, "config.runtime-state.json");
+        string prior = Assert.Single(Directory.GetFiles(Path.Combine(directory.Path, "runtime-generations"), "*.yaml"));
+        string config = applied.Configuration.ConfigPath;
+        byte[] original = await File.ReadAllBytesAsync(config);
+        File.Delete(manifest);
+        if (!snapshot) { File.Delete(prior); }
+        if (!live) { File.Delete(config); }
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.RestoreGeneratedFileAtStartupAsync(default));
+        Assert.False(Path.Exists(manifest));
+        Assert.Equal(live, File.Exists(config));
+        Assert.Equal(snapshot, File.Exists(prior));
+        if (live) { Assert.Equal(original, await File.ReadAllBytesAsync(config)); }
+        if (snapshot) { Assert.Equal(original, await File.ReadAllBytesAsync(prior)); }
+    }
+
+    [Fact]
+    public async Task Startup_InactiveManifestCannotAuthorizeOrDiscardUnexpectedLiveBytes()
+    {
+        using TempDirectory directory = new();
+        CoreConfigurationService service = CreateService(directory.Path, new RecordingValidator());
+        _ = await service.GetRuntimeGenerationStateAsync(default);
+        Assert.False(await service.RestoreGeneratedFileAtStartupAsync(default));
+        string config = Path.Combine(directory.Path, "config.yaml");
+        await File.WriteAllTextAsync(config, "unknown");
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.RestoreGeneratedFileAtStartupAsync(default));
+        Assert.Equal("unknown", await File.ReadAllTextAsync(config));
+    }
+
     [Fact]
     public async Task Startup_WhenSnapshotIsAlsoDamaged_DoesNotOverwriteTheLiveFile()
     {

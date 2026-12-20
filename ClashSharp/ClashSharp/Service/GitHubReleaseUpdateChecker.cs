@@ -103,8 +103,15 @@ internal sealed class GitHubReleaseUpdateChecker : IApplicationUpdateChecker
                 HttpCompletionOption.ResponseHeadersRead,
                 deadline.Token).ConfigureAwait(false);
 
-            if (response.StatusCode == HttpStatusCode.NotModified && _entityTag is not null && _cachedResult is not null)
+            if (response.StatusCode == HttpStatusCode.NotModified)
             {
+                // A proxy can return a stale 304 against a different release. A supplied
+                // validator must match the request's opaque tag (weak comparison).
+                if (_entityTag is null || _cachedResult is null
+                    || (response.Headers.Contains("ETag") && ReadValidator(response)?.Tag != _entityTag.Tag))
+                {
+                    return InvalidateCache();
+                }
                 return _cachedResult;
             }
 
@@ -143,7 +150,7 @@ internal sealed class GitHubReleaseUpdateChecker : IApplicationUpdateChecker
                 return InvalidateCache();
             }
             _cachedResult = result;
-            _entityTag = response.Headers.ETag;
+            _entityTag = ReadValidator(response);
             return result;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -159,6 +166,11 @@ internal sealed class GitHubReleaseUpdateChecker : IApplicationUpdateChecker
             return TransientFailure();
         }
     }
+
+    private static EntityTagHeaderValue? ReadValidator(HttpResponseMessage response) =>
+        response.Headers.NonValidated.TryGetValues("ETag", out HeaderStringValues values)
+            && values.Count == 1 && EntityTagHeaderValue.TryParse(values.ToString(), out EntityTagHeaderValue? tag)
+            && tag.Tag != "*" ? tag : null;
 
     // A transient outage cannot confirm that the installed version is still current.
     private ApplicationUpdateCheckResult TransientFailure() =>
@@ -262,7 +274,7 @@ internal sealed class GitHubReleaseUpdateChecker : IApplicationUpdateChecker
                 return false;
             }
 
-            ReadOnlySpan<char> text = input.AsSpan().Trim();
+            ReadOnlySpan<char> text = input.AsSpan();
             if (text[0] is 'v' or 'V')
             {
                 text = text[1..];
@@ -291,10 +303,12 @@ internal sealed class GitHubReleaseUpdateChecker : IApplicationUpdateChecker
             }
 
             Span<int> values = stackalloc int[4];
+            values[3] = 0;
             for (int index = 0; index < components.Length; index++)
             {
                 string component = components[index];
                 if (component.Length == 0
+                    || component.AsSpan().ContainsAnyExceptInRange('0', '9')
                     || (component.Length > 1 && component[0] == '0')
                     || !int.TryParse(component, NumberStyles.None, CultureInfo.InvariantCulture, out values[index]))
                 {

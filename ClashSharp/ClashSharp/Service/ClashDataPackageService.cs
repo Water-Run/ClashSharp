@@ -603,21 +603,53 @@ internal sealed partial class ClashDataPackageService
     {
         XElement root = document.Root
             ?? throw new InvalidDataException("Clash# data package is empty.");
-        if (root.Name.LocalName != PackageRootName
+        if (root.Name != PackageRootName
             || root.Attribute("Format")?.Value != PackageFormat
             || root.Attribute("Version")?.Value != PackageVersion)
         {
             throw new InvalidDataException("Clash# data package format is not supported.");
         }
 
+        // Element(name) selects only the first match. Confirming a backup must never
+        // silently discard another section, a namespaced lookalike, or nested payloads.
+        if (root.Elements("Settings").Count() != 1 || root.Elements("Files").Skip(1).Any()
+            || root.Elements().Any(section => section.Name != "Settings" && section.Name != "Files")
+            || HasUnexpectedText(root))
+        {
+            throw new InvalidDataException("Clash# data package sections are invalid.");
+        }
+
+        foreach (XElement section in root.Elements())
+        {
+            if (HasUnexpectedText(section))
+            {
+                throw new InvalidDataException("Clash# data package contains unexpected text.");
+            }
+
+            bool settings = section.Name == "Settings";
+            foreach (XElement entry in section.Elements())
+            {
+                if (entry.HasElements || (settings
+                    ? entry.Name != "Setting" || string.IsNullOrWhiteSpace((string?)entry.Attribute("Name"))
+                        || entry.Attribute("Value") is null || HasUnexpectedText(entry)
+                    : entry.Name != "File" || string.IsNullOrWhiteSpace((string?)entry.Attribute("Path"))))
+                {
+                    throw new InvalidDataException("Clash# data package contains an invalid entry.");
+                }
+            }
+        }
+
         return root;
+
+        static bool HasUnexpectedText(XElement element) =>
+            element.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value));
     }
 
     private static ClashDataPackageScope ParsePackageScope(XElement root)
     {
         string? scopeText = root.Attribute("Scope")?.Value;
         if (!Enum.TryParse(scopeText, ignoreCase: false, out ClashDataPackageScope scope)
-            || !Enum.IsDefined(scope))
+            || !Enum.IsDefined(scope) || scopeText != scope.ToString())
         {
             throw new InvalidDataException("Clash# data package scope is not supported.");
         }

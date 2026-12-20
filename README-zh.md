@@ -138,6 +138,8 @@ Clash# 以模式对网络的作用为其命名：
 
 启动代理前，Clash# 会检查外部 mihomo 进程、端口占用、Windows 手动代理以及其他 TUN／VPN 网卡，并对可安全处理的项目提供修复。**设置 › Windows 集成** 分别诊断不读取系统代理的 WSL、终端与 Microsoft Store 应用，并逐项应用或撤销修正。
 
+终端修正会保留 `NO_PROXY` 里的内网例外。若其中有 `*`，请先确认是否要让所有地址都绕过代理。修改后重新打开终端。WSL 的本地代理桥接支持 WSL 1 和镜像网络，检测到 NAT 或无法识别网络模式时会保留原设置。
+
 <img src="./docs/assets/screenshots/zh-Hans/settings-startup.png" alt="启动设置" width="100%" />
 
 ## 经你许可的 Agent（MCP）
@@ -183,6 +185,8 @@ Clash# 以模式对网络的作用为其命名：
 ## 数据可携带
 
 **设置 › 数据** 可将 Clash# 设置导出为单个文件（可选包含代理配置与订阅），并再次导入。日志可单独导出为 SQLite 数据库。流量、连接、节点健康与规则命中统计保存在本机，按配置、节点与时间汇总，清理前提供预览。逐条的原始连接记录保留 90 天后自动删除；总流量、每日流量以及按配置、节点和规则的统计会一直保留，直到你手动清理。
+
+备份可能包含订阅地址和凭据，请妥善保管。程序会在确认导入前检查文件结构。若启动时无法核实运行配置，请先备份现有数据，再选择“保留现有数据并重新开始”。原目录会被移到一旁，新目录使用默认设置。
 
 <img src="./docs/assets/screenshots/zh-Hans/statistics.png" alt="统计数据" width="49%" />&nbsp;<img src="./docs/assets/screenshots/zh-Hans/settings-data.png" alt="数据设置" width="49%" />
 

@@ -25,6 +25,12 @@ Clash# is a native [Mihomo](https://github.com/MetaCubeX/mihomo) proxy client fo
 - **Eight interface languages**, switched instantly: English, Simplified Chinese, Traditional Chinese, French, German, Russian, Korean and Persian, with right-to-left layout for Persian. Numbers, units and dates follow the Windows regional format.
 - **Update check**: the About page checks GitHub Releases for a newer version. Updates are installed with the new `Setup.exe`.
 
+### Fixed
+
+- Terminal and WSL repairs retain local proxy exclusions and restore the original Windows environment variable types. Changes made later by other applications are preserved.
+- Startup detects a missing runtime manifest when generated files remain. Import rejects ambiguous XML sections before confirmation.
+- The update checker discards conflicting cache validators. Large text users can scroll the first-link prompt and select tiles in the editor.
+
 ### Security
 
 - The Mihomo service accepts commands only from processes of the installed Clash# package and runs the core with its own GeoData and a fixed set of safe options. Profiles cannot supply download addresses, extra listeners or credentials to the service.

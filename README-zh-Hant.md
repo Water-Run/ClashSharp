@@ -138,6 +138,8 @@ Clash# 以模式對網路的作用為其命名：
 
 啟動代理前，Clash# 會檢查外部 mihomo 處理程序、埠占用、Windows 手動代理以及其他 TUN／VPN 網路卡，並對可安全處理的項目提供修復。**設定 › Windows 整合** 分別診斷不讀取系統代理的 WSL、終端與 Microsoft Store 應用，並逐項應用或撤銷修正。
 
+終端機修正會保留 `NO_PROXY` 裡的內網例外。若其中有 `*`，請先確認是否要讓所有位址都略過代理。變更後請重新開啟終端機。WSL 的本機代理橋接支援 WSL 1 和鏡像網路。偵測到 NAT 或無法識別網路模式時，會保留原設定。
+
 <img src="./docs/assets/screenshots/zh-Hant/settings-startup.png" alt="啟動設定" width="100%" />
 
 ## 經你許可的 Agent（MCP）
@@ -183,6 +185,8 @@ Clash# 以模式對網路的作用為其命名：
 ## 資料可攜帶
 
 **設定 › 資料** 可將 Clash# 設定匯出為單個檔案（可選包含代理設定與訂閱），並再次匯入。日誌可單獨匯出為 SQLite 資料庫。流量、連線、節點健康與規則命中統計儲存在本機，按設定檔、節點與時間彙總，清理前提供預覽。逐筆的原始連線記錄保留 90 天後自動刪除；總流量、每日流量以及按設定檔、節點和規則的統計會一直保留，直到你手動清理。
+
+備份可能包含訂閱網址與認證資訊，請妥善保管。程式會在確認匯入前檢查檔案結構。若啟動時無法驗證執行設定，請先備份現有資料，再選擇保留資料並重新開始。原目錄會移至別處，新目錄使用預設設定。
 
 <img src="./docs/assets/screenshots/zh-Hant/statistics.png" alt="統計資料" width="49%" />&nbsp;<img src="./docs/assets/screenshots/zh-Hant/settings-data.png" alt="資料設定" width="49%" />
 
