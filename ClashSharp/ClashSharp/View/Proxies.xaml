@@ -62,6 +62,8 @@
                                         <ComboBox
                                             Grid.Column="2"
                                             MinWidth="0"
+                                            AutomationProperties.Name="{Binding NameDisplay}"
+                                            ToolTipService.ToolTip="{Binding CurrentSelectionDisplay}"
                                             HorizontalAlignment="Stretch"
                                             ItemsSource="{Binding Candidates}"
                                             SelectedItem="{Binding CurrentSelection, Mode=OneWay}"

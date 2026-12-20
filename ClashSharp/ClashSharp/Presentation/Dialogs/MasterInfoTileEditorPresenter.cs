@@ -26,7 +26,7 @@ internal sealed class MasterInfoTileEditorPresenter(
     private readonly Func<string, string> _getString = getString;
     private readonly IApplicationErrorSink _errorSink = errorSink;
 
-    private const double InfoTileEditorMinListHeight = 80;
+    private const double InfoTileEditorMinListHeight = MasterControlTileSizingPolicy.EditorMinimumListHeight;
 
     /// <summary>ContentDialog padding and border on both sides; the editor width excludes this frame.</summary>
     private const double InfoTileEditorDialogFrame = 50;
@@ -419,8 +419,8 @@ internal sealed class MasterInfoTileEditorPresenter(
         FrameworkElement content,
         SearchableOptionList optionList)
     {
-        // Measure translated descriptions and action rows at the actual width. Their wrapping
-        // must reduce the scrolling list, rather than push the dialog into the title bar.
+        // Measure localized rows at their actual width. The dialog itself scrolls when
+        // these rows and the minimum list viewport cannot all fit on the screen.
         content.Measure(new Size(content.Width, double.PositiveInfinity));
         double contentChrome = Math.Max(0, content.DesiredSize.Height - optionList.MaxListHeight);
         return MasterControlTileSizingPolicy.ResolveInfoTilesEditorListHeight(DialogViewport.GetAvailableSize(dialogRoot).Height, contentChrome);

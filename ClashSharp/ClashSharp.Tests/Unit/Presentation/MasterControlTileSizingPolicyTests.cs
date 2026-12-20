@@ -76,7 +76,10 @@ public sealed class MasterControlTileSizingPolicyTests
     [Theory]
     [InlineData(1000, 100, 384)]
     [InlineData(1200, 0, 420)]
-    [InlineData(300, 100, 1)]
+    [InlineData(300, 100, 160)]
+    [InlineData(610, 434, 160)]
+    [InlineData(610, 178, 160)]
+    [InlineData(610, 177, 161)]
     public void ResolveInfoTilesEditorListHeight_SubtractsContentChrome(double viewportHeight, double contentChrome, double expected)
     {
         Assert.Equal(expected, MasterControlTileSizingPolicy.ResolveInfoTilesEditorListHeight(viewportHeight, contentChrome));
@@ -86,7 +89,7 @@ public sealed class MasterControlTileSizingPolicyTests
     [Theory]
     [InlineData(1000, 420)]
     [InlineData(500, 280)]
-    [InlineData(100, 1)]
+    [InlineData(100, 160)]
     public void ResolveHeroStatusEditorListHeight_FitsViewport(double viewportHeight, double expected)
     {
         Assert.Equal(expected, MasterControlTileSizingPolicy.ResolveHeroStatusEditorListHeight(viewportHeight));

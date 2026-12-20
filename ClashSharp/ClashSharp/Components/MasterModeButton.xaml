@@ -83,8 +83,6 @@
                 <TextBlock
                     Text="{Binding Description, ElementName=Root}"
                     TextWrapping="WrapWholeWords"
-                    MaxLines="2"
-                    TextTrimming="CharacterEllipsis"
                     Style="{ThemeResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>

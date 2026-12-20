@@ -41,6 +41,6 @@ internal sealed class SearchableOptionDialogLayout : IDisposable
         }
         double headerHeight = string.IsNullOrWhiteSpace(_content.SearchHeader) ? 0 : 32;
         double reorderHintHeight = _content.MeasureReorderHintHeight(width);
-        _content.MaxListHeight = Math.Max(1, Math.Min(available.Height - VerticalChrome - headerHeight - reorderHintHeight, 360));
+        _content.MaxListHeight = Math.Clamp(available.Height - VerticalChrome - headerHeight - reorderHintHeight, 160, 360);
     }
 }

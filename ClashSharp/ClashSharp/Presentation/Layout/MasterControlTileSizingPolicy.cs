@@ -5,7 +5,7 @@ namespace ClashSharp.Presentation.Layout;
 /// <summary>Calculates master-control tile and editor sizes without depending on WinUI controls.</summary>
 /// <remarks>
 /// Invariants: Hero status items share two columns; information tiles use one to four columns no narrower than
-/// <see cref="MinInfoTileWidth"/>; editor sizes never fall below one device-independent pixel.
+/// <see cref="MinInfoTileWidth"/>. Lists keep a usable viewport inside the scrollable dialog.
 /// Thread safety: Stateless and thread-safe.
 /// Side effects: None.
 /// </remarks>
@@ -19,6 +19,9 @@ internal static class MasterControlTileSizingPolicy
 
     /// <summary>Largest height of the hero status editor's slot list.</summary>
     internal const double HeroStatusEditorMaxListHeight = 420;
+
+    /// <summary>Leave room for a full option at 200% text scale. The outer dialog can scroll its other controls.</summary>
+    internal const double EditorMinimumListHeight = 160;
 
     /// <summary>Narrowest information tile; fewer columns are used before a tile gets narrower.</summary>
     internal const double MinInfoTileWidth = 220;
@@ -81,12 +84,12 @@ internal static class MasterControlTileSizingPolicy
     /// <summary>Resolves the information tile editor's list height after the editor's other content.</summary>
     /// <param name="viewportHeight">Height available to dialogs in the window.</param>
     /// <param name="contentChrome">Measured height of the editor content other than the list.</param>
-    /// <returns>The list height, so wrapped content shrinks the list instead of growing the dialog.</returns>
+    /// <returns>The list height, bounded independently of translated headings and action rows.</returns>
     public static double ResolveInfoTilesEditorListHeight(double viewportHeight, double contentChrome)
     {
         double availableHeight = Math.Min(viewportHeight, InfoTileEditorMaxDialogHeight)
             - InfoTileEditorWindowChrome - contentChrome;
-        return Math.Max(1, Math.Min(availableHeight, InfoTileEditorMaxListHeight));
+        return Math.Clamp(availableHeight, EditorMinimumListHeight, InfoTileEditorMaxListHeight);
     }
 
     /// <summary>Resolves the hero status editor's slot list height inside the dialog viewport.</summary>
@@ -95,7 +98,7 @@ internal static class MasterControlTileSizingPolicy
     public static double ResolveHeroStatusEditorListHeight(double viewportHeight)
     {
         double availableHeight = viewportHeight - HeroStatusEditorVerticalChrome;
-        return Math.Max(1, Math.Min(availableHeight, HeroStatusEditorMaxListHeight));
+        return Math.Clamp(availableHeight, EditorMinimumListHeight, HeroStatusEditorMaxListHeight);
     }
 
     private static double CalculateInfoTileWidth(double availableWidth, int columns)

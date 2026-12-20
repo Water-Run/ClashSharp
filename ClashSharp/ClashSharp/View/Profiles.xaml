@@ -116,7 +116,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBox x:Name="SubscriptionImportName" PlaceholderText="{Binding ImportNameText}" Text="{Binding SubscriptionName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanImport}"
+                    <TextBox x:Name="SubscriptionImportName" ToolTipService.ToolTip="{Binding ImportNameText}" PlaceholderText="{Binding ImportNameText}" Text="{Binding SubscriptionName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanImport}"
                              AutomationProperties.Name="{Binding ImportNameText}" />
                     <Button x:Name="ImportSubscriptionButton" Grid.Column="1" Content="{Binding ImportActionText}" MinWidth="96" Style="{StaticResource AccentButtonStyle}" IsEnabled="{Binding CanImport}" Click="ImportSubscriptionButton_Click" />
                 </Grid>
@@ -183,11 +183,11 @@
                         <ColumnDefinition Width="0.7*" />
                         <ColumnDefinition Width="1.6*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding ProfileNameColumnText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <TextBlock Grid.Column="1" Text="{Binding StatusColumnText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <TextBlock Grid.Column="2" Text="{Binding NodesColumnText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <TextBlock Grid.Column="3" Text="{Binding RulesColumnText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <TextBlock Grid.Column="4" Text="{Binding UpdatedColumnText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="{Binding ProfileNameColumnText}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding ProfileNameColumnText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Grid.Column="1" Text="{Binding StatusColumnText}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding StatusColumnText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Grid.Column="2" Text="{Binding NodesColumnText}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding NodesColumnText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Grid.Column="3" Text="{Binding RulesColumnText}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding RulesColumnText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Grid.Column="4" Text="{Binding UpdatedColumnText}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding UpdatedColumnText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </Grid>
             </ListView.Header>
             <ListView.ItemTemplate>

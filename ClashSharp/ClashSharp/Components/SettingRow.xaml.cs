@@ -85,9 +85,12 @@ public sealed partial class SettingRow : UserControl
             - LayoutRoot.Padding.Left - LayoutRoot.Padding.Right
             - LayoutRoot.BorderThickness.Left - LayoutRoot.BorderThickness.Right
             - iconWidth;
-        double actionWidth = ActionContentPresenter.DesiredSize.Width;
+        // DesiredSize includes the current margin. Use the same inline gap on either
+        // side of the breakpoint so layout cannot alternate between the two arrangements.
+        double actionWidth = ActionContentPresenter.DesiredSize.Width
+            - ActionContentPresenter.Margin.Left - ActionContentPresenter.Margin.Right;
         bool actionsBelow = actionWidth > 0
-            && contentWidth - actionWidth < MinimumTextColumnWidth;
+            && contentWidth - actionWidth - 16 < MinimumTextColumnWidth;
         if (_actionsBelow == actionsBelow)
         {
             return;

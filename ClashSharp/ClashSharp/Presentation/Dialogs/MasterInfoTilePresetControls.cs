@@ -41,6 +41,7 @@ internal sealed class MasterInfoTilePresetControls
         saveTemplateContent.Children.Add(_saveLabel);
         Save = new() { Content = saveTemplateContent, VerticalAlignment = VerticalAlignment.Stretch };
         AutomationProperties.SetAutomationId(Save, "SaveInfoTilePresetButton");
+        AutomationProperties.SetName(Save, _saveLabel.Text);
         Delete = new()
         {
             Content = new FontIcon { Glyph = "", FontSize = 14 },
@@ -97,6 +98,7 @@ internal sealed class MasterInfoTilePresetControls
         AutomationProperties.SetName(Picker, Header.Text);
         Picker.PlaceholderText = getString("Master.Preset.Custom");
         _saveLabel.Text = getString("Master.Preset.SaveAs");
+        AutomationProperties.SetName(Save, _saveLabel.Text);
         _saveTitle.Text = _saveLabel.Text;
         NameBox.PlaceholderText = getString("Master.Preset.NamePlaceholder");
         AutomationProperties.SetName(NameBox, NameBox.PlaceholderText);

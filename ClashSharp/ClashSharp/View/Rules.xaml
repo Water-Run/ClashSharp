@@ -27,7 +27,7 @@
                         <ColumnDefinition Width="1.4*" />
                         <ColumnDefinition Width="2*" />
                         <ColumnDefinition Width="1.8*" />
-                        <ColumnDefinition Width="0.7*" MinWidth="64" />
+                        <ColumnDefinition Width="0.7*" MinWidth="96" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding SourceColumnText}" TextWrapping="WrapWholeWords" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <TextBlock Grid.Column="1" Text="{Binding TypeColumnText}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -44,7 +44,7 @@
                             <ColumnDefinition Width="1.4*" />
                             <ColumnDefinition Width="2*" />
                             <ColumnDefinition Width="1.8*" />
-                            <ColumnDefinition Width="0.7*" MinWidth="64" />
+                            <ColumnDefinition Width="0.7*" MinWidth="96" />
                         </Grid.ColumnDefinitions>
 
                         <TextBlock Text="{Binding ProviderNameDisplay}" TextWrapping="WrapWholeWords" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding ProviderNameDisplay}" Style="{ThemeResource BodyStrongTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />

@@ -40,7 +40,8 @@ internal sealed class MasterHeroStatusEditorPresenter(
             content.Width = Math.Min(560, Math.Max(1, available.Width - 96));
             content.Measure(new Size(content.Width, double.PositiveInfinity));
             double chrome = Math.Max(0, content.DesiredSize.Height - slotScroller.DesiredSize.Height);
-            slotScroller.MaxHeight = Math.Max(1, Math.Min(MasterControlTileSizingPolicy.HeroStatusEditorMaxListHeight, available.Height - 240 - chrome));
+            slotScroller.MaxHeight = Math.Clamp(available.Height - 240 - chrome,
+                MasterControlTileSizingPolicy.EditorMinimumListHeight, MasterControlTileSizingPolicy.HeroStatusEditorMaxListHeight);
         }
         void UpdateBounds(XamlRoot root, XamlRootChangedEventArgs args) => MeasureBounds();
         dialog.Localize(() =>
