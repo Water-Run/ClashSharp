@@ -2476,9 +2476,13 @@ public sealed class AppResourcePackagingTests
         string settingsXaml = File.ReadAllText(settingsXamlPath);
 
         Assert.DoesNotContain("ConnectionTestUrlBox", settingsXaml, StringComparison.Ordinal);
-        Assert.DoesNotContain("MainlandChinaFeatureModeBox\" MinWidth=", settingsXaml, StringComparison.Ordinal);
+        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XElement featureMode = Assert.Single(XDocument.Parse(settingsXaml).Descendants(),
+            element => (string?)element.Attribute(xaml + "Name") == "MainlandChinaFeatureModeBox");
+        Assert.Equal("ComboBox", featureMode.Name.LocalName);
+        Assert.Null(featureMode.Attribute("MinWidth"));
+        Assert.Equal("280", (string?)featureMode.Attribute("Width"));
         Assert.Contains("x:Name=\"EditConnectionTestUrlsButton\"", settingsXaml, StringComparison.Ordinal);
-        Assert.Contains("MainlandChinaFeatureModeBox\" Width=\"280\"", settingsXaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"ConnectionTestButton\"", settingsXaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"MihomoServiceStatusText\"", settingsXaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"StartupRestoreFallbackStatusText\"", settingsXaml, StringComparison.Ordinal);
