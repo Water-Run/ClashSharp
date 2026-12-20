@@ -212,6 +212,36 @@ public sealed class InstallerLocalizationTests
         Assert.Equal((int)InstallerLanguage.English, viewModel.LanguageIndex);
     }
 
+    [Fact]
+    public async Task SwitchingChineseScriptsAnnouncesTheUpdateActionEvenWhenItsLabelIsUnchanged()
+    {
+        InstallerText text = new(InstallerLanguage.SimplifiedChinese);
+        InstallerRuntimeInspection update = new(
+            new InstallerEnvironmentSnapshot(true, "1.2.3.3", false, null), null, "1.2.3.4");
+        using ProductionInstallerRuntime runtime = new(new InspectionBackend(update), text);
+        using InstallerShellViewModel viewModel = new(runtime, text: text);
+        await viewModel.InitializeAsync();
+
+        // Model a screen reader's binding: it only refreshes on a property change.
+        string announced = viewModel.PrimaryActionAutomationName;
+        viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(viewModel.PrimaryActionAutomationName))
+            {
+                announced = viewModel.PrimaryActionAutomationName;
+            }
+        };
+        Assert.Equal("执行更新", announced);
+        viewModel.LanguageIndex = (int)InstallerLanguage.TraditionalChinese;
+        await WaitUntilIdle(viewModel);
+        Assert.Equal("更新", viewModel.PrimaryActionText);
+        Assert.Equal("執行更新", announced);
+
+        viewModel.LanguageIndex = (int)InstallerLanguage.SimplifiedChinese;
+        await WaitUntilIdle(viewModel);
+        Assert.Equal("执行更新", announced);
+    }
+
     private static async Task WaitUntilIdle(InstallerShellViewModel viewModel)
     {
         DateTime deadline = DateTime.UtcNow + TestTimeouts.Completion;

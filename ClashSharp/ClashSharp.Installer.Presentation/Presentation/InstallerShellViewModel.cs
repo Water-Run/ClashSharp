@@ -323,6 +323,9 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
 
             _text.Language = (InstallerLanguage)value;
             OnPropertyChanged();
+            // The localized action prefix can change even when the button label stays the same.
+            OnPropertyChanged(nameof(PrimaryActionAutomationName));
+            OnPropertyChanged(nameof(SecondaryActionAutomationName));
             OnPropertyChanged(nameof(ReleaseChannelText));
             OnPropertyChanged(nameof(NotificationPresetOptions));
             OnPropertyChanged(nameof(NotificationPresetIndex));
