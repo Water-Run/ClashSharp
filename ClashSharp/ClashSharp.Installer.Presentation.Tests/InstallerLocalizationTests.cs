@@ -22,6 +22,13 @@ public sealed class InstallerLocalizationTests
     public static TheoryData<int> AllLanguages() => new(Enum.GetValues<InstallerLanguage>().Select(static language => (int)language));
 
     [Fact]
+    public void InstallerTaglineIdentifiesMihomoInEveryLanguage()
+    {
+        string[] translations = Assert.Single(InstallerTranslations.Rows, row => row[0] == "Windows 原生Mihomo代理客户端");
+        Assert.All(translations, label => Assert.Contains("Mihomo", label, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void EveryRowIsCompleteUniqueAndKeepsItsPlaceholders()
     {
         string[][] rows = InstallerTranslations.Rows.ToArray();

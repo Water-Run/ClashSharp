@@ -15,6 +15,32 @@ namespace ClashSharp.Tests.Unit.Resources;
 /// <summary>Tests source placement for resources that must be available when the application XAML loads.</summary>
 public sealed class AppResourcePackagingTests
 {
+    [Theory]
+    [InlineData(AppLanguage.SimplifiedChinese, "README-zh.md")]
+    [InlineData(AppLanguage.TraditionalChinese, "README-zh-Hant.md")]
+    [InlineData(AppLanguage.English, "README.md")]
+    [InlineData(AppLanguage.Korean, "README-ko.md")]
+    [InlineData(AppLanguage.Russian, "README-ru.md")]
+    [InlineData(AppLanguage.Persian, "README-fa.md")]
+    [InlineData(AppLanguage.French, null)]
+    [InlineData(AppLanguage.German, null)]
+    public void ProductTagline_MatchesTheAppInstallerAndAvailableReadmes(AppLanguage language, string? readme)
+    {
+        string root = Directory.GetParent(Path.GetDirectoryName(FindSourceFile("ClashSharp", "ClashSharp.slnx"))!)!.FullName;
+        string tagline = ClashSharp.Strings.LocalizationResources.Translations[language]["About.App.Description"];
+        Assert.Contains("Mihomo", tagline, StringComparison.Ordinal);
+        if (language == AppLanguage.SimplifiedChinese)
+        {
+            Assert.Equal("Windows 原生Mihomo代理客户端", tagline);
+        }
+        string installer = File.ReadAllText(Path.Combine(root, "ClashSharp", "ClashSharp.Installer", "MainWindow.xaml"));
+        Assert.Contains("{l:T 'Windows 原生Mihomo代理客户端'}", installer, StringComparison.Ordinal);
+        if (readme is null) { return; }
+        Assert.Equal($"**{tagline}**", File.ReadLines(Path.Combine(root, readme))
+            .First(line => line.StartsWith("**", StringComparison.Ordinal)));
+        Assert.Contains($"**{tagline}**", File.ReadLines(Path.Combine(root, "ClashSharp", "Installer", "ReleaseREADME.md")));
+    }
+
     [Fact]
     public void SettingsEditors_ExposeLocalizedControlNamesToWindowsAutomation()
     {

@@ -4,7 +4,7 @@
 
 # Clash#
 
-**从根上原生的 Windows 代理客户端**
+**Windows 原生Mihomo代理客户端**
 
 [![CI](https://img.shields.io/github/actions/workflow/status/Water-Run/ClashSharp/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white&style=flat-square)](https://github.com/Water-Run/ClashSharp/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-2ea043?style=flat-square)](./LICENSE)
@@ -20,13 +20,13 @@
 > [!IMPORTANT]
 > Clash# 1.0.0 尚在开发中，目前没有正式发布版本。CI 生成的安装包为未签名的测试构建，不适用于日常使用。
 
-Clash# 是基于 [mihomo](https://github.com/MetaCubeX/mihomo) 内核的 Windows 代理客户端。主程序采用 C#、.NET 10 与 WinUI 3 开发，以 MSIX 包分发，由独立的安装器负责安装与修复。它不是装进窗口里的网页：没有内嵌浏览器，每一个控件、通知、托盘菜单、服务与设置，都是真正的 Windows 组件。
+Clash# 使用 [Mihomo](https://github.com/MetaCubeX/mihomo) 处理代理流量。应用以 C#、.NET 10 和 WinUI 3 构建，通过 MSIX 分发，随附的安装器负责安装、修复、升级和卸载。
 
 ## 为什么选择 Clash#
 
 | | |
 | :--- | :--- |
-| **从根上原生** | WinUI 3 控件、Fluent 设计、Windows 磁贴、系统通知、通知区域、服务与 Windows 代理设置，全部按 Windows 的方式使用。[详细了解](#从根上原生) |
+| **Windows 原生体验** | WinUI 3 控件、Fluent 设计、Windows 磁贴、系统通知、通知区域、服务与 Windows 代理设置，全部按 Windows 的方式使用。[详细了解](#windows-原生体验) |
 | **Windows 功能一步到位** | 一个安装器同时部署应用、透明代理服务与软件包证书；退出、崩溃与重启后的恢复均已内置。[详细了解](#windows-功能一步到位) |
 | **为 Agent 而备** | 本机 MCP 服务器让 Agent 读取真实状态，并且仅在你允许时才能修改。每项权限都是独立开关。[详细了解](#经你许可的-agentmcp) |
 | **独立的安装管理器** | `Setup.exe` 负责安装、修复、升级，并移除它放到机器上的一切；中断后可继续。[详细了解](#独立的安装管理器) |
@@ -34,9 +34,9 @@ Clash# 是基于 [mihomo](https://github.com/MetaCubeX/mihomo) 内核的 Windows
 | **中国大陆特色功能** | 可选的地区名称、旗帜与文本显示规范，仅作用于界面。[详细了解](#中国大陆特色功能) |
 | **数据可携带** | 设置、配置与订阅可导出导入；日志可导出；统计数据长期留存。[详细了解](#数据可携带) |
 
-## 从根上原生
+## Windows 原生体验
 
-Clash# 不是在模仿 Windows，而是用 Windows 本身提供的东西搭起来的。除了 WinUI 3 控件和 Fluent 设计，最先遇到的就是只有 Windows 才有的几样：磁贴、系统通知和通知区域。
+主控磁贴、系统通知和托盘菜单都能直接操作。你可以在主窗口查看实时流量，也可以在任务栏切换接管模式。
 
 ### 磁贴
 

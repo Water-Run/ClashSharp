@@ -536,7 +536,7 @@ internal static partial class LocalizationResources
             ["Command.Register"] = "ثبت",
             ["Command.Detect"] = "تشخیص",
             ["About.Information.Title"] = "اطلاعات برنامه",
-            ["About.App.Description"] = "کلاینت بومی Clash برای Windows بر پایهٔ mihomo، با دسترسی عامل‌ها از طریق MCP و مجوزهایی که خودتان تعیین می‌کنید.",
+            ["About.App.Description"] = "کلاینت بومی پروکسی Mihomo برای ویندوز",
             ["About.Author.Title"] = "نویسنده",
             ["About.Author.Value"] = "WaterRun",
             ["About.Version.Title"] = "نسخه",

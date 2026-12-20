@@ -4,7 +4,7 @@
 
 # Clash#
 
-**뿌리부터 Windows 네이티브인 프록시 클라이언트**
+**Windows용 네이티브 Mihomo 프록시 클라이언트**
 
 [![CI](https://img.shields.io/github/actions/workflow/status/Water-Run/ClashSharp/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white&style=flat-square)](https://github.com/Water-Run/ClashSharp/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-2ea043?style=flat-square)](./LICENSE)
@@ -20,13 +20,13 @@
 > [!IMPORTANT]
 > Clash# 1.0.0은 개발 중이며, 정식 릴리스는 아직 없다. CI가 생성하는 설치 패키지는 서명되지 않은 테스트 빌드로, 일상적인 사용을 위한 것이 아니다.
 
-Clash#는 [mihomo](https://github.com/MetaCubeX/mihomo) 코어 기반의 Windows 프록시 클라이언트이다. C#과 .NET 10, WinUI 3로 개발되어 MSIX 패키지로 배포되며, 설치와 복구는 전용 설치 프로그램이 담당한다. 창 안에 웹 페이지를 띄우는 방식이 아니다. 내장 브라우저는 없고, 모든 컨트롤·알림·트레이 메뉴·서비스·설정이 실제 Windows의 것이다.
+Clash#는 [Mihomo](https://github.com/MetaCubeX/mihomo)로 트래픽을 라우팅한다. C#, .NET 10, WinUI 3로 개발한 앱을 MSIX 패키지로 배포하며 전용 설치 프로그램으로 설치, 복구, 업그레이드, 제거할 수 있다.
 
 ## Clash#를 선택하는 이유
 
 | | |
 | :--- | :--- |
-| **뿌리부터 네이티브** | WinUI 3 컨트롤, Fluent 디자인, Windows 타일, 시스템 알림, 알림 영역, 서비스, Windows 프록시 설정을 Windows가 의도한 방식 그대로 사용한다. [자세히](#뿌리부터-네이티브) |
+| **Windows 네이티브 환경** | WinUI 3 컨트롤, Fluent 디자인, Windows 타일, 시스템 알림, 알림 영역, 서비스, Windows 프록시 설정을 Windows가 의도한 방식 그대로 사용한다. [자세히](#windows-네이티브-환경) |
 | **Windows 통합을 한 번에** | 설치 프로그램 하나가 앱, 투명 프록시 서비스, 패키지 인증서를 배포한다. 종료·충돌·재시작 복구가 내장되어 있다. [자세히](#windows-통합을-한-번에) |
 | **Agent 지원** | 로컬 MCP 서버로 Agent가 실제 상태를 읽고, 허용한 경우에만 변경한다. 모든 권한은 별도의 스위치이다. [자세히](#동의-아래-연결하는-agent-mcp) |
 | **독립 설치 관리자** | `Setup.exe`가 설치, 복구, 업그레이드, 제거를 수행하고 자신이 컴퓨터에 둔 모든 것을 되돌린다. 중단되어도 이어서 진행한다. [자세히](#독립-설치-관리자) |
@@ -34,9 +34,9 @@ Clash#는 [mihomo](https://github.com/MetaCubeX/mihomo) 코어 기반의 Windows
 | **중국 본토 특화 기능** | 지역 이름, 국기, 텍스트에 대한 선택적 표시 규범으로, 인터페이스에만 적용된다. [자세히](#중국-본토-특화-기능) |
 | **이식 가능한 데이터** | 설정, 프로필, 구독을 내보내고 가져온다. 로그를 내보내고 장기 통계를 보관한다. [자세히](#이식-가능한-데이터) |
 
-## 뿌리부터 네이티브
+## Windows 네이티브 환경
 
-Clash#는 Windows를 흉내 내지 않고, Windows가 제공하는 것으로 만들어졌다. WinUI 3 컨트롤과 Fluent 디자인 외에 가장 먼저 만나는 것은 Windows에만 있는 것들, 곧 타일, 시스템 알림, 알림 영역이다.
+주 화면의 타일에서 실시간 트래픽을 확인하고 Windows 알림을 받으며 시스템 트레이에서 프록시 모드를 전환할 수 있다.
 
 ### 타일
 

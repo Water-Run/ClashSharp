@@ -6,7 +6,7 @@ Each released version has a heading of the form `## [x.y.z] - YYYY-MM-DD`. The r
 
 ## [1.0.0] - Unreleased
 
-The first public release of Clash#, a native Windows proxy client built on the [mihomo](https://github.com/MetaCubeX/mihomo) core with C#, .NET 10 and WinUI 3.
+Clash# is a native [Mihomo](https://github.com/MetaCubeX/mihomo) proxy client for Windows built with C#, .NET 10 and WinUI 3.
 
 ### Added
 

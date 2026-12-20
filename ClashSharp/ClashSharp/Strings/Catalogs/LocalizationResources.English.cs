@@ -536,7 +536,7 @@ internal static partial class LocalizationResources
             ["Command.Register"] = "Register",
             ["Command.Detect"] = "Detect",
             ["About.Information.Title"] = "App information",
-            ["About.App.Description"] = "A native Windows Clash client powered by mihomo, with Agent access through MCP and permissions you control.",
+            ["About.App.Description"] = "A native Mihomo proxy client for Windows",
             ["About.Author.Title"] = "Author",
             ["About.Author.Value"] = "WaterRun",
             ["About.Version.Title"] = "Version",

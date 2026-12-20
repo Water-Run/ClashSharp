@@ -4,7 +4,7 @@
 
 # Clash#
 
-**A Windows proxy client that is native from the root up**
+**A native Mihomo proxy client for Windows**
 
 [![CI](https://img.shields.io/github/actions/workflow/status/Water-Run/ClashSharp/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white&style=flat-square)](https://github.com/Water-Run/ClashSharp/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-2ea043?style=flat-square)](./LICENSE)
@@ -20,13 +20,13 @@
 > [!IMPORTANT]
 > Clash# 1.0.0 is under development and has no official release. Packages produced by CI are unsigned test builds and are not intended for everyday use.
 
-Clash# is a proxy client for Windows built on the [mihomo](https://github.com/MetaCubeX/mihomo) core. It is written in C# with .NET 10 and WinUI 3, shipped as an MSIX package, and installed and repaired by its own installer. It is not a web page in a window: there is no embedded browser, and every control, notification, tray menu, service and setting is a real Windows one.
+Clash# uses [Mihomo](https://github.com/MetaCubeX/mihomo) to route traffic. Built with C#, .NET 10 and WinUI 3, it ships as an MSIX package with its own installer for setup, repair, upgrades and removal.
 
 ## Why Clash#
 
 | | |
 | :--- | :--- |
-| **Native from the root up** | WinUI 3 controls, Fluent design, Windows tiles, system notifications, the notification area, services and the Windows proxy settings, used the way Windows intends. [Read more](#native-from-the-root-up) |
+| **Native Windows experience** | WinUI 3 controls, Fluent design, Windows tiles, system notifications, the notification area, services and the Windows proxy settings, used the way Windows intends. [Read more](#native-windows-experience) |
 | **Windows integration in one step** | One installer deploys the app, the transparent-proxy service and the package certificate. Exit, crash and restart recovery are built in. [Read more](#windows-integration-in-one-step) |
 | **Ready for agents** | A local MCP server lets an agent read and, only if you allow it, change the real state. Every permission is a separate switch. [Read more](#agents-with-your-consent-mcp) |
 | **A standalone installer manager** | `Setup.exe` installs, repairs, upgrades and removes everything it put on the machine, and resumes after an interruption. [Read more](#a-standalone-installer-manager) |
@@ -34,9 +34,9 @@ Clash# is a proxy client for Windows built on the [mihomo](https://github.com/Me
 | **Mainland China features** | Optional display conventions for region names, flags and text, applied to the interface only. [Read more](#mainland-china-features) |
 | **Your data is portable** | Export and import settings, profiles and subscriptions; export logs; keep long-term statistics. [Read more](#your-data-is-portable) |
 
-## Native from the root up
+## Native Windows experience
 
-Clash# does not imitate Windows; it is built from what Windows provides. Beyond WinUI 3 controls and Fluent design, the first things you meet are the ones only Windows has: tiles, system notifications and the notification area.
+Follow live traffic on the dashboard tiles, act on Windows notifications and switch proxy modes from the system tray.
 
 ### Tiles
 

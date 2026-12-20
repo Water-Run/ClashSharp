@@ -55,6 +55,12 @@
           FontSize="24"
           FontWeight="SemiBold" />
         <TextBlock
+          x:Name="ProductTagline"
+          Text="{l:T 'Windows 原生Mihomo代理客户端'}"
+          Margin="0,2,8,0"
+          TextWrapping="Wrap"
+          Style="{StaticResource MutedTextStyle}" />
+        <TextBlock
           x:Name="PackageVersionText"
           Margin="0,4,0,0"
           Style="{StaticResource MutedTextStyle}">

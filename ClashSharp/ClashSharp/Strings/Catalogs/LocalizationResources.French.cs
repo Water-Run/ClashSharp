@@ -536,7 +536,7 @@ internal static partial class LocalizationResources
             ["Command.CloseApplication"] = "Fermer Clash#",
             ["Command.RestartApplication"] = "Redémarrer Clash#",
             ["About.Information.Title"] = "Informations de cette application",
-            ["About.App.Description"] = "Un client Clash natif pour Windows basé sur mihomo, avec un accès Agent par MCP selon vos autorisations.",
+            ["About.App.Description"] = "Un client proxy Mihomo natif pour Windows",
             ["About.Author.Title"] = "Auteur",
             ["About.Author.Value"] = "WaterRun",
             ["About.Version.Title"] = "Version",

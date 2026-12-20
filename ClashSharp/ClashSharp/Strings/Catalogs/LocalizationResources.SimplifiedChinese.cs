@@ -536,7 +536,7 @@ internal static partial class LocalizationResources
             ["Command.Register"] = "注册",
             ["Command.Detect"] = "检测",
             ["About.Information.Title"] = "应用信息",
-            ["About.App.Description"] = "基于 mihomo 的 Windows 原生 Clash 客户端，支持 Agent 通过 MCP 按授权使用。",
+            ["About.App.Description"] = "Windows 原生Mihomo代理客户端",
             ["About.Author.Title"] = "作者",
             ["About.Author.Value"] = "WaterRun",
             ["About.Version.Title"] = "版本",

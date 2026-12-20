@@ -4,6 +4,8 @@
 
 ## 简体中文
 
+**Windows 原生Mihomo代理客户端**
+
 适用于 Windows 11 x64 或 Windows Server 2025 桌面体验。
 
 1. 完整解压下载的 ZIP 压缩包，保留所有子目录。
@@ -12,6 +14,8 @@
 [完整文档与使用说明](https://github.com/Water-Run/ClashSharp/blob/main/README-zh.md) · [版本与更新](https://github.com/Water-Run/ClashSharp/releases)
 
 ## English
+
+**A native Mihomo proxy client for Windows**
 
 Requires Windows 11 x64 or Windows Server 2025 with Desktop Experience.
 
@@ -22,6 +26,8 @@ Requires Windows 11 x64 or Windows Server 2025 with Desktop Experience.
 
 ## 繁體中文
 
+**Windows 原生 Mihomo 代理用戶端**
+
 適用於 Windows 11 x64 或 Windows Server 2025 桌面體驗。
 
 1. 完整解壓縮下載的 ZIP 壓縮檔，保留所有子目錄。
@@ -30,6 +36,8 @@ Requires Windows 11 x64 or Windows Server 2025 with Desktop Experience.
 [完整文件與使用說明](https://github.com/Water-Run/ClashSharp/blob/main/README-zh-Hant.md) · [版本與更新](https://github.com/Water-Run/ClashSharp/releases)
 
 ## 한국어
+
+**Windows용 네이티브 Mihomo 프록시 클라이언트**
 
 Windows 11 x64 또는 데스크톱 환경이 설치된 Windows Server 2025가 필요합니다.
 
@@ -40,6 +48,8 @@ Windows 11 x64 또는 데스크톱 환경이 설치된 Windows Server 2025가 �
 
 ## Русский
 
+**Нативный прокси-клиент Mihomo для Windows**
+
 Требуется Windows 11 x64 или Windows Server 2025 с возможностями рабочего стола.
 
 1. Полностью распакуйте загруженный ZIP-архив, сохранив все вложенные папки.
@@ -48,6 +58,8 @@ Windows 11 x64 또는 데스크톱 환경이 설치된 Windows Server 2025가 �
 [Полная документация](https://github.com/Water-Run/ClashSharp/blob/main/README-ru.md) · [Выпуски](https://github.com/Water-Run/ClashSharp/releases)
 
 ## فارسی
+
+**کلاینت بومی پروکسی Mihomo برای ویندوز**
 
 به Windows 11 x64 یا Windows Server 2025 دارای Desktop Experience نیاز است.
 
