@@ -103,45 +103,82 @@ internal sealed class GitHubReleaseUpdateChecker : IApplicationUpdateChecker
                 HttpCompletionOption.ResponseHeadersRead,
                 deadline.Token).ConfigureAwait(false);
 
-            if (response.StatusCode == HttpStatusCode.NotModified && _cachedResult is not null)
+            if (response.StatusCode == HttpStatusCode.NotModified && _entityTag is not null && _cachedResult is not null)
             {
                 return _cachedResult;
             }
 
-            if (response.StatusCode != HttpStatusCode.OK
-                || response.Content.Headers.ContentLength is > MaximumResponseBytes)
+            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests
+                || (int)response.StatusCode >= 500)
             {
-                return _cachedResult ?? ApplicationUpdateCheckResult.Unavailable();
+                return TransientFailure();
+            }
+
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                return InvalidateCache();
+            }
+
+            // A new representation supersedes both the previous tag and its validator, even
+            // when the body is invalid. Never advertise a withdrawn or unparseable release.
+            if (response.Content.Headers.ContentLength is > MaximumResponseBytes)
+            {
+                return InvalidateCache();
             }
 
             byte[] payload = await ReadBoundedAsync(response.Content, deadline.Token).ConfigureAwait(false);
-            ApplicationUpdateCheckResult result = ParseResponse(payload);
-            if (result.Availability == ApplicationUpdateAvailability.Unavailable)
+            ApplicationUpdateCheckResult result;
+            try
             {
-                return _cachedResult ?? result;
+                result = ParseResponse(payload);
+            }
+            catch (Exception exception) when (exception is JsonException or InvalidOperationException)
+            {
+                // GetString can reject an unpaired surrogate after JSON tokenization succeeds.
+                return InvalidateCache();
             }
 
+            if (result.Availability == ApplicationUpdateAvailability.Unavailable)
+            {
+                return InvalidateCache();
+            }
             _cachedResult = result;
             _entityTag = response.Headers.ETag;
             return result;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return _cachedResult ?? ApplicationUpdateCheckResult.Unavailable();
+            return TransientFailure();
         }
-        catch (Exception exception) when (exception is HttpRequestException or IOException or JsonException)
+        catch (InvalidDataException)
         {
-            return _cachedResult ?? ApplicationUpdateCheckResult.Unavailable();
+            return InvalidateCache();
         }
+        catch (Exception exception) when (exception is HttpRequestException or IOException)
+        {
+            return TransientFailure();
+        }
+    }
+
+    // A transient outage cannot confirm that the installed version is still current.
+    private ApplicationUpdateCheckResult TransientFailure() =>
+        _cachedResult is { Availability: ApplicationUpdateAvailability.UpdateAvailable }
+            ? _cachedResult : ApplicationUpdateCheckResult.Unavailable();
+
+    private ApplicationUpdateCheckResult InvalidateCache()
+    {
+        _cachedResult = null;
+        _entityTag = null;
+        return ApplicationUpdateCheckResult.Unavailable();
     }
 
     private ApplicationUpdateCheckResult ParseResponse(byte[] payload)
     {
-        using JsonDocument document = JsonDocument.Parse(payload);
+        using JsonDocument document = JsonDocument.Parse(payload, new JsonDocumentOptions { AllowDuplicateProperties = false });
         JsonElement root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object
-            || (root.TryGetProperty("draft", out JsonElement draft) && draft.ValueKind == JsonValueKind.True)
-            || (root.TryGetProperty("prerelease", out JsonElement prerelease) && prerelease.ValueKind == JsonValueKind.True)
+            || (root.TryGetProperty("draft", out JsonElement draft) && draft.ValueKind != JsonValueKind.False)
+            || (root.TryGetProperty("prerelease", out JsonElement prerelease) && prerelease.ValueKind != JsonValueKind.False)
             || !root.TryGetProperty("tag_name", out JsonElement tagNameElement)
             || tagNameElement.ValueKind != JsonValueKind.String)
         {
@@ -178,7 +215,7 @@ internal sealed class GitHubReleaseUpdateChecker : IApplicationUpdateChecker
             total += read;
             if (total > MaximumResponseBytes)
             {
-                throw new IOException("The GitHub release response exceeded the size limit.");
+                throw new InvalidDataException("The GitHub release response exceeded the size limit.");
             }
 
             buffer.Write(block, 0, read);
@@ -271,6 +308,11 @@ internal sealed class GitHubReleaseUpdateChecker : IApplicationUpdateChecker
 
         private static bool IsValidBuildMetadata(ReadOnlySpan<char> metadata)
         {
+            if (metadata[0] == '.' || metadata[^1] == '.' || metadata.Contains("..", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
             foreach (char character in metadata)
             {
                 if (!(char.IsAsciiLetterOrDigit(character) || character is '-' or '.'))

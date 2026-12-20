@@ -98,6 +98,91 @@ public sealed class GitHubReleaseUpdateCheckerTests
     }
 
     [Fact]
+    public async Task SimulatedRelease_PublishRevalidateWithdrawAndRepublish_TracksOnlyTheLiveRelease()
+    {
+        int step = 0;
+        using StubHandler handler = new(request =>
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Equal(GitHubReleaseUpdateChecker.LatestReleaseApiUri, request.RequestUri);
+            Assert.Equal(step switch
+            {
+                1 => "\"stable-100\"",
+                2 or 3 => "\"stable-101\"",
+                _ => null,
+            }, request.Headers.IfNoneMatch.SingleOrDefault()?.Tag);
+            return step++ switch
+            {
+                0 => Published("v1.0.0", "stable-100"),
+                1 => Published("v1.0.1", "stable-101"),
+                2 => new HttpResponseMessage(HttpStatusCode.NotModified),
+                3 => new HttpResponseMessage(HttpStatusCode.NotFound),
+                4 => Published("v1.0.10", "stable-110"),
+                _ => throw new InvalidOperationException("Unexpected request."),
+            };
+        });
+        using HttpClient client = new(handler);
+        GitHubReleaseUpdateChecker checker = new(client, "1.0.0.0");
+
+        Assert.Equal(ApplicationUpdateAvailability.Current, (await checker.CheckAsync(default)).Availability);
+        ApplicationUpdateCheckResult published = await checker.CheckAsync(default);
+        Assert.Equal("1.0.1", published.LatestVersion);
+        Assert.Equal(published, await checker.CheckAsync(default));
+        Assert.Equal(ApplicationUpdateAvailability.Unavailable, (await checker.CheckAsync(default)).Availability);
+        Assert.Equal("1.0.10", (await checker.CheckAsync(default)).LatestVersion);
+
+        static HttpResponseMessage Published(string tag, string etag)
+        {
+            HttpResponseMessage response = JsonResponse($$"""
+                {"tag_name":"{{tag}}","draft":false,"prerelease":false,
+                 "assets":[{"name":"ClashSharp-win-x64.zip"},{"name":"SHA256SUMS.txt"}]}
+                """);
+            response.Headers.ETag = new EntityTagHeaderValue($"\"{etag}\"");
+            return response;
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"tag_name":"v4.0.0","draft":true}""")]
+    [InlineData("""{"tag_name":"v4.0.0","prerelease":true}""")]
+    [InlineData("""{"tag_name":"v4.0.0","draft":"true"}""")]
+    [InlineData("""{"tag_name":"v4.0.0","prerelease":null}""")]
+    [InlineData("""{"tag_name":"v4.0.0","draft":true,"draft":false}""")]
+    [InlineData("""{"tag_name":"v1.0.0","tag_name":"v4.0.0"}""")]
+    [InlineData("""{"tag_name":"v4.0.0\uD800"}""")]
+    [InlineData("""{"tag_name":"v4.0.0+build..1"}""")]
+    [InlineData("""{"tag_name":"v4.0.0""")]
+    public async Task InvalidOrNonStableRelease_IsUnavailableAndDoesNotPoisonRetry(string payload)
+    {
+        int calls = 0;
+        using StubHandler handler = new(_ => JsonResponse(++calls == 1
+            ? payload
+            : """{"tag_name":"v1.0.1","draft":false,"prerelease":false}"""));
+        using HttpClient client = new(handler);
+        GitHubReleaseUpdateChecker checker = new(client, "1.0.0");
+
+        Assert.Equal(ApplicationUpdateAvailability.Unavailable, (await checker.CheckAsync(default)).Availability);
+        Assert.Equal("1.0.1", (await checker.CheckAsync(default)).LatestVersion);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Redirect)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    [InlineData(HttpStatusCode.NotModified)]
+    public async Task UnconfirmedCheck_DoesNotClaimCachedCurrentIsStillCurrent(HttpStatusCode status)
+    {
+        int calls = 0;
+        using StubHandler handler = new(_ => ++calls == 1
+            ? JsonResponse("""{"tag_name":"v1.0.0","draft":false,"prerelease":false}""")
+            : new HttpResponseMessage(status));
+        using HttpClient client = new(handler);
+        GitHubReleaseUpdateChecker checker = new(client, "1.0.0");
+        Assert.Equal(ApplicationUpdateAvailability.Current, (await checker.CheckAsync(default)).Availability);
+        Assert.Equal(ApplicationUpdateAvailability.Unavailable, (await checker.CheckAsync(default)).Availability);
+    }
+
+    [Fact]
     public async Task CheckAsync_SecondRequest_UsesETagAndReusesCachedResultOnNotModified()
     {
         int callCount = 0;
