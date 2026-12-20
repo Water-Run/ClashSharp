@@ -99,20 +99,20 @@
                     <TextBlock x:Name="LanguageSectionTitleText" Text="{Binding LanguageSectionTitleText}" Style="{StaticResource ClashSectionHeaderTextBlockStyle}" Margin="1,0,0,4" AutomationProperties.HeadingLevel="Level2" />
                     <components:SettingRow x:Name="LanguageRow" Icon="&#xF2B7;" Title="{Binding LanguageTitleText}" Description="{Binding LanguageDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <ComboBox x:Name="LanguageBox" Width="180" ItemsSource="{Binding DisplayLanguageOptions}" SelectedIndex="{Binding DisplayLanguageIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged" />
+                            <ComboBox x:Name="LanguageBox" AutomationProperties.Name="{Binding LanguageTitleText}" Width="180" ItemsSource="{Binding DisplayLanguageOptions}" SelectedIndex="{Binding DisplayLanguageIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
 
                     <components:SettingRow x:Name="AppThemeModeRow" Icon="&#xE771;" Title="{Binding AppThemeModeTitleText}" Description="{Binding AppThemeModeDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <ComboBox x:Name="AppThemeModeBox" Width="180" ItemsSource="{Binding AppThemeModeOptions}" SelectedIndex="{Binding AppThemeModeIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged" />
+                            <ComboBox x:Name="AppThemeModeBox" AutomationProperties.Name="{Binding AppThemeModeTitleText}" Width="180" ItemsSource="{Binding AppThemeModeOptions}" SelectedIndex="{Binding AppThemeModeIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
 
                     <components:SettingRow x:Name="AppAccentColorRow" Icon="&#xE790;" Title="{Binding AppAccentColorTitleText}" Description="{Binding AppAccentColorDescriptionText}">
                         <components:SettingRow.ActionContent>
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <ComboBox x:Name="AppAccentColorModeBox" MinWidth="180" ItemsSource="{Binding AppAccentColorModeOptions}" SelectedIndex="{Binding AppAccentColorModeIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged" />
+                                <ComboBox x:Name="AppAccentColorModeBox" AutomationProperties.Name="{Binding AppAccentColorTitleText}" MinWidth="180" ItemsSource="{Binding AppAccentColorModeOptions}" SelectedIndex="{Binding AppAccentColorModeIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged" />
                                 <Button
                                     x:Name="AppAccentColorSwatchButton"
                                     Width="32"
@@ -137,20 +137,20 @@
 
                     <components:SettingRow x:Name="CloseBehaviorModeRow" Icon="&#xE7C4;" Title="{Binding CloseBehaviorModeTitleText}" Description="{Binding CloseBehaviorModeDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <ComboBox x:Name="CloseBehaviorModeBox" Width="220" ItemsSource="{Binding CloseBehaviorModeOptions}" SelectedIndex="{Binding CloseBehaviorModeIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged" />
+                            <ComboBox x:Name="CloseBehaviorModeBox" AutomationProperties.Name="{Binding CloseBehaviorModeTitleText}" Width="220" ItemsSource="{Binding CloseBehaviorModeOptions}" SelectedIndex="{Binding CloseBehaviorModeIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
 
                     <components:SettingRow x:Name="ApplicationLifecycleRow" Icon="&#xE7E8;" Title="{Binding ApplicationLifecycleTitleText}" Description="{Binding ApplicationLifecycleDescriptionText}">
                         <components:SettingRow.ActionContent>
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <Button x:Name="RestartApplicationButton" Command="{Binding RestartApplicationCommand}">
+                                <Button x:Name="RestartApplicationButton" AutomationProperties.Name="{Binding RestartApplicationText}" Command="{Binding RestartApplicationCommand}">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE777;" FontSize="14" />
                                         <TextBlock Text="{Binding RestartApplicationText}" />
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="ExitApplicationButton" Command="{Binding ExitApplicationCommand}">
+                                <Button x:Name="ExitApplicationButton" AutomationProperties.Name="{Binding ExitApplicationText}" Command="{Binding ExitApplicationCommand}">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE8BB;" FontSize="14" />
                                         <TextBlock Text="{Binding ExitApplicationText}" />
@@ -165,17 +165,17 @@
                     <TextBlock Text="{Binding UnitsSectionTitleText}" Style="{StaticResource ClashSectionHeaderTextBlockStyle}" AutomationProperties.HeadingLevel="Level2" />
                     <components:SettingRow Icon="&#xEDA2;" Title="{Binding DataUnitStyleTitleText}" Description="{Binding DataUnitStyleDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <ComboBox x:Name="DataUnitStyleBox" Width="240" ItemsSource="{Binding DataUnitStyleOptions}" SelectedIndex="{Binding DataUnitStyleIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged" />
+                            <ComboBox x:Name="DataUnitStyleBox" AutomationProperties.Name="{Binding DataUnitStyleTitleText}" Width="240" ItemsSource="{Binding DataUnitStyleOptions}" SelectedIndex="{Binding DataUnitStyleIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
                     <components:SettingRow Icon="&#xEC4A;" Title="{Binding RateUnitTitleText}" Description="{Binding RateUnitDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <ComboBox x:Name="RateUnitBox" Width="240" ItemsSource="{Binding RateUnitOptions}" SelectedIndex="{Binding RateUnitIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged" />
+                            <ComboBox x:Name="RateUnitBox" AutomationProperties.Name="{Binding RateUnitTitleText}" Width="240" ItemsSource="{Binding RateUnitOptions}" SelectedIndex="{Binding RateUnitIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
                     <components:SettingRow Icon="&#xE823;" Title="{Binding ClockFormatTitleText}" Description="{Binding ClockFormatDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <ComboBox x:Name="ClockFormatBox" Width="240" ItemsSource="{Binding ClockFormatOptions}" SelectedIndex="{Binding ClockFormatIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged" />
+                            <ComboBox x:Name="ClockFormatBox" AutomationProperties.Name="{Binding ClockFormatTitleText}" Width="240" ItemsSource="{Binding ClockFormatOptions}" SelectedIndex="{Binding ClockFormatIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
 
@@ -184,15 +184,15 @@
                     <TextBlock x:Name="StartupSectionTitleText" Text="{Binding StartupSectionTitleText}" Style="{StaticResource ClashSectionHeaderTextBlockStyle}" AutomationProperties.HeadingLevel="Level2" />
                     <components:SettingRow x:Name="LaunchAtStartupRow" Icon="&#xE768;" Title="{Binding LaunchAtStartupTitleText}" Description="{Binding LaunchAtStartupDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <ToggleSwitch x:Name="LaunchAtStartupToggle" MinWidth="0" IsOn="{Binding LaunchAtStartupEnabled, Mode=TwoWay}" OnContent="{x:Null}" OffContent="{x:Null}" />
+                            <ToggleSwitch x:Name="LaunchAtStartupToggle" AutomationProperties.Name="{Binding LaunchAtStartupTitleText}" MinWidth="0" IsOn="{Binding LaunchAtStartupEnabled, Mode=TwoWay}" OnContent="{x:Null}" OffContent="{x:Null}" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
 
                     <components:SettingRow x:Name="StartupConflictCheckRow" Icon="&#xE9D9;" Title="{Binding StartupConflictCheckTitleText}" Description="{Binding StartupConflictCheckDescriptionText}">
                         <components:SettingRow.ActionContent>
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <ToggleSwitch x:Name="StartupConflictCheckToggle" MinWidth="0" IsOn="{Binding StartupConflictCheckEnabled, Mode=OneWay}" Toggled="PreferenceToggle_Toggled" OnContent="{x:Null}" OffContent="{x:Null}" />
-                                <Button x:Name="CheckStartupConflictsButton" Click="CheckStartupConflictsButton_Click">
+                                <ToggleSwitch x:Name="StartupConflictCheckToggle" AutomationProperties.Name="{Binding StartupConflictCheckTitleText}" MinWidth="0" IsOn="{Binding StartupConflictCheckEnabled, Mode=OneWay}" Toggled="PreferenceToggle_Toggled" OnContent="{x:Null}" OffContent="{x:Null}" />
+                                <Button x:Name="CheckStartupConflictsButton" AutomationProperties.Name="{Binding CheckStartupConflictsNowText}" Click="CheckStartupConflictsButton_Click">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE9D9;" FontSize="14" />
                                         <TextBlock Text="{Binding CheckStartupConflictsNowText}" />
@@ -205,8 +205,8 @@
                     <components:SettingRow x:Name="ShowStartupGuideRow" Icon="&#xE7BE;" Title="{Binding StartupGuideTitleText}" Description="{Binding StartupGuideDescriptionText}">
                         <components:SettingRow.ActionContent>
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <ToggleSwitch x:Name="ShowStartupGuideToggle" MinWidth="0" IsOn="{Binding ShowStartupGuideOnStartup, Mode=OneWay}" Toggled="PreferenceToggle_Toggled" OnContent="{x:Null}" OffContent="{x:Null}" />
-                                <Button x:Name="ShowStartupPromptButton" Click="ShowStartupPromptButton_Click">
+                                <ToggleSwitch x:Name="ShowStartupGuideToggle" AutomationProperties.Name="{Binding StartupGuideTitleText}" MinWidth="0" IsOn="{Binding ShowStartupGuideOnStartup, Mode=OneWay}" Toggled="PreferenceToggle_Toggled" OnContent="{x:Null}" OffContent="{x:Null}" />
+                                <Button x:Name="ShowStartupPromptButton" AutomationProperties.Name="{Binding StartupGuideShowNowText}" Click="ShowStartupPromptButton_Click">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE946;" FontSize="14" />
                                         <TextBlock Text="{Binding StartupGuideShowNowText}" />
@@ -218,7 +218,7 @@
 
                     <components:SettingRow x:Name="StartupBehaviorModeRow" Icon="&#xE945;" Title="{Binding StartupBehaviorModeTitleText}" Description="{Binding StartupBehaviorModeDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <ComboBox x:Name="StartupBehaviorModeBox" Width="180" ItemsSource="{Binding StartupBehaviorModeOptions}" SelectedIndex="{Binding StartupBehaviorModeIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged" />
+                            <ComboBox x:Name="StartupBehaviorModeBox" AutomationProperties.Name="{Binding StartupBehaviorModeTitleText}" Width="180" ItemsSource="{Binding StartupBehaviorModeOptions}" SelectedIndex="{Binding StartupBehaviorModeIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
                     <HyperlinkButton x:Name="ResetStartupSettingsLink" Content="{Binding ResetGroupToDefaultsText}" HorizontalAlignment="Right" Margin="0,0,8,0" Padding="0" Click="ResetStartupSettingsButton_Click" />
@@ -226,7 +226,7 @@
                     <TextBlock x:Name="ProxySectionTitleText" Text="{Binding ProxySectionTitleText}" Style="{StaticResource ClashSectionHeaderTextBlockStyle}" AutomationProperties.HeadingLevel="Level2" />
                     <components:SettingRow x:Name="TransparentProxyRow" Icon="&#xE839;" Title="{Binding TransparentProxyTitleText}" Description="{Binding TransparentProxyDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <ToggleSwitch x:Name="TransparentProxyToggle" MinWidth="0" IsEnabled="{Binding CanToggleTransparentProxy}" IsOn="{Binding TransparentProxyEnabled, Mode=TwoWay}" OnContent="{x:Null}" OffContent="{x:Null}" />
+                            <ToggleSwitch x:Name="TransparentProxyToggle" AutomationProperties.Name="{Binding TransparentProxyTitleText}" MinWidth="0" IsEnabled="{Binding CanToggleTransparentProxy}" IsOn="{Binding TransparentProxyEnabled, Mode=TwoWay}" OnContent="{x:Null}" OffContent="{x:Null}" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
 
@@ -240,7 +240,7 @@
 
                     <components:SettingRow x:Name="MixedPortRow" Icon="&#xE968;" Title="{Binding MixedPortTitleText}" Description="{Binding MixedPortDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <NumberBox x:Name="MixedPortBox" Width="140" Minimum="1" Maximum="65535" Value="{Binding MixedPortValue, Mode=TwoWay}" SpinButtonPlacementMode="Compact" />
+                            <NumberBox x:Name="MixedPortBox" AutomationProperties.Name="{Binding MixedPortTitleText}" Width="140" Minimum="1" Maximum="65535" Value="{Binding MixedPortValue, Mode=TwoWay}" SpinButtonPlacementMode="Compact" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
 
@@ -248,13 +248,13 @@
                         <components:SettingRow.ActionContent>
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock Text="{Binding ConnectionTestUrlSummaryText}" Width="260" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <Button x:Name="EditConnectionTestUrlsButton" Click="EditConnectionTestUrlsButton_Click">
+                                <Button x:Name="EditConnectionTestUrlsButton" AutomationProperties.Name="{Binding EditText}" Click="EditConnectionTestUrlsButton_Click">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE70F;" FontSize="14" />
                                         <TextBlock Text="{Binding EditText}" />
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="ConnectionTestButton" Click="ConnectionTestButton_Click">
+                                <Button x:Name="ConnectionTestButton" AutomationProperties.Name="{Binding TestText}" Click="ConnectionTestButton_Click">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE9D9;" FontSize="14" />
                                         <TextBlock Text="{Binding TestText}" />
@@ -277,13 +277,13 @@
 
                     <components:SettingRow x:Name="ConnectionSamplingRow" Icon="&#xE9D2;" Title="{Binding ConnectionSamplingTitleText}" Description="{Binding ConnectionSamplingDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <ToggleSwitch x:Name="ConnectionSamplingToggle" MinWidth="0" IsOn="{Binding ConnectionSamplingEnabled, Mode=TwoWay}" OnContent="{x:Null}" OffContent="{x:Null}" />
+                            <ToggleSwitch x:Name="ConnectionSamplingToggle" AutomationProperties.Name="{Binding ConnectionSamplingTitleText}" MinWidth="0" IsOn="{Binding ConnectionSamplingEnabled, Mode=TwoWay}" OnContent="{x:Null}" OffContent="{x:Null}" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
 
                     <components:SettingRow x:Name="SamplingIntervalRow" Icon="&#xE121;" Title="{Binding SamplingIntervalTitleText}" Description="{Binding SamplingIntervalDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <NumberBox x:Name="ConnectionSamplingIntervalBox" Width="140" Minimum="3" Maximum="300" Value="{Binding ConnectionSamplingIntervalSecondsValue, Mode=TwoWay}" SpinButtonPlacementMode="Compact" ValidationMode="InvalidInputOverwritten" />
+                            <NumberBox x:Name="ConnectionSamplingIntervalBox" AutomationProperties.Name="{Binding SamplingIntervalTitleText}" Width="140" Minimum="3" Maximum="300" Value="{Binding ConnectionSamplingIntervalSecondsValue, Mode=TwoWay}" SpinButtonPlacementMode="Compact" ValidationMode="InvalidInputOverwritten" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
                     <HyperlinkButton x:Name="ResetProxySettingsLink" Content="{Binding ResetGroupToDefaultsText}" HorizontalAlignment="Right" Margin="0,0,8,0" Padding="0" Click="ResetProxySettingsButton_Click" />
@@ -297,19 +297,19 @@
                                               AutomationProperties.AccessibilityView="Raw" />
                                 <TextBlock x:Name="StartupRestoreFallbackStatusText" Text="{Binding StartupRestoreFallbackStatusText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxWidth="160" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                            AutomationProperties.LiveSetting="Polite" />
-                                <Button x:Name="RegisterStartupRestoreFallbackButton" Click="RegisterStartupRestoreFallbackButton_Click" IsEnabled="{Binding CanRegisterStartupRestoreFallback}">
+                                <Button x:Name="RegisterStartupRestoreFallbackButton" AutomationProperties.Name="{Binding RegisterText}" Click="RegisterStartupRestoreFallbackButton_Click" IsEnabled="{Binding CanRegisterStartupRestoreFallback}">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE8FB;" FontSize="14" />
                                         <TextBlock Text="{Binding RegisterText}" />
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="DetectStartupRestoreFallbackButton" Click="DetectStartupRestoreFallbackButton_Click">
+                                <Button x:Name="DetectStartupRestoreFallbackButton" AutomationProperties.Name="{Binding DetectText}" Click="DetectStartupRestoreFallbackButton_Click">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE9D9;" FontSize="14" />
                                         <TextBlock Text="{Binding DetectText}" />
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="RemoveStartupRestoreFallbackRegistrationButton" Click="RemoveStartupRestoreFallbackRegistrationButton_Click" IsEnabled="{Binding CanRemoveStartupRestoreFallbackRegistration}">
+                                <Button x:Name="RemoveStartupRestoreFallbackRegistrationButton" AutomationProperties.Name="{Binding RemoveRegistrationText}" Click="RemoveStartupRestoreFallbackRegistrationButton_Click" IsEnabled="{Binding CanRemoveStartupRestoreFallbackRegistration}">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE74D;" FontSize="14" />
                                         <TextBlock Text="{Binding RemoveRegistrationText}" />
@@ -341,7 +341,7 @@
                             <TextBlock x:Name="WindowsNativeTitleText" Text="{Binding WindowsNativeTitleText}" Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                             <TextBlock x:Name="WindowsNativeDescriptionText" Text="{Binding WindowsNativeDescriptionText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                         </StackPanel>
-                        <Button Grid.Column="2" Margin="16,0,0,0" VerticalAlignment="Center" Click="OpenNetworkRepairButton_Click">
+                        <Button Grid.Column="2" Margin="16,0,0,0" VerticalAlignment="Center" Click="OpenNetworkRepairButton_Click" AutomationProperties.Name="{Binding OpenText}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <FontIcon Glyph="&#xE8A7;" FontSize="14" />
                                 <TextBlock x:Name="OpenNetworkRepairText" Text="{Binding OpenText}" />
@@ -351,13 +351,13 @@
 
                     <components:SettingRow x:Name="CheckStaleProxyRow" Icon="&#xE721;" Title="{Binding CheckStaleProxyTitleText}" Description="{Binding CheckStaleProxyDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <ToggleSwitch x:Name="CheckStaleProxyToggle" MinWidth="0" IsOn="{Binding CheckStaleProxyOnStartup, Mode=OneWay}" Toggled="PreferenceToggle_Toggled" OnContent="{x:Null}" OffContent="{x:Null}" />
+                            <ToggleSwitch x:Name="CheckStaleProxyToggle" AutomationProperties.Name="{Binding CheckStaleProxyTitleText}" MinWidth="0" IsOn="{Binding CheckStaleProxyOnStartup, Mode=OneWay}" Toggled="PreferenceToggle_Toggled" OnContent="{x:Null}" OffContent="{x:Null}" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
 
                     <components:SettingRow x:Name="RestoreProxyOnExitRow" Icon="&#xE7A7;" Title="{Binding RestoreProxyOnExitTitleText}" Description="{Binding RestoreProxyOnExitDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <ToggleSwitch x:Name="RestoreProxyOnExitToggle" MinWidth="0" IsOn="{Binding RestoreProxyOnExit, Mode=OneWay}" Toggled="PreferenceToggle_Toggled" OnContent="{x:Null}" OffContent="{x:Null}" />
+                            <ToggleSwitch x:Name="RestoreProxyOnExitToggle" AutomationProperties.Name="{Binding RestoreProxyOnExitTitleText}" MinWidth="0" IsOn="{Binding RestoreProxyOnExit, Mode=OneWay}" Toggled="PreferenceToggle_Toggled" OnContent="{x:Null}" OffContent="{x:Null}" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
 
@@ -366,13 +366,13 @@
                     <TextBlock x:Name="NotificationSectionTitleText" Text="{Binding NotificationSectionTitleText}" Style="{StaticResource ClashSectionHeaderTextBlockStyle}" AutomationProperties.HeadingLevel="Level2" />
                     <components:SettingRow x:Name="NotificationEnabledRow" Icon="&#xEA8F;" Title="{Binding NotificationEnabledTitleText}" Description="{Binding NotificationEnabledDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <ToggleSwitch x:Name="NotificationEnabledToggle" MinWidth="0" IsOn="{Binding NotificationEnabled, Mode=OneWay}" Toggled="PreferenceToggle_Toggled" OnContent="{x:Null}" OffContent="{x:Null}" />
+                            <ToggleSwitch x:Name="NotificationEnabledToggle" AutomationProperties.Name="{Binding NotificationEnabledTitleText}" MinWidth="0" IsOn="{Binding NotificationEnabled, Mode=OneWay}" Toggled="PreferenceToggle_Toggled" OnContent="{x:Null}" OffContent="{x:Null}" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
 
                     <components:SettingRow x:Name="NotificationLevelRow" Icon="&#xE8C9;" Title="{Binding NotificationTitleText}" Description="{Binding NotificationDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <ComboBox x:Name="NotificationLevelBox" Width="180" ItemsSource="{Binding NotificationLevelOptions}" SelectedIndex="{Binding NotificationLevelIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged" />
+                            <ComboBox x:Name="NotificationLevelBox" AutomationProperties.Name="{Binding NotificationTitleText}" Width="180" ItemsSource="{Binding NotificationLevelOptions}" SelectedIndex="{Binding NotificationLevelIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
                     <!-- What each notification level delivers, so the preset is a transparent configuration. -->
@@ -466,13 +466,13 @@
                     <TextBlock x:Name="TriggerSectionTitleText" Text="{Binding TriggerSectionTitleText}" Style="{StaticResource ClashSectionHeaderTextBlockStyle}" AutomationProperties.HeadingLevel="Level2" />
                     <components:SettingRow x:Name="TriggersEnabledRow" Icon="&#xE7C1;" Title="{Binding TriggersEnabledTitleText}" Description="{Binding TriggersEnabledDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <ToggleSwitch x:Name="TriggersEnabledToggle" MinWidth="0" IsOn="{Binding TriggersEnabled, Mode=OneWay}" OnContent="{x:Null}" OffContent="{x:Null}" Toggled="PreferenceToggle_Toggled" />
+                            <ToggleSwitch x:Name="TriggersEnabledToggle" AutomationProperties.Name="{Binding TriggersEnabledTitleText}" MinWidth="0" IsOn="{Binding TriggersEnabled, Mode=OneWay}" OnContent="{x:Null}" OffContent="{x:Null}" Toggled="PreferenceToggle_Toggled" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
 
                     <components:SettingRow x:Name="TriggerNotificationsEnabledRow" Icon="&#xEA8F;" Title="{Binding TriggerNotificationsEnabledTitleText}" Description="{Binding TriggerNotificationsEnabledDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <ToggleSwitch x:Name="TriggerNotificationsEnabledToggle" MinWidth="0" IsOn="{Binding TriggerNotificationsEnabled, Mode=OneWay}" OnContent="{x:Null}" OffContent="{x:Null}" Toggled="PreferenceToggle_Toggled" />
+                            <ToggleSwitch x:Name="TriggerNotificationsEnabledToggle" AutomationProperties.Name="{Binding TriggerNotificationsEnabledTitleText}" MinWidth="0" IsOn="{Binding TriggerNotificationsEnabled, Mode=OneWay}" OnContent="{x:Null}" OffContent="{x:Null}" Toggled="PreferenceToggle_Toggled" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
                     <HyperlinkButton x:Name="ResetTriggerSettingsLink" Content="{Binding ResetGroupToDefaultsText}" HorizontalAlignment="Right" Margin="0,0,8,0" Padding="0" Click="ResetTriggerSettingsButton_Click" />
@@ -480,7 +480,7 @@
                     <TextBlock x:Name="TraySectionTitleText" Text="{Binding TraySectionTitleText}" Style="{StaticResource ClashSectionHeaderTextBlockStyle}" AutomationProperties.HeadingLevel="Level2" />
                     <components:SettingRow x:Name="TrayUseMonochromeInactiveIconRow" Icon="&#xE7F4;" Title="{Binding TrayUseMonochromeInactiveIconTitleText}" Description="{Binding TrayUseMonochromeInactiveIconDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <ToggleSwitch x:Name="TrayUseMonochromeInactiveIconToggle" MinWidth="0" IsOn="{Binding TrayUseMonochromeInactiveIcon, Mode=OneWay}" OnContent="{x:Null}" OffContent="{x:Null}" Toggled="PreferenceToggle_Toggled" />
+                            <ToggleSwitch x:Name="TrayUseMonochromeInactiveIconToggle" AutomationProperties.Name="{Binding TrayUseMonochromeInactiveIconTitleText}" MinWidth="0" IsOn="{Binding TrayUseMonochromeInactiveIcon, Mode=OneWay}" OnContent="{x:Null}" OffContent="{x:Null}" Toggled="PreferenceToggle_Toggled" />
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
 
@@ -488,7 +488,7 @@
                         <components:SettingRow.ActionContent>
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock Text="{Binding TrayVisibleFeatureSummaryText}" MinWidth="120" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <Button x:Name="EditTrayVisibleFeaturesButton" Click="EditTrayVisibleFeaturesButton_Click">
+                                <Button x:Name="EditTrayVisibleFeaturesButton" AutomationProperties.Name="{Binding EditText}" Click="EditTrayVisibleFeaturesButton_Click">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE70F;" FontSize="14" />
                                         <TextBlock Text="{Binding EditText}" />
@@ -502,7 +502,7 @@
                     <TextBlock x:Name="MainlandChinaSectionTitleText" Text="{Binding MainlandChinaSectionTitleText}" Style="{StaticResource ClashSectionHeaderTextBlockStyle}" AutomationProperties.HeadingLevel="Level2" />
                     <components:SettingRow x:Name="MainlandChinaDisplayRow" Icon="&#xE909;" Title="{Binding MainlandChinaDisplayTitleText}" Description="{Binding MainlandChinaDisplayDescriptionText}">
                         <components:SettingRow.ActionContent>
-                            <ComboBox x:Name="MainlandChinaFeatureModeBox" Width="280" HorizontalContentAlignment="Stretch"
+                            <ComboBox x:Name="MainlandChinaFeatureModeBox" AutomationProperties.Name="{Binding MainlandChinaDisplayTitleText}" Width="280" HorizontalContentAlignment="Stretch"
                                       ItemsSource="{Binding MainlandChinaFeatureModeOptions}"
                                       SelectedIndex="{Binding MainlandChinaFeatureModeIndex, Mode=OneWay}" SelectionChanged="PreferenceCombo_SelectionChanged">
                                 <ComboBox.ItemTemplate>
@@ -517,7 +517,7 @@
                     <components:SettingRow x:Name="MainlandChinaUrlBlockingRow" Icon="&#xEA18;" Title="{Binding MainlandChinaUrlBlockingTitleText}" Description="{Binding MainlandChinaUrlBlockingDescriptionText}">
                         <components:SettingRow.ActionContent>
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <ToggleSwitch x:Name="MainlandChinaUrlBlockingToggle" MinWidth="0" IsOn="{Binding MainlandChinaUrlBlockingEnabled, Mode=OneWay}" Toggled="PreferenceToggle_Toggled" OnContent="{x:Null}" OffContent="{x:Null}" />
+                                <ToggleSwitch x:Name="MainlandChinaUrlBlockingToggle" AutomationProperties.Name="{Binding MainlandChinaUrlBlockingTitleText}" MinWidth="0" IsOn="{Binding MainlandChinaUrlBlockingEnabled, Mode=OneWay}" Toggled="PreferenceToggle_Toggled" OnContent="{x:Null}" OffContent="{x:Null}" />
                             </StackPanel>
                         </components:SettingRow.ActionContent>
                     </components:SettingRow>
@@ -611,13 +611,13 @@
                     <components:SettingRow x:Name="DataPackageRow" Icon="&#xE74E;" Title="{Binding BackupRestoreTitleText}" Description="{Binding BackupRestoreDescriptionText}">
                         <components:SettingRow.ActionContent>
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <Button x:Name="ExportDataPackageButton" Click="ExportDataPackageButton_Click">
+                                <Button x:Name="ExportDataPackageButton" AutomationProperties.Name="{Binding ExportText}" Click="ExportDataPackageButton_Click">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE74E;" FontSize="14" />
                                         <TextBlock Text="{Binding ExportText}" />
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="ImportDataPackageButton" Click="ImportDataPackageButton_Click">
+                                <Button x:Name="ImportDataPackageButton" AutomationProperties.Name="{Binding ImportText}" Click="ImportDataPackageButton_Click">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE8B5;" FontSize="14" />
                                         <TextBlock Text="{Binding ImportText}" />

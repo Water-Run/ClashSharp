@@ -15,6 +15,18 @@ namespace ClashSharp.Tests.Unit.Resources;
 /// <summary>Tests source placement for resources that must be available when the application XAML loads.</summary>
 public sealed class AppResourcePackagingTests
 {
+    [Fact]
+    public void SettingsEditors_ExposeLocalizedControlNamesToWindowsAutomation()
+    {
+        XDocument settings = XDocument.Load(FindSourceFile("ClashSharp", "ClashSharp", "View", "Settings.xaml"));
+        XElement[] editors = settings.Descendants()
+            .Where(element => element.Name.LocalName is "NumberBox" or "ToggleSwitch" or "ComboBox"
+                || element.Name.LocalName == "Button" && element.Descendants().Any(child => child.Name.LocalName == "TextBlock"))
+            .ToArray();
+        Assert.NotEmpty(editors);
+        Assert.All(editors, editor => Assert.StartsWith("{Binding ", editor.Attribute("AutomationProperties.Name")?.Value, StringComparison.Ordinal));
+    }
+
     /// <summary>Verifies every icon-only trigger action exposes localized UI Automation and tooltip text.</summary>
     [Fact]
     public void TriggersXaml_GlyphOnlyButtonsExposeAccessibleNamesAndTooltips()
