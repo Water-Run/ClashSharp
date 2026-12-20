@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using ClashSharp.ApplicationModel.Diagnostics;
@@ -84,15 +85,42 @@ internal sealed class WindowsDiagnosticSettingsAdapter(INetworkStateObserver? ne
 
 internal sealed class WindowsDiagnosticEnvironmentAdapter : IWindowsDiagnosticEnvironment
 {
-    public string? GetUserEnvironmentVariable(string name)
+    public WindowsDiagnosticEnvironmentValue GetUserEnvironmentVariable(string name)
     {
-        return Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.User);
+        using RegistryKey? key = Registry.CurrentUser.OpenSubKey("Environment");
+        object? raw = key?.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+        if (raw is null) { return default; }
+        if (raw is not string text) { throw new InvalidDataException("Expected a string environment value."); }
+        return key!.GetValueKind(name) switch
+        {
+            RegistryValueKind.String => new(text),
+            RegistryValueKind.ExpandString => new(text, Expandable: true),
+            _ => throw new InvalidDataException("Unexpected environment value type."),
+        };
     }
 
-    public void SetUserEnvironmentVariable(string name, string? value)
+    public void SetUserEnvironmentVariable(string name, WindowsDiagnosticEnvironmentValue value)
     {
-        Environment.SetEnvironmentVariable(name, value, EnvironmentVariableTarget.User);
+        if (!value.Expandable)
+        {
+            Environment.SetEnvironmentVariable(name, value.Text, EnvironmentVariableTarget.User);
+            return;
+        }
+
+        // Environment.SetEnvironmentVariable always writes REG_SZ. Restore the literal
+        // REG_EXPAND_SZ template and send the same settings notification to the shell.
+        using (RegistryKey key = Registry.CurrentUser.CreateSubKey("Environment"))
+        {
+            key.SetValue(name, value.Text ?? throw new InvalidDataException("Missing environment template."),
+                RegistryValueKind.ExpandString);
+        }
+        _ = SendMessageTimeoutW(0xffff, 0x001A, 0, "Environment", 0x0002, 1000, out _);
     }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern nint SendMessageTimeoutW(nint window, uint message, nuint parameter,
+        string section, uint flags, uint timeout, out nuint result);
 }
 
 internal sealed class WindowsDiagnosticProcessRunner : IWindowsDiagnosticProcessRunner

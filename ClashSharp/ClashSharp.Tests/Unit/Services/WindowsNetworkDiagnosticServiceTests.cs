@@ -7,6 +7,120 @@ namespace ClashSharp.Tests.Unit.Services;
 /// <summary>Unit tests for Windows network diagnostics.</summary>
 public sealed class WindowsNetworkDiagnosticServiceTests
 {
+    [Fact]
+    public async Task Repair_PreservesCompanyExclusionsAndResolvesAmbiguousWslDirectionsUntilReset()
+    {
+        const string original = "ROOT/p:HTTP_PROXY/p:HTTPS_PROXY/w:HTTP_PROXY/u:OTHER/l:ALL_PROXY";
+        const string repaired = "ROOT/p:OTHER/l:HTTP_PROXY/u:HTTPS_PROXY/u:ALL_PROXY/u:NO_PROXY/u";
+        FakeWindowsDiagnosticEnvironment environment = new();
+        environment.Variables["WSLENV"] = original;
+        environment.Variables["NO_PROXY"] = "internal.invalid,LOCALHOST,%SUFFIX%";
+        environment.Expandable.Add("NO_PROXY");
+        WindowsNetworkDiagnosticService service = CreateService(environment);
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            Assert.True((await service.ApplyAsync(WindowsDiagnosticTarget.Wsl, default)).IsHealthy);
+            Assert.Equal(repaired, environment.Variables["WSLENV"]);
+            Assert.Equal("internal.invalid,LOCALHOST,%SUFFIX%,127.0.0.1,::1", environment.Variables["NO_PROXY"]);
+            Assert.Contains("NO_PROXY", environment.Expandable);
+        }
+
+        environment.Variables["WSLENV"] += ":HTTP_PROXY/w";
+        Assert.False((await service.DiagnoseAsync(WindowsDiagnosticTarget.Wsl, default)).IsHealthy);
+        environment.Variables["WSLENV"] = repaired;
+        await service.ResetAsync(WindowsDiagnosticTarget.Wsl, default);
+        Assert.Equal(original, environment.Variables["WSLENV"]);
+        Assert.Equal("internal.invalid,LOCALHOST,%SUFFIX%", environment.Variables["NO_PROXY"]);
+    }
+
+    [Fact]
+    public async Task WildcardExclusion_IsRetainedWithoutReportingAnEffectiveProxy()
+    {
+        FakeWindowsDiagnosticEnvironment environment = new();
+        environment.Variables["NO_PROXY"] = "*";
+        WindowsNetworkDiagnosticService service = CreateService(environment);
+        Assert.False((await service.ApplyAsync(WindowsDiagnosticTarget.Terminal, default)).IsHealthy);
+        Assert.Equal("*,localhost,127.0.0.1,::1", environment.Variables["NO_PROXY"]);
+        await service.ResetAsync(WindowsDiagnosticTarget.Terminal, default);
+        Assert.Equal("*", environment.Variables["NO_PROXY"]);
+    }
+
+    [Fact]
+    public async Task SharedRepair_RestoresLiteralTemplatesAndTypesAcrossRestart_WithoutReclaimingRetypedValues()
+    {
+        FakeWindowsDiagnosticEnvironment environment = new();
+        environment.Variables["HTTP_PROXY"] = "http://%COMPUTERNAME%:1188";
+        environment.Variables["ALL_PROXY"] = string.Empty;
+        environment.Variables["WSLENV"] = "KEEP/p:%EXTRA%";
+        environment.Expandable.UnionWith(["HTTP_PROXY", "WSLENV"]);
+        FakeWindowsDiagnosticMutationJournalStore journal = new();
+        WindowsNetworkDiagnosticService service = CreateService(environment, journal);
+        await service.ApplyAsync(WindowsDiagnosticTarget.Wsl, default);
+        await service.ApplyAsync(WindowsDiagnosticTarget.Terminal, default);
+        Assert.DoesNotContain("HTTP_PROXY", environment.Expandable);
+        Assert.Contains("WSLENV", environment.Expandable);
+        // This third-party edit only changed the registry type, not the endpoint text.
+        environment.Expandable.Add("HTTPS_PROXY");
+        await CreateService(environment, journal).ResetAsync(WindowsDiagnosticTarget.Wsl, default);
+        Assert.Equal("KEEP/p:%EXTRA%", environment.Variables["WSLENV"]);
+        await CreateService(environment, journal).ResetAsync(WindowsDiagnosticTarget.Terminal, default);
+        Assert.Equal("http://%COMPUTERNAME%:1188", environment.Variables["HTTP_PROXY"]);
+        Assert.Equal("http://127.0.0.1:19090", environment.Variables["HTTPS_PROXY"]);
+        Assert.Equal(string.Empty, environment.Variables["ALL_PROXY"]);
+        Assert.True(environment.Expandable.SetEquals(["HTTP_PROXY", "HTTPS_PROXY", "WSLENV"]));
+        Assert.True(journal.State.IsEmpty);
+    }
+
+    [Fact]
+    public async Task IgnoredSecondPortWrite_PreservesThePendingRecordAndCanRestoreTheOriginalProxy()
+    {
+        FakeWindowsDiagnosticEnvironment environment = new();
+        environment.Variables["HTTP_PROXY"] = "http://before.invalid:1188";
+        FakeWindowsDiagnosticMutationJournalStore journal = new();
+        FakeWindowsDiagnosticSettings settings = new() { MixedPort = 19090 };
+        WindowsNetworkDiagnosticService service = CreateService(environment, journal, settings: settings);
+        await service.ApplyAsync(WindowsDiagnosticTarget.Terminal, default);
+        settings.MixedPort++;
+        environment.IgnoreWrites = true;
+        await Assert.ThrowsAsync<IOException>(() => service.ApplyAsync(WindowsDiagnosticTarget.Terminal, default));
+        Assert.Equal(WindowsDiagnosticMutationPhase.Applying, journal.State.EnvironmentVariables["HTTP_PROXY"].Phase);
+        environment.IgnoreWrites = false;
+        await CreateService(environment, journal).ResetAsync(WindowsDiagnosticTarget.Terminal, default);
+        Assert.Equal("http://before.invalid:1188", Assert.Single(environment.Variables).Value);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void TextOnlyJournals_KeepTheirBaselineAndUpgradeOnNextSave(int version)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"windows-diagnostic-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, $$$"""
+                {"SchemaVersion":{{{version}}},"EnvironmentVariables":{"HTTP_PROXY":{"BaselineExists":true,
+                "BaselineValue":"prior","AppliedValue":"applied","Owners":1}},"MicrosoftStore":null}
+                """);
+            WindowsDiagnosticMutationJournalFileStore store = new(path);
+            WindowsDiagnosticMutationJournal journal = store.Read();
+            Assert.Equal(WindowsDiagnosticMutationJournal.CurrentSchemaVersion, journal.SchemaVersion);
+            Assert.False(journal.EnvironmentVariables["HTTP_PROXY"].BaselineExpandable);
+            store.Write(journal);
+            Assert.Equal("prior", store.Read().EnvironmentVariables["HTTP_PROXY"].BaselineValue);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Theory]
+    [InlineData("PATH")]
+    [InlineData("WSLENV")]
+    public void JournalRejectsNonProxyAndTerminalOwnedWslVariables(string name)
+    {
+        WindowsDiagnosticMutationJournal journal = WindowsDiagnosticMutationJournal.Empty();
+        journal.EnvironmentVariables[name] = new(false, null, "value", WindowsDiagnosticMutationOwner.Terminal);
+        Assert.Throws<InvalidDataException>(journal.Validate);
+    }
+
     /// <summary>Verifies terminal diagnosis reads injected environment variables and localized text.</summary>
     [Fact]
     public async Task DiagnoseAsync_WhenTerminalProxyEnvironmentMatchesConfiguredPort_ReturnsReady()
@@ -456,26 +570,28 @@ public sealed class WindowsNetworkDiagnosticServiceTests
 
         public int SetCallCount => _setCallCount;
 
-        public string? GetUserEnvironmentVariable(string name)
-        {
-            return Variables.GetValueOrDefault(name);
-        }
+        public HashSet<string> Expandable { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public bool IgnoreWrites { get; set; }
+        public WindowsDiagnosticEnvironmentValue GetUserEnvironmentVariable(string name) =>
+            new(Variables.GetValueOrDefault(name), Expandable.Contains(name));
 
-        public void SetUserEnvironmentVariable(string name, string? value)
+        public void SetUserEnvironmentVariable(string name, WindowsDiagnosticEnvironmentValue setting)
         {
+            if (IgnoreWrites) { return; }
             _setCallCount++;
             if (_setCallCount == FailOnSetCall)
             {
                 throw new IOException("simulated environment write failure");
             }
 
-            if (value is null)
+            if (setting.Expandable) { Expandable.Add(name); } else { Expandable.Remove(name); }
+            if (setting.Text is null)
             {
                 Variables.Remove(name);
                 return;
             }
 
-            Variables[name] = value;
+            Variables[name] = setting.Text;
         }
     }
 

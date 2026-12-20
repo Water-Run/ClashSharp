@@ -27,10 +27,10 @@ internal interface IWindowsDiagnosticSettings
 internal interface IWindowsDiagnosticEnvironment
 {
     /// <summary>Gets one user-level environment variable.</summary>
-    string? GetUserEnvironmentVariable(string name);
+    WindowsDiagnosticEnvironmentValue GetUserEnvironmentVariable(string name);
 
     /// <summary>Sets or clears one user-level environment variable.</summary>
-    void SetUserEnvironmentVariable(string name, string? value);
+    void SetUserEnvironmentVariable(string name, WindowsDiagnosticEnvironmentValue value);
 }
 
 /// <summary>Runs external Windows diagnostic processes.</summary>
@@ -65,7 +65,7 @@ public sealed partial class WindowsNetworkDiagnosticService
     private static readonly string[] WslEnvProxyTokens = ["HTTP_PROXY/u", "HTTPS_PROXY/u", "ALL_PROXY/u", "NO_PROXY/u"];
 
     /// <summary>Loopback hosts excluded from terminal and WSL proxy routing.</summary>
-    private const string NoProxyValue = "localhost,127.0.0.1,::1";
+    private static readonly string[] LoopbackHosts = ["localhost", "127.0.0.1", "::1"];
 
     /// <summary>User environment variables written by terminal and WSL repair actions.</summary>
     private static readonly string[] ProxyEnvironmentVariableNames = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"];
@@ -329,34 +329,24 @@ public sealed partial class WindowsNetworkDiagnosticService
         Dictionary<string, WindowsDiagnosticEnvironmentMutation> mutations = new(
             journal.EnvironmentVariables,
             StringComparer.OrdinalIgnoreCase);
-        Dictionary<string, string> desiredValues = BuildDesiredEnvironmentValues(includeWslBridge, proxyUrl);
-
-        foreach ((string name, string desiredValue) in desiredValues)
+        IEnumerable<string> names = includeWslBridge ? [.. ProxyEnvironmentVariableNames, "WSLENV"] : ProxyEnvironmentVariableNames;
+        foreach (string name in names)
         {
-            string? currentValue = _environment.GetUserEnvironmentVariable(name);
-            if (mutations.TryGetValue(name, out WindowsDiagnosticEnvironmentMutation? existing))
+            WindowsDiagnosticEnvironmentValue current = _environment.GetUserEnvironmentVariable(name);
+            WindowsDiagnosticEnvironmentValue desired = name switch
             {
-                bool externalChange = !IsOwnedEnvironmentValue(currentValue, existing);
-                mutations[name] = existing with
-                {
-                    BaselineExists = externalChange ? currentValue is not null : existing.BaselineExists,
-                    BaselineValue = externalChange ? currentValue : existing.BaselineValue,
-                    AppliedValue = currentValue,
-                    Owners = existing.Owners | owner,
-                    Phase = WindowsDiagnosticMutationPhase.Applying,
-                    PendingAppliedValue = desiredValue,
-                };
-            }
-            else
-            {
-                mutations[name] = new WindowsDiagnosticEnvironmentMutation(
-                    currentValue is not null,
-                    currentValue,
-                    currentValue,
-                    owner,
-                    WindowsDiagnosticMutationPhase.Applying,
-                    desiredValue);
-            }
+                "WSLENV" => new(BuildWslEnvironmentValue(current.Text ?? string.Empty), current.Expandable),
+                "NO_PROXY" => new(AddLoopbackExclusions(current.Text ?? string.Empty), current.Expandable),
+                _ => new(proxyUrl),
+            };
+            mutations.TryGetValue(name, out WindowsDiagnosticEnvironmentMutation? existing);
+            WindowsDiagnosticEnvironmentValue baseline = existing is not null && IsOwnedEnvironmentValue(current, existing)
+                ? new(existing.BaselineValue, existing.BaselineExpandable) : current;
+            mutations[name] = new WindowsDiagnosticEnvironmentMutation(
+                baseline.Text is not null, baseline.Text, current.Text,
+                (existing?.Owners ?? WindowsDiagnosticMutationOwner.None) | owner,
+                WindowsDiagnosticMutationPhase.Applying, desired.Text,
+                baseline.Expandable, current.Expandable, desired.Expandable);
         }
 
         WindowsDiagnosticMutationJournal plannedJournal = journal with { EnvironmentVariables = mutations };
@@ -364,19 +354,30 @@ public sealed partial class WindowsNetworkDiagnosticService
         // Persist every prior/pending pair before the first environment variable changes.
         _mutationJournal.Write(plannedJournal);
 
-        foreach ((string name, string desiredValue) in desiredValues)
-        {
-            SetEnvironment(name, desiredValue);
-        }
-
-        foreach (string name in desiredValues.Keys)
+        foreach (string name in names)
         {
             WindowsDiagnosticEnvironmentMutation mutation = mutations[name];
+            if (_environment.GetUserEnvironmentVariable(name) != new WindowsDiagnosticEnvironmentValue(mutation.AppliedValue, mutation.AppliedExpandable))
+            {
+                throw new IOException("The environment changed during the repair.");
+            }
+            _environment.SetUserEnvironmentVariable(name, new(mutation.PendingAppliedValue, mutation.PendingExpandable));
+        }
+
+        foreach (string name in names)
+        {
+            WindowsDiagnosticEnvironmentMutation mutation = mutations[name];
+            if (_environment.GetUserEnvironmentVariable(name) != new WindowsDiagnosticEnvironmentValue(mutation.PendingAppliedValue, mutation.PendingExpandable))
+            {
+                throw new IOException("An applied environment value could not be verified.");
+            }
             mutations[name] = mutation with
             {
                 AppliedValue = mutation.PendingAppliedValue,
+                AppliedExpandable = mutation.PendingExpandable,
                 Phase = WindowsDiagnosticMutationPhase.Applied,
                 PendingAppliedValue = null,
+                PendingExpandable = false,
             };
         }
 
@@ -407,7 +408,7 @@ public sealed partial class WindowsNetworkDiagnosticService
             WindowsDiagnosticMutationOwner remainingOwners = mutation.Owners & ~owner;
             if (remainingOwners != WindowsDiagnosticMutationOwner.None)
             {
-                string? remainingOwnerValue = _environment.GetUserEnvironmentVariable(name);
+                WindowsDiagnosticEnvironmentValue remainingOwnerValue = _environment.GetUserEnvironmentVariable(name);
                 mutations[name] = FinalizeObservedEnvironmentMutation(
                     mutation,
                     remainingOwnerValue,
@@ -415,12 +416,12 @@ public sealed partial class WindowsNetworkDiagnosticService
                 continue;
             }
 
-            string? currentValue = _environment.GetUserEnvironmentVariable(name);
+            WindowsDiagnosticEnvironmentValue currentValue = _environment.GetUserEnvironmentVariable(name);
             if (IsOwnedEnvironmentValue(currentValue, mutation))
             {
-                string? baseline = mutation.BaselineExists ? mutation.BaselineValue : null;
-                SetEnvironment(name, baseline);
-                if (!StringComparer.Ordinal.Equals(_environment.GetUserEnvironmentVariable(name), baseline))
+                WindowsDiagnosticEnvironmentValue baseline = new(mutation.BaselineValue, mutation.BaselineExpandable);
+                _environment.SetUserEnvironmentVariable(name, baseline);
+                if (_environment.GetUserEnvironmentVariable(name) != baseline)
                 {
                     throw new IOException("A restored environment value could not be verified.");
                 }
@@ -434,18 +435,18 @@ public sealed partial class WindowsNetworkDiagnosticService
 
     /// <summary>Returns whether a value matches either durable side of an in-flight apply.</summary>
     private static bool IsOwnedEnvironmentValue(
-        string? currentValue,
+        WindowsDiagnosticEnvironmentValue currentValue,
         WindowsDiagnosticEnvironmentMutation mutation)
     {
-        return StringComparer.Ordinal.Equals(currentValue, mutation.AppliedValue)
+        return currentValue == new WindowsDiagnosticEnvironmentValue(mutation.AppliedValue, mutation.AppliedExpandable)
             || mutation.Phase == WindowsDiagnosticMutationPhase.Applying
-                && StringComparer.Ordinal.Equals(currentValue, mutation.PendingAppliedValue);
+                && currentValue == new WindowsDiagnosticEnvironmentValue(mutation.PendingAppliedValue, mutation.PendingExpandable);
     }
 
     /// <summary>Collapses an in-flight value while another diagnostic owner remains.</summary>
     private static WindowsDiagnosticEnvironmentMutation FinalizeObservedEnvironmentMutation(
         WindowsDiagnosticEnvironmentMutation mutation,
-        string? currentValue,
+        WindowsDiagnosticEnvironmentValue currentValue,
         WindowsDiagnosticMutationOwner remainingOwners)
     {
         if (mutation.Phase != WindowsDiagnosticMutationPhase.Applying)
@@ -453,50 +454,48 @@ public sealed partial class WindowsNetworkDiagnosticService
             return mutation with { Owners = remainingOwners };
         }
 
-        string appliedValue = StringComparer.Ordinal.Equals(currentValue, mutation.PendingAppliedValue)
-            ? mutation.PendingAppliedValue!
-            : mutation.AppliedValue ?? mutation.PendingAppliedValue!;
+        bool pending = currentValue == new WindowsDiagnosticEnvironmentValue(mutation.PendingAppliedValue, mutation.PendingExpandable)
+            || mutation.AppliedValue is null;
         return mutation with
         {
-            AppliedValue = appliedValue,
+            AppliedValue = pending ? mutation.PendingAppliedValue! : mutation.AppliedValue,
+            AppliedExpandable = pending ? mutation.PendingExpandable : mutation.AppliedExpandable,
             Owners = remainingOwners,
             Phase = WindowsDiagnosticMutationPhase.Applied,
             PendingAppliedValue = null,
+            PendingExpandable = false,
         };
     }
 
-    /// <summary>Builds the exact environment values written by one repair action.</summary>
-    private Dictionary<string, string> BuildDesiredEnvironmentValues(bool includeWslBridge, string proxyUrl)
+    /// <summary>Keep local and corporate exclusions in force while the repair is active.</summary>
+    private static string AddLoopbackExclusions(string currentValue)
     {
-        Dictionary<string, string> desiredValues = new(StringComparer.OrdinalIgnoreCase)
+        List<string> tokens = [.. currentValue.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+        foreach (string host in LoopbackHosts)
         {
-            ["HTTP_PROXY"] = proxyUrl,
-            ["HTTPS_PROXY"] = proxyUrl,
-            ["ALL_PROXY"] = proxyUrl,
-            ["NO_PROXY"] = NoProxyValue,
-        };
-
-        if (includeWslBridge)
-        {
-            desiredValues["WSLENV"] = BuildWslEnvironmentValue(GetEnvironment("WSLENV"));
+            if (!tokens.Exists(value => StringComparer.OrdinalIgnoreCase.Equals(value, host)))
+            {
+                tokens.Add(host);
+            }
         }
-
-        return desiredValues;
+        return string.Join(',', tokens);
     }
 
-    /// <summary>Adds the required proxy bridge tokens while retaining unrelated WSLENV entries.</summary>
+    /// <summary>Each proxy variable must have only one bridge direction and no path conversion.</summary>
     private static string BuildWslEnvironmentValue(string currentValue)
     {
         List<string> tokens = [.. currentValue.Split(':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
-        foreach (string token in WslEnvProxyTokens)
-        {
-            if (!tokens.Exists(value => StringComparer.OrdinalIgnoreCase.Equals(value, token)))
-            {
-                tokens.Add(token);
-            }
-        }
+        tokens.RemoveAll(IsWslProxyToken);
+        tokens.AddRange(WslEnvProxyTokens);
 
         return string.Join(':', tokens);
+    }
+
+    private static bool IsWslProxyToken(string token)
+    {
+        int separator = token.IndexOf('/');
+        string name = separator < 0 ? token : token[..separator];
+        return Array.Exists(ProxyEnvironmentVariableNames, variable => StringComparer.OrdinalIgnoreCase.Equals(variable, name));
     }
 
     /// <summary>Applies Microsoft Store loopback exemption through CheckNetIsolation.</summary>
@@ -642,12 +641,8 @@ public sealed partial class WindowsNetworkDiagnosticService
 
     private string GetEnvironment(string name)
     {
-        return _environment.GetUserEnvironmentVariable(name) ?? string.Empty;
-    }
-
-    private void SetEnvironment(string name, string? value)
-    {
-        _environment.SetUserEnvironmentVariable(name, value);
+        WindowsDiagnosticEnvironmentValue value = _environment.GetUserEnvironmentVariable(name);
+        return value.Expandable ? Environment.ExpandEnvironmentVariables(value.Text!) : value.Text ?? string.Empty;
     }
 
     /// <summary>Returns whether user-level proxy environment variables match the configured Clash# endpoint.</summary>
@@ -683,9 +678,8 @@ public sealed partial class WindowsNetworkDiagnosticService
         ArgumentNullException.ThrowIfNull(noProxy);
 
         string[] tokens = noProxy.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return Array.Exists(tokens, token => StringComparer.OrdinalIgnoreCase.Equals(token, "localhost"))
-            && Array.Exists(tokens, token => StringComparer.OrdinalIgnoreCase.Equals(token, "127.0.0.1"))
-            && Array.Exists(tokens, token => StringComparer.OrdinalIgnoreCase.Equals(token, "::1"));
+        return !Array.Exists(tokens, token => token == "*")
+            && Array.TrueForAll(LoopbackHosts, host => Array.Exists(tokens, token => StringComparer.OrdinalIgnoreCase.Equals(token, host)));
     }
 
     /// <summary>Returns whether WSLENV contains all proxy bridge tokens.</summary>
@@ -696,6 +690,7 @@ public sealed partial class WindowsNetworkDiagnosticService
         ArgumentNullException.ThrowIfNull(wslEnv);
 
         string[] tokens = wslEnv.Split(':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (Array.FindAll(tokens, IsWslProxyToken).Length != WslEnvProxyTokens.Length) { return false; }
         foreach (string token in WslEnvProxyTokens)
         {
             if (!Array.Exists(tokens, value => StringComparer.OrdinalIgnoreCase.Equals(value, token)))

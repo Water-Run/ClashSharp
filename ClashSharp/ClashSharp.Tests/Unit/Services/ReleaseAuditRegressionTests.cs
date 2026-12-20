@@ -205,12 +205,12 @@ public sealed class ReleaseAuditRegressionTests
         public Dictionary<string, string> Values { get; } = new(StringComparer.OrdinalIgnoreCase);
         public bool RefuseWrites { get; set; }
         public Action? BeforeWrite { get; set; }
-        public string? GetUserEnvironmentVariable(string name) => Values.GetValueOrDefault(name);
-        public void SetUserEnvironmentVariable(string name, string? value)
+        public WindowsDiagnosticEnvironmentValue GetUserEnvironmentVariable(string name) => new(Values.GetValueOrDefault(name));
+        public void SetUserEnvironmentVariable(string name, WindowsDiagnosticEnvironmentValue value)
         {
             BeforeWrite?.Invoke();
             if (RefuseWrites) { return; }
-            if (value is null) { Values.Remove(name); } else { Values[name] = value; }
+            if (value.Text is null) { Values.Remove(name); } else { Values[name] = value.Text; }
         }
     }
 

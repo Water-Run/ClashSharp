@@ -34,6 +34,9 @@ internal enum WindowsDiagnosticMutationPhase
     Applying,
 }
 
+/// <summary>Unexpanded user registry text and storage kind. Null denotes an absent value.</summary>
+internal readonly record struct WindowsDiagnosticEnvironmentValue(string? Text, bool Expandable = false);
+
 /// <summary>Baseline, prior/pending applied values, and owners for one user environment variable.</summary>
 internal sealed record WindowsDiagnosticEnvironmentMutation(
     bool BaselineExists,
@@ -41,7 +44,10 @@ internal sealed record WindowsDiagnosticEnvironmentMutation(
     string? AppliedValue,
     WindowsDiagnosticMutationOwner Owners,
     WindowsDiagnosticMutationPhase Phase = WindowsDiagnosticMutationPhase.Applied,
-    string? PendingAppliedValue = null);
+    string? PendingAppliedValue = null,
+    bool BaselineExpandable = false,
+    bool AppliedExpandable = false,
+    bool PendingExpandable = false);
 
 /// <summary>Baseline and prior/pending Microsoft Store loopback exemption state.</summary>
 internal sealed record WindowsDiagnosticStoreMutation(
@@ -57,9 +63,10 @@ internal sealed record WindowsDiagnosticMutationJournal(
     WindowsDiagnosticStoreMutation? MicrosoftStore)
 {
     /// <summary>Current on-disk schema version.</summary>
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
 
     internal const int LegacyAppliedOnlySchemaVersion = 1;
+    internal const int LegacyTextOnlySchemaVersion = 2;
 
     /// <summary>Creates an empty journal.</summary>
     public static WindowsDiagnosticMutationJournal Empty()
@@ -86,17 +93,23 @@ internal sealed record WindowsDiagnosticMutationJournal(
             throw new InvalidDataException("Windows mutation journal environment state is missing.");
         }
 
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
         foreach ((string name, WindowsDiagnosticEnvironmentMutation? mutation) in EnvironmentVariables)
         {
-            if (string.IsNullOrWhiteSpace(name)
+            if (!seen.Add(name)
+                || name.ToUpperInvariant() is not ("HTTP_PROXY" or "HTTPS_PROXY" or "ALL_PROXY" or "NO_PROXY" or "WSLENV")
                 || mutation is null
                 || mutation.Owners == WindowsDiagnosticMutationOwner.None
+                || name.Equals("WSLENV", StringComparison.OrdinalIgnoreCase) && mutation.Owners != WindowsDiagnosticMutationOwner.Wsl
                 || (mutation.Owners & ~(WindowsDiagnosticMutationOwner.Terminal | WindowsDiagnosticMutationOwner.Wsl)) != 0)
             {
                 throw new InvalidDataException("Windows mutation journal contains an invalid environment entry.");
             }
 
             if (mutation.BaselineExists != (mutation.BaselineValue is not null)
+                || mutation.BaselineExpandable && !mutation.BaselineExists
+                || mutation.AppliedExpandable && mutation.AppliedValue is null
+                || mutation.PendingExpandable && mutation.PendingAppliedValue is null
                 || !Enum.IsDefined(mutation.Phase)
                 || mutation.Phase == WindowsDiagnosticMutationPhase.Applied
                     && (mutation.AppliedValue is null || mutation.PendingAppliedValue is not null)
@@ -120,7 +133,7 @@ internal sealed record WindowsDiagnosticMutationJournal(
 /// <summary>Stores the Windows mutation journal as a local, non-exported JSON file.</summary>
 internal sealed class WindowsDiagnosticMutationJournalFileStore : IWindowsDiagnosticMutationJournalStore
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, AllowDuplicateProperties = false };
 
     private readonly string _journalPath;
 
@@ -144,7 +157,8 @@ internal sealed class WindowsDiagnosticMutationJournalFileStore : IWindowsDiagno
             string json = File.ReadAllText(_journalPath);
             WindowsDiagnosticMutationJournal journal = JsonSerializer.Deserialize<WindowsDiagnosticMutationJournal>(json, JsonOptions)
                 ?? throw new InvalidDataException("Windows mutation journal is empty.");
-            if (journal.SchemaVersion == WindowsDiagnosticMutationJournal.LegacyAppliedOnlySchemaVersion)
+            if (journal.SchemaVersion is WindowsDiagnosticMutationJournal.LegacyAppliedOnlySchemaVersion
+                or WindowsDiagnosticMutationJournal.LegacyTextOnlySchemaVersion)
             {
                 journal = journal with { SchemaVersion = WindowsDiagnosticMutationJournal.CurrentSchemaVersion };
             }
