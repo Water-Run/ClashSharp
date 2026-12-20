@@ -133,4 +133,68 @@ try {
     Remove-Item -LiteralPath $root -Recurse -Force
 }
 
-"Release notes contract passed: $($script:checks) checks; CHANGELOG.md has the $version section ($(if ($current.Released) { $current.Date } else { 'unreleased' }))."
+# Exercise the same draft orchestration as the signed bundle tool. No native CLI or credentials.
+$draftScript = Join-Path $PSScriptRoot 'New-ReleaseDraft.ps1'
+$fixture = @{
+    Repository = 'example/fixture'; Commit = ('a' * 40); Version = '1.0.1'
+    ArchivePath = 'fixture dir/ClashSharp-1.0.1-win-x64.zip'; SumsPath = 'fixture dir/SHA256SUMS.txt'
+    NotesPath = 'fixture dir/RELEASE-NOTES.md'
+}
+foreach ($case in @(
+    @{ Name = 'publish'; Error = $null }
+    @{ Name = 'off-main'; Error = 'release-bundle.commit-not-on-main' }
+    @{ Name = 'tag'; Error = 'release-bundle.tag-exists' }
+    @{ Name = 'offline'; Error = 'release-bundle.tag-lookup-failed' }
+    @{ Name = 'forbidden'; Error = 'release-bundle.tag-lookup-failed' }
+    @{ Name = 'rate-limit'; Error = 'release-bundle.tag-lookup-failed' }
+    @{ Name = 'listing-error'; Error = 'release-bundle.release-lookup-failed' }
+    @{ Name = 'draft-exists'; Error = 'release-bundle.release-exists' }
+    @{ Name = 'upload-error'; Error = 'release-bundle.draft-failed' }
+)) {
+    $calls = [Collections.Generic.List[string]]::new()
+    $fake = {
+        param([string[]] $Arguments)
+        $calls.Add(($Arguments -join '|'))
+        $reply = [pscustomobject]@{ ExitCode = 0; Lines = @() }
+        switch ($calls.Count) {
+            1 {
+                $reply.Lines = @('identical')
+                if ($case.Name -eq 'off-main') { $reply.Lines = @('diverged') }
+            }
+            2 {
+                $reply.ExitCode = 1
+                $reply.Lines = @('HTTP/2.0 404 Not Found')
+                switch ($case.Name) {
+                    'tag' { $reply.ExitCode = 0; $reply.Lines = @('HTTP/2.0 200 OK') }
+                    'offline' { $reply.Lines = @() }
+                    'forbidden' { $reply.Lines = @('HTTP/1.1 403 Forbidden') }
+                    'rate-limit' { $reply.Lines = @('HTTP/2.0 429 Too Many Requests') }
+                }
+            }
+            3 {
+                if ($case.Name -eq 'listing-error') { $reply.ExitCode = 1 }
+                if ($case.Name -eq 'draft-exists') { $reply.Lines = @('v1.0.0', 'v1.0.1') }
+            }
+            4 {
+                $reply.Lines = @('https://example.invalid/draft')
+                if ($case.Name -eq 'upload-error') { $reply.ExitCode = 1 }
+            }
+            default { throw 'Unexpected GitHub request' }
+        }
+        $reply
+    }
+    if ($null -ne $case.Error) {
+        Assert-Rejected $case.Error { & $draftScript @fixture -InvokeGitHub $fake }
+    } else {
+        Assert-Equal 'https://example.invalid/draft' (& $draftScript @fixture -InvokeGitHub $fake) 'Draft response'
+        Assert-Equal "api|repos/example/fixture/compare/$($fixture.Commit)...main|--jq|.status" $calls[0] 'Main ancestry'
+        Assert-Equal 'api|--include|repos/example/fixture/git/ref/tags/v1.0.1' $calls[1] 'Tag lookup'
+        Assert-Equal 'api|repos/example/fixture/releases?per_page=100|--paginate|--jq|.[].tag_name' $calls[2] 'All releases'
+        $expected = "release|create|v1.0.1|$($fixture.ArchivePath)|$($fixture.SumsPath)|--repo|example/fixture|--draft|--target|$($fixture.Commit)|--title|Clash# 1.0.1|--notes-file|$($fixture.NotesPath)"
+        Assert-Equal $expected $calls[3] 'Draft arguments and verified assets'
+    }
+    $expectedCreates = [int]($case.Name -in @('publish', 'upload-error'))
+    Assert-Equal $expectedCreates @($calls | Where-Object { $_ -like 'release|create|*' }).Count $case.Name
+}
+
+"Release notes and offline draft contract passed: $($script:checks) checks; CHANGELOG.md has the $version section ($(if ($current.Released) { $current.Date } else { 'unreleased' }))."

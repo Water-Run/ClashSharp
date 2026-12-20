@@ -315,19 +315,16 @@ $receipt = [ordered]@{
 }
 
 if ($PublishDraft) {
-    $null = Get-Command gh -CommandType Application -ErrorAction Stop
-    $comparison = @(& gh api "repos/$Repository/compare/$commit...main" --jq '.status')
-    if ($LASTEXITCODE -ne 0 -or $comparison.Count -ne 1 -or $comparison[0] -cnotin @('ahead', 'identical')) {
-        throw 'release-bundle.commit-not-on-main'
+    $ghPath = (Get-Command gh -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    $invokeGitHub = {
+        param([string[]] $Arguments)
+        $PSNativeCommandUseErrorActionPreference = $false
+        $lines = @(& $ghPath @Arguments 2>$null)
+        [pscustomobject]@{ ExitCode = $LASTEXITCODE; Lines = $lines }
     }
-    $null = & gh api "repos/$Repository/git/ref/tags/$tag" 2>$null
-    if ($LASTEXITCODE -eq 0) { throw 'release-bundle.tag-exists' }
-    $null = & gh release view $tag --repo $Repository 2>$null
-    if ($LASTEXITCODE -eq 0) { throw 'release-bundle.release-exists' }
-    $url = @(& gh release create $tag $archivePath $sumsPath --repo $Repository --draft --target $commit `
-            --title "Clash# $version" --notes-file $notesPath)
-    if ($LASTEXITCODE -ne 0) { throw 'release-bundle.draft-failed' }
-    $receipt.draftRelease = [string]($url | Select-Object -Last 1)
+    $receipt.draftRelease = & (Join-Path $repoRoot 'eng/New-ReleaseDraft.ps1') -Repository $Repository `
+        -Commit $commit -Version $version -ArchivePath $archivePath -SumsPath $sumsPath -NotesPath $notesPath `
+        -InvokeGitHub $invokeGitHub
 }
 
 $receiptPath = Join-Path $output 'release-bundle.json'
