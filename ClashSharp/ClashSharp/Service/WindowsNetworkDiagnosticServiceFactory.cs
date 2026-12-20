@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using ClashSharp.ApplicationModel.Diagnostics;
@@ -39,6 +40,19 @@ internal static class WindowsNetworkDiagnosticServiceFactory
 
 internal sealed class WindowsDiagnosticSettingsAdapter(INetworkStateObserver? network) : IWindowsDiagnosticSettings
 {
+    public bool IsPackageRegistered(string packageFamilyName)
+    {
+        try
+        {
+            return new Windows.Management.Deployment.PackageManager()
+                .FindPackagesForUser(string.Empty, packageFamilyName).Any();
+        }
+        catch (Exception failure) when (failure is UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        {
+            throw new InvalidOperationException("The current user's package registration could not be verified.", failure);
+        }
+    }
+
     public async Task<NetworkStateSnapshot> ReadNetworkAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -93,7 +107,9 @@ internal sealed class WindowsDiagnosticProcessRunner : IWindowsDiagnosticProcess
 
         ProcessStartInfo startInfo = new()
         {
-            FileName = fileName,
+            FileName = fileName is "wsl.exe" or "CheckNetIsolation.exe"
+                ? Path.Combine(Environment.SystemDirectory, fileName)
+                : throw new ArgumentOutOfRangeException(nameof(fileName)),
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,

@@ -18,6 +18,9 @@ internal interface IWindowsDiagnosticSettings
 
     /// <summary>Gets whether the registered default distribution is conclusively WSL1.</summary>
     bool IsDefaultWslVersionOne => false;
+
+    /// <summary>Checks registration for the interactive user, independent of any exemption left behind.</summary>
+    bool IsPackageRegistered(string packageFamilyName);
 }
 
 /// <summary>Reads and writes user-level environment variables for Windows-native diagnostics.</summary>
@@ -130,6 +133,10 @@ public sealed partial class WindowsNetworkDiagnosticService
             cancellationToken.ThrowIfCancellationRequested();
             if (target is WindowsDiagnosticTarget.Wsl or WindowsDiagnosticTarget.Terminal)
             {
+                if (target == WindowsDiagnosticTarget.Wsl && !await IsWslAvailableAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    return Status(target, false, "WindowsDiagnostic.Wsl.Unavailable");
+                }
                 NetworkStateSnapshot network = await _settings.ReadNetworkAsync(cancellationToken).ConfigureAwait(false);
                 if (RuntimeIssue(target, network) is { } unavailable) { return unavailable; }
                 if (network.TransparentProxyEnabled)
@@ -210,12 +217,20 @@ public sealed partial class WindowsNetworkDiagnosticService
         finally { _mutationGate.Release(); }
     }
 
-    /// <summary>Checks runtime ownership, Linux networking mode and the explicitly configured bridge.</summary>
-    private async Task<WindowsDiagnosticResult> DiagnoseWslAsync(CancellationToken cancellationToken)
+    private async Task<bool> IsWslAvailableAsync(CancellationToken cancellationToken)
     {
         WindowsDiagnosticProcessResult available = await _processRunner.RunAsync("wsl.exe", ["--status"],
             TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
-        if (available.ExitCode != 0) { return Status(WindowsDiagnosticTarget.Wsl, false, "WindowsDiagnostic.Wsl.Unavailable"); }
+        return available.ExitCode == 0;
+    }
+
+    /// <summary>Checks runtime ownership, Linux networking mode and the explicitly configured bridge.</summary>
+    private async Task<WindowsDiagnosticResult> DiagnoseWslAsync(CancellationToken cancellationToken)
+    {
+        if (!await IsWslAvailableAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return Status(WindowsDiagnosticTarget.Wsl, false, "WindowsDiagnostic.Wsl.Unavailable");
+        }
         NetworkStateSnapshot network = await _settings.ReadNetworkAsync(cancellationToken).ConfigureAwait(false);
         if (RuntimeIssue(WindowsDiagnosticTarget.Wsl, network) is { } issue) { return issue; }
         if (network.TransparentProxyEnabled) { return TransparentStatus(WindowsDiagnosticTarget.Wsl); }
@@ -234,7 +249,7 @@ public sealed partial class WindowsNetworkDiagnosticService
         if (_settings.IsDefaultWslVersionOne) { return null; }
         WindowsDiagnosticProcessResult result = await _processRunner.RunAsync("wsl.exe", ["--exec", "wslinfo", "--networking-mode"],
             TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
-        string mode = result.Output.Replace("\0", string.Empty, StringComparison.Ordinal).Trim().ToLowerInvariant();
+        string mode = result.Output.Replace("\0", string.Empty, StringComparison.Ordinal).TrimStart('\uFEFF').Trim().ToLowerInvariant();
         if (result.ExitCode == 0 && mode is "mirrored" or "wsl1") { return null; }
         return result.ExitCode == 0 && mode == "nat" ? "WindowsDiagnostic.Wsl.NatUnsupported" : "WindowsDiagnostic.Wsl.NetworkModeUnknown";
     }
@@ -270,17 +285,32 @@ public sealed partial class WindowsNetworkDiagnosticService
     /// <returns>Microsoft Store diagnostic result.</returns>
     private async Task<WindowsDiagnosticResult> DiagnoseMicrosoftStoreAsync(CancellationToken cancellationToken)
     {
+        if (!_settings.IsPackageRegistered(MicrosoftStorePackageFamilyName)) { return StoreUnavailable(); }
         WindowsDiagnosticProcessResult result = await _processRunner
             .RunAsync("CheckNetIsolation.exe", ["LoopbackExempt", "-s"], TimeSpan.FromSeconds(5), cancellationToken)
             .ConfigureAwait(false);
-        bool isHealthy = result.ExitCode == 0 && result.Output.Contains(MicrosoftStorePackageFamilyName, StringComparison.OrdinalIgnoreCase);
-        string messageKey = isHealthy
+        bool isHealthy = result.ExitCode == 0 && HasStoreExemption(result.Output);
+        string messageKey = result.ExitCode != 0 ? "Diagnostic.Failed.Diagnose" : isHealthy
             ? "WindowsDiagnostic.MicrosoftStore.Ready"
             : "WindowsDiagnostic.MicrosoftStore.LoopbackMissing";
         string message = GetString(messageKey);
-        string detail = string.IsNullOrWhiteSpace(result.Output) ? result.Error : result.Output;
+        string detail = FormattableString.Invariant($"CheckNetIsolation exit={result.ExitCode}");
 
         return new WindowsDiagnosticResult(WindowsDiagnosticTarget.MicrosoftStore, "Microsoft Store", isHealthy, message, detail) { MessageResourceKey = messageKey };
+    }
+
+    private WindowsDiagnosticResult StoreUnavailable() =>
+        new(WindowsDiagnosticTarget.MicrosoftStore, "Microsoft Store", false,
+            GetString("WindowsDiagnostic.MicrosoftStore.Unavailable"), string.Empty)
+        { MessageResourceKey = "WindowsDiagnostic.MicrosoftStore.Unavailable" };
+
+    private static bool HasStoreExemption(string output)
+    {
+        // CheckNetIsolation labels are localized. Match a complete package family, not
+        // a substring of another package identity or an arbitrary diagnostic message.
+        string text = output.Replace("\0", string.Empty, StringComparison.Ordinal);
+        return Array.Exists(text.Split([' ', '\t', '\r', '\n', ':', '=', '：'], StringSplitOptions.RemoveEmptyEntries),
+            token => token.Equals(MicrosoftStorePackageFamilyName, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Captures and applies environment mutations owned by one diagnostic target.</summary>
@@ -501,6 +531,7 @@ public sealed partial class WindowsNetworkDiagnosticService
     /// <summary>Captures Store exemption baseline before applying the Clash#-owned state.</summary>
     private async Task<WindowsDiagnosticResult> ApplyOwnedMicrosoftStoreLoopbackAsync(CancellationToken cancellationToken)
     {
+        if (!_settings.IsPackageRegistered(MicrosoftStorePackageFamilyName)) { return StoreUnavailable(); }
         WindowsDiagnosticMutationJournal journal = _mutationJournal.Read();
         bool currentState = await GetMicrosoftStoreLoopbackStateAsync(cancellationToken).ConfigureAwait(false);
         bool baselineState = journal.MicrosoftStore is { } existing
@@ -518,6 +549,10 @@ public sealed partial class WindowsNetworkDiagnosticService
         if (!currentState)
         {
             await ApplyMicrosoftStoreLoopbackAsync(cancellationToken).ConfigureAwait(false);
+            if (!await GetMicrosoftStoreLoopbackStateAsync(CancellationToken.None).ConfigureAwait(false))
+            {
+                throw new IOException("The requested Store exemption could not be verified.");
+            }
         }
 
         _mutationJournal.Write(journal with
@@ -585,7 +620,7 @@ public sealed partial class WindowsNetworkDiagnosticService
             throw new InvalidOperationException(string.IsNullOrWhiteSpace(result.Error) ? result.Output : result.Error);
         }
 
-        return result.Output.Contains(MicrosoftStorePackageFamilyName, StringComparison.OrdinalIgnoreCase);
+        return HasStoreExemption(result.Output);
     }
 
     private static string BuildLocalProxyUrl(NetworkStateSnapshot network) =>
@@ -624,16 +659,11 @@ public sealed partial class WindowsNetworkDiagnosticService
             && ContainsNoProxyLoopback(noProxy);
     }
 
-    /// <summary>Builds diagnostic detail for user-level proxy environment variables.</summary>
-    /// <returns>A compact environment variable summary.</returns>
+    /// <summary>Only records presence. User endpoints can contain credentials and private hosts.</summary>
     private string BuildProxyEnvironmentDetail()
     {
-        string httpProxy = GetEnvironment("HTTP_PROXY");
-        string httpsProxy = GetEnvironment("HTTPS_PROXY");
-        string allProxy = GetEnvironment("ALL_PROXY");
-        string noProxy = GetEnvironment("NO_PROXY");
-
-        return $"HTTP_PROXY={httpProxy}; HTTPS_PROXY={httpsProxy}; ALL_PROXY={allProxy}; NO_PROXY={noProxy}";
+        return string.Join("; ", Array.ConvertAll(ProxyEnvironmentVariableNames,
+            name => name + (string.IsNullOrEmpty(GetEnvironment(name)) ? "=unset" : "=set")));
     }
 
     /// <summary>Returns whether NO_PROXY contains the loopback exclusions required by Clash#.</summary>

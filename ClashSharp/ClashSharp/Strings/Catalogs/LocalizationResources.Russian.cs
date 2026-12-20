@@ -973,6 +973,7 @@ internal static partial class LocalizationResources
             ["WindowsDiagnostic.Terminal.ProxyEnvironmentMissing"] = "Переменные прокси терминала не указывают на Clash#.",
             ["WindowsDiagnostic.MicrosoftStore.Ready"] = "Microsoft Store разрешен доступ к локальному прокси.",
             ["WindowsDiagnostic.MicrosoftStore.LoopbackMissing"] = "Исключение loopback для локального прокси Microsoft Store не настроено.",
+            ["WindowsDiagnostic.MicrosoftStore.Unavailable"] = "Microsoft Store не установлен для текущего пользователя.",
             ["Settings.CheckStaleProxy.Title"] = "Проверять остаточный прокси при запуске",
             ["Settings.CheckStaleProxy.Description"] = "При запуске удалять оставшиеся настройки системного прокси, указывающие на Clash#.",
             ["Settings.RestoreProxyOnExit.Title"] = "Восстанавливать системный прокси при выходе",

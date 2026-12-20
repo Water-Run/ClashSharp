@@ -971,6 +971,7 @@ internal static partial class LocalizationResources
             ["WindowsDiagnostic.Terminal.ProxyEnvironmentMissing"] = "터미널 프록시 환경 변수가 Clash#를 가리키지 않습니다.",
             ["WindowsDiagnostic.MicrosoftStore.Ready"] = "Microsoft Store가 로컬 프록시에 접근하도록 허용되어 있습니다.",
             ["WindowsDiagnostic.MicrosoftStore.LoopbackMissing"] = "Microsoft Store에 로컬 프록시 접근 예외(루프백 예외)가 구성되어 있지 않습니다.",
+            ["WindowsDiagnostic.MicrosoftStore.Unavailable"] = "현재 사용자에게 Microsoft Store가 설치되어 있지 않습니다.",
             ["Settings.CheckStaleProxy.Title"] = "시작 시 남은 프록시 확인",
             ["Settings.CheckStaleProxy.Description"] = "시작 시 여전히 Clash#을 가리키는 시스템 프록시 설정을 지웁니다.",
             ["Settings.RestoreProxyOnExit.Title"] = "종료 시 시스템 프록시 복원",

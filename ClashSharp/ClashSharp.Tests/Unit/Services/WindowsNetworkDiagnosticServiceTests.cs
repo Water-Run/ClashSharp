@@ -30,7 +30,111 @@ public sealed class WindowsNetworkDiagnosticServiceTests
         Assert.True(result.IsHealthy);
         Assert.Equal("terminal ready", result.Message);
         Assert.Equal("WindowsDiagnostic.Terminal.Ready", result.MessageResourceKey);
-        Assert.Contains("HTTP_PROXY=http://127.0.0.1:19090", result.Detail, StringComparison.Ordinal);
+        Assert.Contains("HTTP_PROXY=set", result.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("127.0.0.1", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TerminalDiagnostic_DoesNotLogProxyCredentialsOrBypassDomains()
+    {
+        FakeWindowsDiagnosticEnvironment environment = new();
+        environment.Variables["HTTP_PROXY"] = "https://user:secret@host.invalid:1234";
+        environment.Variables["NO_PROXY"] = "private.invalid";
+        WindowsDiagnosticResult result = await CreateService(environment)
+            .DiagnoseAsync(WindowsDiagnosticTarget.Terminal, CancellationToken.None);
+        Assert.Equal("HTTP_PROXY=set; HTTPS_PROXY=unset; ALL_PROXY=unset; NO_PROXY=set", result.Detail);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DisabledWsl_DoesNotOverwriteExistingProxyEvenWhenDistroMetadataRemains(bool versionOne)
+    {
+        FakeWindowsDiagnosticEnvironment environment = new();
+        environment.Variables["HTTP_PROXY"] = "http://existing.invalid";
+        FakeWindowsDiagnosticMutationJournalStore journal = new();
+        FakeWindowsDiagnosticProcessRunner runner = new() { WslUnavailable = true };
+        WindowsNetworkDiagnosticService service = CreateService(environment, journal, runner,
+            new FakeWindowsDiagnosticSettings { MixedPort = 19090, IsDefaultWslVersionOne = versionOne });
+
+        WindowsDiagnosticResult result = await service.ApplyAsync(WindowsDiagnosticTarget.Wsl, CancellationToken.None);
+
+        Assert.Equal("WindowsDiagnostic.Wsl.Unavailable", result.MessageResourceKey);
+        Assert.False(result.IsHealthy);
+        Assert.Equal(0, environment.SetCallCount);
+        Assert.Equal("http://existing.invalid", environment.Variables["HTTP_PROXY"]);
+        Assert.True(journal.State.IsEmpty);
+    }
+
+    [Theory]
+    [InlineData("MIRRORED\r\n", true)]
+    [InlineData("\uFEFFm\0i\0r\0r\0o\0r\0e\0d\0", true)]
+    [InlineData("nat", false)]
+    [InlineData("virtioproxy", false)]
+    [InlineData("mirrored\nunknown", false)]
+    public async Task WslBridge_OnlyWritesForSupportedNetworkingAndRestoresUnrelatedTokens(string mode, bool supported)
+    {
+        FakeWindowsDiagnosticEnvironment environment = new();
+        environment.Variables["WSLENV"] = "ROOT/p:DATA/l";
+        FakeWindowsDiagnosticProcessRunner runner = new() { WslNetworkMode = mode };
+        WindowsNetworkDiagnosticService service = CreateService(environment, processRunner: runner);
+
+        WindowsDiagnosticResult result = await service.ApplyAsync(WindowsDiagnosticTarget.Wsl, CancellationToken.None);
+
+        Assert.Equal(supported, result.IsHealthy);
+        if (supported)
+        {
+            Assert.Equal("ROOT/p:DATA/l:HTTP_PROXY/u:HTTPS_PROXY/u:ALL_PROXY/u:NO_PROXY/u", environment.Variables["WSLENV"]);
+            await service.ResetAsync(WindowsDiagnosticTarget.Wsl, CancellationToken.None);
+        }
+        else { Assert.Equal(0, environment.SetCallCount); }
+        Assert.Equal("ROOT/p:DATA/l", Assert.Single(environment.Variables).Value);
+    }
+
+    [Fact]
+    public async Task UnregisteredStore_NeverAddsAnExemptionAndDoesNotClaimAnExistingOne()
+    {
+        FakeWindowsDiagnosticProcessRunner runner = new() { StoreExemptionPresent = true };
+        FakeWindowsDiagnosticMutationJournalStore journal = new();
+        WindowsNetworkDiagnosticService service = CreateService(new(), journal, runner, new() { StoreInstalled = false });
+        foreach (WindowsDiagnosticResult result in new[]
+        {
+            await service.DiagnoseAsync(WindowsDiagnosticTarget.MicrosoftStore, default),
+            await service.ApplyAsync(WindowsDiagnosticTarget.MicrosoftStore, default),
+            await service.ResetAsync(WindowsDiagnosticTarget.MicrosoftStore, default),
+        })
+        {
+            Assert.False(result.IsHealthy);
+            Assert.Equal("WindowsDiagnostic.MicrosoftStore.Unavailable", result.MessageResourceKey);
+        }
+        Assert.Equal(0, runner.AddCalls + runner.DeleteCalls);
+        Assert.True(journal.State.IsEmpty);
+    }
+
+    [Theory]
+    [InlineData("Name: Microsoft.WindowsStore_8wekyb3d8bbwe\r\n", true)]
+    [InlineData("名称：microsoft.windowsstore_8wekyb3d8bbwe", true)]
+    [InlineData("Other.Microsoft.WindowsStore_8wekyb3d8bbwe", false)]
+    [InlineData("Microsoft.WindowsStore_8wekyb3d8bbwe_test", false)]
+    public async Task StoreLookup_MatchesOnlyTheCompleteFamilyAndOmitsOtherExemptions(string text, bool expected)
+    {
+        FakeWindowsDiagnosticProcessRunner runner = new() { StoreOutput = text + "\nOther.Private_123" };
+        WindowsDiagnosticResult result = await CreateService(new(), processRunner: runner)
+            .DiagnoseAsync(WindowsDiagnosticTarget.MicrosoftStore, default);
+        Assert.Equal(expected, result.IsHealthy);
+        Assert.DoesNotContain("Private", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StoreApply_AnIgnoredAddCannotFinalizeAnUnverifiedExemption()
+    {
+        FakeWindowsDiagnosticMutationJournalStore journal = new();
+        FakeWindowsDiagnosticProcessRunner runner = new() { StoreOutput = string.Empty };
+        WindowsNetworkDiagnosticService service = CreateService(new(), journal, runner);
+        await Assert.ThrowsAsync<IOException>(() => service.ApplyAsync(WindowsDiagnosticTarget.MicrosoftStore, default));
+        Assert.Equal(WindowsDiagnosticMutationPhase.Applying, journal.State.MicrosoftStore!.Phase);
+        await service.ResetAsync(WindowsDiagnosticTarget.MicrosoftStore, default);
+        Assert.True(journal.State.IsEmpty);
     }
 
     /// <summary>Verifies applying terminal repair writes proxy environment variables through the injected environment.</summary>
@@ -332,6 +436,9 @@ public sealed class WindowsNetworkDiagnosticServiceTests
 
     private sealed class FakeWindowsDiagnosticSettings : IWindowsDiagnosticSettings
     {
+        public bool StoreInstalled { get; set; } = true;
+        public bool IsPackageRegistered(string packageFamilyName) =>
+            StoreInstalled && packageFamilyName == "Microsoft.WindowsStore_8wekyb3d8bbwe";
         public int MixedPort { get; set; }
         public NetworkStateSnapshot? Network { get; set; }
         public bool IsDefaultWslVersionOne { get; set; }
@@ -374,6 +481,8 @@ public sealed class WindowsNetworkDiagnosticServiceTests
 
     private sealed class FakeWindowsDiagnosticProcessRunner : IWindowsDiagnosticProcessRunner
     {
+        public bool WslUnavailable { get; init; }
+        public string? StoreOutput { get; init; }
         public string WslNetworkMode { get; set; } = "mirrored";
         public bool StoreExemptionPresent { get; set; }
 
@@ -411,9 +520,13 @@ public sealed class WindowsNetworkDiagnosticServiceTests
                 string output = StoreExemptionPresent
                     ? "Microsoft.WindowsStore_8wekyb3d8bbwe"
                     : string.Empty;
-                return Task.FromResult(new WindowsDiagnosticProcessResult(0, output, string.Empty));
+                return Task.FromResult(new WindowsDiagnosticProcessResult(0, StoreOutput ?? output, string.Empty));
             }
 
+            if (WslUnavailable && arguments.Contains("--status"))
+            {
+                return Task.FromResult(new WindowsDiagnosticProcessResult(-1, string.Empty, "Wsl/ERROR_SERVICE_DISABLED"));
+            }
             return Task.FromResult(new WindowsDiagnosticProcessResult(0, arguments.Contains("--networking-mode", StringComparer.Ordinal) ? WslNetworkMode : string.Empty, string.Empty));
         }
     }

@@ -971,6 +971,7 @@ internal static partial class LocalizationResources
             ["WindowsDiagnostic.Terminal.ProxyEnvironmentMissing"] = "Terminal proxy environment variables do not point to Clash#.",
             ["WindowsDiagnostic.MicrosoftStore.Ready"] = "Microsoft Store is allowed to access the local proxy.",
             ["WindowsDiagnostic.MicrosoftStore.LoopbackMissing"] = "Microsoft Store local proxy loopback exemption is not configured.",
+            ["WindowsDiagnostic.MicrosoftStore.Unavailable"] = "Microsoft Store is not installed for this user.",
             ["Settings.CheckStaleProxy.Title"] = "Check stale proxy on startup",
             ["Settings.CheckStaleProxy.Description"] = "Clear leftover system proxy settings that still point to Clash# when the app starts.",
             ["Settings.RestoreProxyOnExit.Title"] = "Restore system proxy on exit",

@@ -971,6 +971,7 @@ internal static partial class LocalizationResources
             ["WindowsDiagnostic.Terminal.ProxyEnvironmentMissing"] = "متغیرهای محیطی پروکسی پایانه به Clash# اشاره نمی‌کنند.",
             ["WindowsDiagnostic.MicrosoftStore.Ready"] = "Microsoft Store اجازه دسترسی به پروکسی محلی را دارد.",
             ["WindowsDiagnostic.MicrosoftStore.LoopbackMissing"] = "معافیت حلقه محلی پروکسی Microsoft Store پیکربندی نشده است.",
+            ["WindowsDiagnostic.MicrosoftStore.Unavailable"] = "Microsoft Store برای کاربر فعلی نصب نشده است.",
             ["Settings.CheckStaleProxy.Title"] = "بررسی پروکسی کهنه هنگام راه‌اندازی",
             ["Settings.CheckStaleProxy.Description"] = "هنگام اجرا، تنظیمات باقی‌ماندهٔ پروکسی سیستم را که هنوز به Clash# اشاره دارند پاک کنید.",
             ["Settings.RestoreProxyOnExit.Title"] = "بازگردانی پروکسی سیستم هنگام خروج",

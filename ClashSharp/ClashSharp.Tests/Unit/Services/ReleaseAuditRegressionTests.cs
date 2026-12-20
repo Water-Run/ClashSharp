@@ -184,6 +184,8 @@ public sealed class ReleaseAuditRegressionTests
 
     private sealed class ObservedSettings : IWindowsDiagnosticSettings
     {
+        public bool IsPackageRegistered(string packageFamilyName) => true;
+
         public bool IsDefaultWslVersionOne { get; set; }
         public NetworkStateSnapshot Network { get; set; } = new(ClashSharpMode.Standby, true, false, false, 19090, "observed");
         public Task<NetworkStateSnapshot> ReadNetworkAsync(CancellationToken cancellationToken)

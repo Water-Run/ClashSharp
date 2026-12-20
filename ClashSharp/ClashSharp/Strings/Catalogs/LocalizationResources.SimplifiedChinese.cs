@@ -971,6 +971,7 @@ internal static partial class LocalizationResources
             ["WindowsDiagnostic.Terminal.ProxyEnvironmentMissing"] = "终端代理环境变量未指向 Clash#。",
             ["WindowsDiagnostic.MicrosoftStore.Ready"] = "Microsoft Store 已允许访问本机代理。",
             ["WindowsDiagnostic.MicrosoftStore.LoopbackMissing"] = "Microsoft Store 未配置本机代理访问豁免。",
+            ["WindowsDiagnostic.MicrosoftStore.Unavailable"] = "当前用户未安装 Microsoft Store。",
             ["Settings.CheckStaleProxy.Title"] = "启动时检查代理残留",
             ["Settings.CheckStaleProxy.Description"] = "启动时清理仍指向 Clash# 的系统代理残留设置。",
             ["Settings.RestoreProxyOnExit.Title"] = "退出时还原系统代理",

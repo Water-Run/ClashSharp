@@ -74,18 +74,22 @@ internal sealed class SettingsDiagnosticsViewModel
             };
 
             _log.Append("Info", LogCategory, result.Message, result.Detail);
-            _notifications?.ReportOperation("Settings.WindowsNative.Title", result.IsHealthy
-                ? "Notification.Diagnostic.Completed" : "Application.UnexpectedError", !result.IsHealthy);
+            // A successful reset can deliberately restore an unconfigured baseline.
+            bool failed = action == DiagnosticActionApply && !result.IsHealthy
+                || result.MessageResourceKey == "Diagnostic.Failed.Diagnose";
+            _notifications?.ReportOperation("Settings.WindowsNative.Title", failed
+                ? result.MessageResourceKey ?? "Diagnostic.Failed.Apply" : "Notification.Diagnostic.Completed", failed);
             return new SettingsDiagnosticStatus(result.Target, result.Message) { MessageResourceKey = result.MessageResourceKey };
         }
         catch (Exception exception) when (
             exception is InvalidOperationException or OperationCanceledException or UnauthorizedAccessException
+                or System.IO.IOException or System.IO.InvalidDataException or System.ComponentModel.Win32Exception
             && !ExceptionGraphClassifier.IsProcessFatal(exception)
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
             string key = GetFailureMessageKey(action);
             string message = _getString(key);
-            _log.Append("Warning", LogCategory, message, exception.Message);
+            _log.Append("Warning", LogCategory, message, exception.GetType().Name);
             _notifications?.ReportOperation("Settings.WindowsNative.Title", key, true);
             return new SettingsDiagnosticStatus(target, message) { MessageResourceKey = key };
         }
