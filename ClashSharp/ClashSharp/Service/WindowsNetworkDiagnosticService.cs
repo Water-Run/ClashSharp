@@ -208,7 +208,7 @@ public sealed partial class WindowsNetworkDiagnosticService
     }
 
     /// <summary>Runs in the registered package before Setup removes LocalState, without starting the application host.</summary>
-    internal static Task RestoreForUninstallAsync(CancellationToken cancellationToken) =>
+    internal static Task RestoreUserNetworkForRemovalAsync(CancellationToken cancellationToken) =>
         WindowsNetworkDiagnosticServiceFactory.CreateDefault().RestoreOwnedChangesAsync(cancellationToken);
 
     private async Task RestoreOwnedChangesAsync(CancellationToken cancellationToken)

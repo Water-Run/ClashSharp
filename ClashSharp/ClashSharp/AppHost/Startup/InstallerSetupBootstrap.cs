@@ -25,7 +25,7 @@ internal static class InstallerSetupBootstrap
             if (values.TryGetValue(InstallationSetupProtocol.RemovalRequestKey, out object? removal)
                 && Equals(removal, arguments[1]))
             {
-                await WindowsNetworkDiagnosticService.RestoreForUninstallAsync(cancellationToken);
+                await WindowsNetworkDiagnosticService.RestoreUserNetworkForRemovalAsync(cancellationToken);
                 if (!values.TryGetValue(InstallationSetupProtocol.RemovalRequestKey, out object? currentRemoval)
                     || !Equals(currentRemoval, removal)) { return 2; }
                 values[InstallationSetupProtocol.RemovalReceiptKey] = arguments[1];
