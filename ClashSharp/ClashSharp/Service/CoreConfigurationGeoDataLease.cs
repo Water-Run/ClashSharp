@@ -20,6 +20,11 @@ internal sealed class CoreConfigurationGeoDataLease : IDisposable
 {
     private const long MaximumAssetBytes = 256L * 1024 * 1024;
     private static readonly string[] AssetNames = ["Country.mmdb", "GeoIP.dat", "GeoSite.dat", "ASN.mmdb"];
+
+    /// <summary>Identifies the fixed runtime cache files, but not user files with the same leaf name in subdirectories.</summary>
+    internal static bool IsRootCache(string relativePath) =>
+        AssetNames.Contains(relativePath, StringComparer.OrdinalIgnoreCase);
+
     private static readonly ProfileOperationGate DirectoryGate = new();
     private static readonly JsonSerializerOptions ManifestOptions = new(JsonSerializerDefaults.Web)
     {

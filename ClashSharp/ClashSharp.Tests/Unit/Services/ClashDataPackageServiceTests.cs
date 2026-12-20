@@ -203,15 +203,59 @@ public sealed partial class ClashDataPackageServiceTests
         Assert.Empty(Directory.GetFiles(directory.Path, "*.staging.*"));
     }
 
-    /// <summary>Verifies importing an older backup cannot replace an active core cache.</summary>
     [Fact]
-    public async Task ImportAsync_WithLegacyCacheEntry_PreservesLockedRuntimeCache()
+    public async Task FullBackup_AfterRealGeoDataStaging_OmitsCachesAndQuarantinedFilesButIncludesProfileInputs()
+    {
+        using TemporaryDirectory directory = new();
+        string core = Path.Combine(directory.Path, "mihomo");
+        string bundled = Path.Combine(AppContext.BaseDirectory, "Binaries", "GeoData");
+        string providers = Directory.CreateDirectory(Path.Combine(core, "providers")).FullName;
+        foreach (string name in new[] { "Country.mmdb", "GeoIP.dat", "GeoSite.dat", "ASN.mmdb" })
+        {
+            File.Copy(Path.Combine(bundled, name), Path.Combine(core, name));
+        }
+        await File.WriteAllTextAsync(Path.Combine(core, "config.yaml.unverified.old"), "private runtime");
+        await File.WriteAllTextAsync(Path.Combine(providers, "GeoIP.dat"), "user-supplied file");
+        await File.WriteAllTextAsync(Path.Combine(directory.Path, "ProfileCatalog.json"), "catalog");
+        string package = Path.Combine(directory.Path, "backup.xml");
+        ClashDataPackageService service = new(new FakeClashDataPackageSettings(), directory.Path);
+
+        await service.ExportAsync(package, ClashDataPackageScope.SettingsAndProxyConfiguration, default);
+
+        Assert.Equal(["mihomo/providers/GeoIP.dat", "ProfileCatalog.json"],
+            LoadExportedRelativePaths(package).Order(StringComparer.OrdinalIgnoreCase).ToArray());
+        Assert.True(new FileInfo(package).Length is > 0 and < 65536);
+    }
+
+    [Fact]
+    public async Task FullBackup_OversizedUserInputStillFailsAndLeavesThePreviousBackupIntact()
+    {
+        using TemporaryDirectory directory = new();
+        string providers = Directory.CreateDirectory(Path.Combine(directory.Path, "mihomo", "providers")).FullName;
+        using (FileStream large = File.Create(Path.Combine(providers, "GeoIP.dat"))) { large.SetLength(16 * 1024 * 1024 + 1); }
+        string package = Path.Combine(directory.Path, "backup.xml");
+        await File.WriteAllTextAsync(package, "previous");
+        ClashDataPackageService service = new(new FakeClashDataPackageSettings(), directory.Path);
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            service.ExportAsync(package, ClashDataPackageScope.SettingsAndProxyConfiguration, default));
+        Assert.Equal("previous", await File.ReadAllTextAsync(package));
+    }
+
+    /// <summary>Verifies importing an older backup cannot replace an active core cache.</summary>
+    [Theory]
+    [InlineData("cache.db")]
+    [InlineData("GEOIP.DAT")]
+    [InlineData("GeoSite.dat")]
+    [InlineData("Country.mmdb")]
+    [InlineData("ASN.mmdb")]
+    [InlineData("config.yaml.unverified.old")]
+    public async Task ImportAsync_WithLegacyCacheEntry_PreservesLockedRuntimeCache(string name)
     {
         using MutationAdmissionLease lease = await PackageTestOperations.AcquireLeaseAsync();
         using TemporaryDirectory directory = new();
         string coreDirectory = Path.Combine(directory.Path, "mihomo");
         Directory.CreateDirectory(coreDirectory);
-        string cachePath = Path.Combine(coreDirectory, "cache.db");
+        string cachePath = Path.Combine(coreDirectory, name);
         await File.WriteAllTextAsync(cachePath, "active cache");
         using FileStream liveCache = new(cachePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         string packagePath = Path.Combine(directory.Path, "legacy-cache.xml");
@@ -221,7 +265,7 @@ public sealed partial class ClashDataPackageServiceTests
             new XAttribute("Scope", ClashDataPackageScope.SettingsAndProxyConfiguration.ToString()),
             new XElement("Settings"),
             new XElement("Files", new XElement("File",
-                new XAttribute("Path", "mihomo/cache.db"),
+                new XAttribute("Path", "mihomo/" + name),
                 Convert.ToBase64String(Encoding.UTF8.GetBytes("stale cache"))))));
         await File.WriteAllTextAsync(packagePath, package.ToString(SaveOptions.DisableFormatting));
         ClashDataPackageService service = new(new FakeClashDataPackageSettings(), directory.Path);

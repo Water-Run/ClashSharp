@@ -1,6 +1,6 @@
 # ClashSharp 开发文档
 
-当前 1.0.0 的[发布前检验](reviews/2026-12-20-pre-release-validation.md)对应产品提交 `36edaed6`。全量 CI 共 14,225 项通过，零失败、零跳过。蓝机已安装长期签名包，Windows 11 沙盒已验证四个离线场景及联网订阅、代理冲突与故障恢复。仍为 Unreleased，真实 WSL 发行版与商店下载、实体设备交互和长期运行边界见报告。
+1.0.0 尚未公开发布。请先看[发布前检验](reviews/2026-12-20-pre-release-validation.md)中的候选身份、实测范围和剩余手验项。多次试装沿用同一版本号，请按提交和 SHA-256 区分安装包。追加的原生备份测试发现 GeoData 缓存超过导出上限，更新后的导入与导出会跳过运行缓存，保留用户配置和提供者文件。
 
 内核沿用 12 月 19 日的安全更新，历史签名包仅用于匹配维护。可用 `gh workflow run release-preflight.yml --ref main -f security_only=true` 独立扫描内核。分阶段记录见[开发执行账本](reviews/1.0.0-execution-ledger.md)。
 

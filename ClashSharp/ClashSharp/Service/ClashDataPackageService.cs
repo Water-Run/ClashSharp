@@ -745,8 +745,13 @@ internal sealed partial class ClashDataPackageService
     {
         string root = Path.GetFullPath(Path.Combine(_localDataDirectory, MihomoDirectoryName));
         string normalized = Path.GetFullPath(path);
-        return normalized.StartsWith(EnsureTrailingSeparator(root), StringComparison.OrdinalIgnoreCase)
-            && !ClashSharp.Data.MihomoUserFilePolicy.IsPortableRelativePath(Path.GetRelativePath(root, normalized));
+        if (!normalized.StartsWith(EnsureTrailingSeparator(root), StringComparison.OrdinalIgnoreCase)) { return false; }
+        string relative = Path.GetRelativePath(root, normalized);
+        // Runtime validation populates the four bundled GeoData caches even on a clean
+        // install. GeoIP.dat alone exceeds the portable entry budget. Keep local caches
+        // in place and never read them into a backup or replace them from an old export.
+        return CoreConfigurationGeoDataLease.IsRootCache(relative)
+            || !ClashSharp.Data.MihomoUserFilePolicy.IsPortableRelativePath(relative);
     }
 
     private static string EnsureTrailingSeparator(string path)

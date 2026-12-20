@@ -29,6 +29,7 @@ public static class MihomoUserFilePolicy
         }
 
         return parts.Length != 1 || !(file.Equals("config.yaml", StringComparison.OrdinalIgnoreCase)
+            || file.StartsWith("config.yaml.unverified.", StringComparison.OrdinalIgnoreCase)
             || file.Equals("config.runtime-state.json", StringComparison.OrdinalIgnoreCase)
             || file.Equals("cache.db", StringComparison.OrdinalIgnoreCase)
             || file.StartsWith("cache.db-", StringComparison.OrdinalIgnoreCase));
