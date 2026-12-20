@@ -810,6 +810,9 @@ public sealed class NetworkSettingsRuntimeTests
 
     private sealed class ProxyRegistry : Host.Service.IWindowsProxyRegistryStore
     {
+        public void SetManualProxyEnabled(string expectedServer, bool enabled) =>
+            throw new InvalidOperationException("Changing a mode cannot disable an external manual proxy.");
+
         public Host.Service.WindowsProxyRegistrySnapshot Current { get; set; } = new(new(true, 0),
             new(false, null, Host.Service.WindowsProxyStringKind.None), new(false, null, Host.Service.WindowsProxyStringKind.None),
             new(false, null, Host.Service.WindowsProxyStringKind.None));

@@ -362,7 +362,7 @@ internal sealed class ApplicationActionService : IApplicationActionDispatcher
     }
 
     /// <summary>Disables an explicitly confirmed conflicting Windows proxy through durable mutation.</summary>
-    public async Task DisableWindowsProxyAsync(CancellationToken cancellationToken)
+    public async Task DisableWindowsProxyAsync(string confirmedServer, CancellationToken cancellationToken)
     {
         MutationResult<NetworkTransitionResult> mutation = await _networkMaintenance
             .ApplyAsync(
@@ -372,7 +372,8 @@ internal sealed class ApplicationActionService : IApplicationActionDispatcher
                     return NetworkIntent.DisableConflictingProxy(
                         preferences.Desired[SettingsRegistry.Keys.CurrentMode].Value.Get<ClashSharpMode>(),
                         preferences.Desired[SettingsRegistry.Keys.TransparentProxyEnabled].Value.Get<bool>(),
-                        preferences.Desired[SettingsRegistry.Keys.MixedPort].Value.Get<int>());
+                        preferences.Desired[SettingsRegistry.Keys.MixedPort].Value.Get<int>(),
+                        confirmedServer);
                 },
                 cancellationToken)
             .ConfigureAwait(false);

@@ -183,8 +183,8 @@ internal sealed class DefaultStartupConflictEnvironment : IStartupConflictEnviro
         return exception is InvalidOperationException or Win32Exception or UnauthorizedAccessException;
     }
 
-    public Task DisableWindowsProxyAsync(CancellationToken cancellationToken)
+    public Task DisableWindowsProxyAsync(string confirmedServer, CancellationToken cancellationToken)
     {
-        return ApplicationActionService.Instance.DisableWindowsProxyAsync(cancellationToken);
+        return ApplicationActionService.Instance.DisableWindowsProxyAsync(confirmedServer, cancellationToken);
     }
 }

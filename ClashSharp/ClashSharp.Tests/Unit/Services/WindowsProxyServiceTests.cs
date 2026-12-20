@@ -5,6 +5,56 @@ namespace ClashSharp.Tests.Unit.Services;
 /// <summary>Unit tests for full WinINet baseline and ownership semantics.</summary>
 public sealed class WindowsProxyServiceTests
 {
+    [Fact]
+    public void ConfirmedExternalRepairAndCompensation_OnlyChangeTheSwitchWithoutClaimingOwnership()
+    {
+        const string server = "127.0.0.1:18080";
+        WindowsProxyRegistrySnapshot initial = Snapshot(true, server, "<local>;corp.example", "https://example.test/proxy.pac");
+        FakeWindowsProxyRegistryStore registry = new(initial);
+        FakeWindowsProxyMutationJournalStore journal = new();
+        WindowsProxyService service = new(registry, journal);
+
+        service.DisableProxy();
+        Assert.Equal(initial, registry.Current);
+        service.SetConfirmedManualProxyEnabled(server, enabled: false);
+        Assert.Equal(initial with { ProxyEnable = new(true, 0) }, registry.Current);
+        Assert.Null(journal.Read());
+
+        service.SetConfirmedManualProxyEnabled(server, enabled: true);
+        Assert.Equal(initial, registry.Current);
+        Assert.Null(journal.Read());
+        Assert.Equal(2, registry.SwitchWrites);
+        Assert.Equal(0, registry.WriteCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConfirmedExternalRepairOrCompensation_RejectsReplacementProxy(bool enabled)
+    {
+        WindowsProxyRegistrySnapshot initial = Snapshot(!enabled, "127.0.0.1:18081", null, null);
+        FakeWindowsProxyRegistryStore registry = new(initial);
+        WindowsProxyService service = new(registry, new FakeWindowsProxyMutationJournalStore());
+        Assert.Throws<InvalidOperationException>(() =>
+            service.SetConfirmedManualProxyEnabled("127.0.0.1:18080", enabled));
+        Assert.Equal(initial, registry.Current);
+        Assert.Equal(0, registry.SwitchWrites);
+    }
+
+    [Fact]
+    public void ConfirmedExternalRepair_RefusesAnOwnedProxy()
+    {
+        FakeWindowsProxyRegistryStore registry = new(Snapshot(false, null, null, null));
+        FakeWindowsProxyMutationJournalStore journal = new();
+        WindowsProxyService service = new(registry, journal);
+        service.EnableProxy("127.0.0.1:10000");
+        Assert.Throws<InvalidOperationException>(() =>
+            service.SetConfirmedManualProxyEnabled("127.0.0.1:10000", enabled: false));
+        Assert.NotNull(journal.Read());
+        Assert.True(service.GetCurrentState().IsEnabled);
+        Assert.Equal(0, registry.SwitchWrites);
+    }
+
     /// <summary>
     /// Every loopback form and every dotless local name must match the written exception list under WinINet's own
     /// matching rules, so no client that honors the list sends a local service to the proxy.
@@ -413,6 +463,15 @@ public sealed class WindowsProxyServiceTests
         public bool FailNextWritePartially { get; set; }
 
         public int WriteCount { get; private set; }
+
+        public int SwitchWrites { get; private set; }
+
+        public void SetManualProxyEnabled(string expectedServer, bool enabled)
+        {
+            Assert.Equal(expectedServer, Current.ProxyServer.Value);
+            SwitchWrites++;
+            Current = Current with { ProxyEnable = new(true, enabled ? 1 : 0) };
+        }
 
         public WindowsProxyRegistrySnapshot Read()
         {

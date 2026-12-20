@@ -23,7 +23,7 @@ internal interface IStartupConflictEnvironment
         StartupConflictProcess process,
         CancellationToken cancellationToken);
 
-    Task DisableWindowsProxyAsync(CancellationToken cancellationToken);
+    Task DisableWindowsProxyAsync(string confirmedServer, CancellationToken cancellationToken);
 }
 
 /// <summary>Detects startup conflicts and exposes repair actions for each issue.</summary>
@@ -126,7 +126,7 @@ internal sealed class StartupConflictDetectionService
                 _getString("StartupConflict.Proxy.Title"),
                 string.Format(CultureInfo.CurrentCulture, _getString("StartupConflict.Proxy.Description"), proxyState.ProxyServer, mixedPort),
                 _getString("StartupConflict.Proxy.Repair"),
-                DisableWindowsProxyAsync)
+                token => DisableWindowsProxyAsync(proxyState, token))
             {
                 DiagnosticCode = "route.system_proxy_mismatch",
                 TitleSource = new("StartupConflict.Proxy.Title"),
@@ -185,19 +185,34 @@ internal sealed class StartupConflictDetectionService
         }
     }
 
-    private async Task<StartupConflictRepairResult> DisableWindowsProxyAsync(CancellationToken cancellationToken)
+    private async Task<StartupConflictRepairResult> DisableWindowsProxyAsync(
+        WindowsProxyState confirmed, CancellationToken cancellationToken)
     {
         try
         {
-            await _environment.DisableWindowsProxyAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_environment.GetWindowsProxyState() != confirmed)
+            {
+                return RepairFailed();
+            }
+
+            await _environment.DisableWindowsProxyAsync(confirmed.ProxyServer, cancellationToken);
+            if (_environment.GetWindowsProxyState().IsEnabled)
+            {
+                return RepairFailed();
+            }
+
             return new StartupConflictRepairResult(true, _getString("StartupConflict.Proxy.RepairSucceeded"))
             { MessageSource = new("StartupConflict.Proxy.RepairSucceeded") };
         }
-        catch (Exception exception) when (exception is InvalidOperationException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is InvalidOperationException or UnauthorizedAccessException
+            or Win32Exception or System.IO.IOException or System.IO.InvalidDataException)
         {
-            return new StartupConflictRepairResult(false, _getString("StartupConflict.Status.Failed"))
-            { MessageSource = new("StartupConflict.Status.Failed") };
+            return RepairFailed();
         }
+
+        StartupConflictRepairResult RepairFailed() => new(false, _getString("StartupConflict.Status.Failed"))
+        { MessageSource = new("StartupConflict.Status.Failed") };
     }
 
     private static bool ProxyUsesTargetPort(string proxyServer, int mixedPort)

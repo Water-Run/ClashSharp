@@ -19,7 +19,7 @@ public sealed class NetworkMutationConcurrencyTests
         Task<MutationResult<NetworkTransitionResult>> operation = maintenance.ApplyAsync(() =>
         {
             captured = true;
-            return NetworkIntent.DisableConflictingProxy(ClashSharpMode.Disabled, false, port);
+            return NetworkIntent.DisableConflictingProxy(ClashSharpMode.Disabled, false, port, "127.0.0.1:8080");
         }, CancellationToken.None);
         Assert.False(captured);
         Assert.False(operation.IsCompleted);
@@ -94,7 +94,7 @@ public sealed class NetworkMutationConcurrencyTests
         fixture.Adapter.CleanupException = new IOException("cleanup unavailable");
         NetworkMaintenanceCoordinator maintenance = new(fixture.Network, fixture.Barrier);
 
-        var result = await maintenance.ApplyAsync(() => NetworkIntent.DisableConflictingProxy(ClashSharpMode.Disabled, false, 7890), CancellationToken.None);
+        var result = await maintenance.ApplyAsync(() => NetworkIntent.DisableConflictingProxy(ClashSharpMode.Disabled, false, 7890, "127.0.0.1:8080"), CancellationToken.None);
 
         Assert.Equal(MutationOutcome.CommittedRecoveryRequired, result.Outcome);
         Assert.Equal(MutationAdmissionState.RecoveryOnly, fixture.Barrier.State);

@@ -395,6 +395,9 @@ public sealed class WatchdogOwnershipRestoreContractTests
 
     private sealed class FakeRegistryStore(Snapshot initial) : IRegistryStore
     {
+        public void SetManualProxyEnabled(string expectedServer, bool enabled) =>
+            throw new InvalidOperationException("The watchdog cannot change an external manual proxy.");
+
         internal Snapshot Current { get; private set; } = initial;
 
         internal int Reads { get; private set; }

@@ -46,6 +46,8 @@ internal interface IWindowsProxyRegistryStore
     WindowsProxyRegistrySnapshot Read();
 
     void Write(WindowsProxyRegistrySnapshot snapshot);
+
+    void SetManualProxyEnabled(string expectedServer, bool enabled);
 }
 
 /// <summary>Durable baseline, prior applied tuple, and optional pending tuple.</summary>
@@ -213,6 +215,20 @@ internal sealed class WindowsProxyRegistryStore(Action notifySettingsChanged) : 
         WriteString(key, ProxyServerValueName, snapshot.ProxyServer);
         WriteString(key, ProxyOverrideValueName, snapshot.ProxyOverride);
         WriteString(key, AutoConfigUrlValueName, snapshot.AutoConfigUrl);
+        _notifySettingsChanged();
+    }
+
+    public void SetManualProxyEnabled(string expectedServer, bool enabled)
+    {
+        using RegistryKey key = OpenInternetSettingsKey(writable: true);
+        WindowsProxyDwordValue flag = ReadDword(key, ProxyEnableValueName);
+        if (!flag.Exists || (flag.Value != 0) == enabled
+            || !string.Equals(ReadString(key, ProxyServerValueName).Value ?? string.Empty, expectedServer, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("The manual proxy changed before the switch could be written.");
+        }
+
+        WriteDword(key, ProxyEnableValueName, new WindowsProxyDwordValue(true, enabled ? 1 : 0));
         _notifySettingsChanged();
     }
 

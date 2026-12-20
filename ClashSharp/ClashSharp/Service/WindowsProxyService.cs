@@ -183,6 +183,30 @@ public sealed class WindowsProxyService
         }
     }
 
+    /// <summary>Changes only the manual switch for an explicitly confirmed external proxy or its compensation.</summary>
+    internal void SetConfirmedManualProxyEnabled(string confirmedServer, bool enabled)
+    {
+        ArgumentNullException.ThrowIfNull(confirmedServer);
+        lock (_syncLock)
+        {
+            if (_mutationJournal.Read() is not null)
+            {
+                throw new InvalidOperationException("An owned proxy must be released through its original journal.");
+            }
+
+            WindowsProxyState current = GetCurrentState();
+            if (!string.Equals(current.ProxyServer, confirmedServer, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("The confirmed manual proxy has changed.");
+            }
+
+            if (current.IsEnabled != enabled)
+            {
+                _registry.SetManualProxyEnabled(confirmedServer, enabled);
+            }
+        }
+    }
+
     /// <summary>Releases Clash#-owned WinINet fields and restores their captured baseline values.</summary>
     /// <exception cref="InvalidOperationException">The Windows Internet Settings registry key cannot be opened.</exception>
     /// <exception cref="Win32Exception">Windows rejects the proxy change notification.</exception>

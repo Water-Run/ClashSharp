@@ -232,6 +232,9 @@ public sealed class RecoveryWatchdogStartupFailureTests
 
     private sealed class Registry : ProxyRegistry
     {
+        public void SetManualProxyEnabled(string expectedServer, bool enabled) =>
+            throw new InvalidOperationException("Recovery cannot change an external manual proxy.");
+
         public Snapshot Current { get; set; } = new(new Dword(true, 0), new(false, null, StringKind.None), new(false, null, StringKind.None), new(false, null, StringKind.None));
         public int Writes { get; private set; }
         public Snapshot Read() => Current;

@@ -247,6 +247,15 @@ internal sealed class LegacyNetworkStateAdapter : INetworkStateAdapter, INetwork
         _ = RequirePlanDataGeneration(plan);
         LegacyNetworkPlanPersistence.PersistedNetworkPlan persisted =
             LegacyNetworkPlanPersistence.Deserialize(plan.CompensationData);
+        if (IsConfirmedManualRepair(persisted))
+        {
+            // Compensating an external switch must not claim ownership or replace PAC and bypass settings.
+            await RunLegacyAsync(
+                () => _windowsProxy.SetConfirmedManualProxyEnabled(persisted.BaselineProxyServer, enabled: true),
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         if (plan.Intent.Kind is not (NetworkIntentKind.StartupProxyRecovery
             or NetworkIntentKind.ProxyConflictRepair))
         {
@@ -287,12 +296,21 @@ internal sealed class LegacyNetworkStateAdapter : INetworkStateAdapter, INetwork
         return Task.CompletedTask;
     }
 
+    private static bool IsConfirmedManualRepair(LegacyNetworkPlanPersistence.PersistedNetworkPlan plan) =>
+        plan.Intent.Kind == NetworkIntentKind.ProxyConflictRepair
+        && plan.Intent.ConfirmedProxyServer is not null
+        && plan.Intent.ConfirmedProxyServer == plan.BaselineProxyServer
+        && plan.Baseline.SystemProxyEnabled && !plan.Desired.SystemProxyEnabled;
+
     private void ApplyProxyRecovery(NetworkPlan plan)
     {
         LegacyNetworkPlanPersistence.PersistedNetworkPlan persisted =
             LegacyNetworkPlanPersistence.Deserialize(plan.CompensationData);
         switch (plan.Intent.Kind)
         {
+            case NetworkIntentKind.ProxyConflictRepair when IsConfirmedManualRepair(persisted):
+                _windowsProxy.SetConfirmedManualProxyEnabled(persisted.BaselineProxyServer, enabled: false);
+                break;
             case NetworkIntentKind.StartupProxyRecovery:
             case NetworkIntentKind.ProxyConflictRepair:
                 if (ShouldReleaseProxy(
@@ -360,7 +378,18 @@ internal sealed class LegacyNetworkStateAdapter : INetworkStateAdapter, INetwork
         ObservedNetworkState observed,
         bool useTransparentProxy)
     {
-        if (intent.Kind is NetworkIntentKind.StartupProxyRecovery or NetworkIntentKind.ProxyConflictRepair)
+        if (intent.Kind == NetworkIntentKind.ProxyConflictRepair)
+        {
+            if (!observed.Snapshot.SystemProxyEnabled || intent.ConfirmedProxyServer != observed.ProxyServer
+                || _windowsProxy.ObserveOwnership().Journal is not null)
+            {
+                throw new InvalidOperationException("The confirmed manual proxy is no longer available for repair.");
+            }
+
+            return new WindowsProxyState(false, observed.ProxyServer);
+        }
+
+        if (intent.Kind == NetworkIntentKind.StartupProxyRecovery)
         {
             WindowsProxyState current = new(observed.Snapshot.SystemProxyEnabled, observed.ProxyServer);
             return ShouldReleaseProxy(intent, current) ? _windowsProxy.PreviewDisabledState() : current;

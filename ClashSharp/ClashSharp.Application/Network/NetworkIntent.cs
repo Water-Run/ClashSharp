@@ -29,6 +29,9 @@ public sealed record NetworkIntent(
     bool TransparentProxyEnabled,
     int MixedPort)
 {
+    /// <summary>Exact manual server shown by the conflict dialog. Only an explicit repair carries it.</summary>
+    public string? ConfirmedProxyServer { get; init; }
+
     /// <summary>Creates a validated takeover-mode transition.</summary>
     /// <param name="mode">Desired supported takeover mode.</param>
     /// <param name="transparentProxyEnabled">Whether TUN transparent proxy is desired.</param>
@@ -63,15 +66,20 @@ public sealed record NetworkIntent(
     public static NetworkIntent DisableConflictingProxy(
         ClashSharpMode currentMode,
         bool transparentProxyEnabled,
-        int mixedPort)
+        int mixedPort,
+        string confirmedServer)
     {
+        ArgumentNullException.ThrowIfNull(confirmedServer);
         ValidateMode(currentMode);
         ValidatePort(mixedPort);
         return new NetworkIntent(
             NetworkIntentKind.ProxyConflictRepair,
             currentMode,
             transparentProxyEnabled,
-            mixedPort);
+            mixedPort)
+        {
+            ConfirmedProxyServer = confirmedServer,
+        };
     }
 
     /// <summary>Creates a validated process-shutdown network policy intent.</summary>

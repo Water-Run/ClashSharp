@@ -7,6 +7,29 @@ namespace ClashSharp.Tests.Unit.Services;
 /// <summary>Tests startup conflict detection and repair routing.</summary>
 public sealed class StartupConflictDetectionServiceTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProxyRepair_RejectsAStaleDialogOrIgnoredWrite(bool replaceBeforeClick)
+    {
+        FakeStartupConflictEnvironment environment = new()
+        {
+            ProxyState = new WindowsProxyState(true, "127.0.0.1:18080"),
+            IgnoreProxyWrite = true,
+        };
+        StartupConflictIssue issue = Assert.Single(new StartupConflictDetectionService(environment).CheckConflicts(10000));
+        if (replaceBeforeClick)
+        {
+            environment.ProxyState = new WindowsProxyState(true, "127.0.0.1:18081");
+        }
+
+        StartupConflictRepairResult result = await issue.RepairAsync(CancellationToken.None);
+        Assert.False(result.Succeeded);
+        Assert.Equal("StartupConflict.Status.Failed", result.Message);
+        Assert.Equal(!replaceBeforeClick, environment.ProxyDisabled);
+        Assert.True(environment.ProxyState.IsEnabled);
+    }
+
     [Fact]
     public async Task PortRecheck_AfterExternalOwnerReleasesPort_ReportsFreshStateWithoutTerminatingProcesses()
     {
@@ -372,7 +395,9 @@ public sealed class StartupConflictDetectionServiceTests
 
         public int PortProbeCount { get; private set; }
 
-        public WindowsProxyState ProxyState { get; init; } = new(false, string.Empty);
+        public WindowsProxyState ProxyState { get; set; } = new(false, string.Empty);
+
+        public bool IgnoreProxyWrite { get; init; }
 
         public List<int> TerminatedProcessIds { get; } = [];
 
@@ -418,7 +443,7 @@ public sealed class StartupConflictDetectionServiceTests
             return Task.CompletedTask;
         }
 
-        public Task DisableWindowsProxyAsync(CancellationToken cancellationToken)
+        public Task DisableWindowsProxyAsync(string confirmedServer, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (DisableProxyException is not null)
@@ -427,6 +452,11 @@ public sealed class StartupConflictDetectionServiceTests
             }
 
             ProxyDisabled = true;
+            Assert.Equal(ProxyState.ProxyServer, confirmedServer);
+            if (!IgnoreProxyWrite)
+            {
+                ProxyState = ProxyState with { IsEnabled = false };
+            }
             return Task.CompletedTask;
         }
     }
