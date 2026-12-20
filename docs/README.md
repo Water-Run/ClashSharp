@@ -1,6 +1,8 @@
 # ClashSharp 开发文档
 
-当前 1.0.0 源码（`783d8f34`）已用 `go1.27.5` 重编内置 Mihomo 并将 `github.com/gobwas/ws` 更新至 1.6.0（修复 `GO-2026-7150`），历史签名包应停止分发。GitHub `release` 保护环境、发布预检（`50493753046`）、定期安全审计（`50493756674`）、Linux x86_64 离线交叉编译（`50493759875`）、同签名 `1.0.0.0 → 1.0.0.1` 沙盒原地升级（`50493763067`）、完整四场景 Windows Sandbox 与服务 ACL 实测，以及全量 CI（`50496521296`，14,173/14,173 通过）与 CodeQL（`50496521327`）均已通过；待维护者完成最终真机体验验收后定版发布。源码迭代可用 `gh workflow run release-preflight.yml --ref main -f security_only=true` 独立扫描内核。构建与验收记录见[开发执行账本](reviews/1.0.0-execution-ledger.md)。
+当前 1.0.0 的[发布前检验](reviews/2026-12-20-pre-release-validation.md)对应产品提交 `36edaed6`。全量 CI 共 14,225 项通过，零失败、零跳过。蓝机已安装长期签名包，Windows 11 沙盒已验证四个离线场景及联网订阅、代理冲突与故障恢复。仍为 Unreleased，真实 WSL 发行版与商店下载、实体设备交互和长期运行边界见报告。
+
+内核沿用 12 月 19 日的安全更新，历史签名包仅用于匹配维护。可用 `gh workflow run release-preflight.yml --ref main -f security_only=true` 独立扫描内核。分阶段记录见[开发执行账本](reviews/1.0.0-execution-ledger.md)。
 
 | 入口 | 用途 |
 | --- | --- |

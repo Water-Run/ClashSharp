@@ -4,6 +4,8 @@
 
 The architecture stabilization design and its audit traceability table are normative. A row becomes `Closed` only when its regression or manual evidence, closure commit, reviewer, and closure date are all recorded. `—` means evidence does not yet exist; it is never a substitute for closure proof.
 
+The [2026-12-20 acceptance report](../reviews/2026-12-20-pre-release-validation.md) adds installed-package evidence for the eight dashboard switches, Settings, proxy selection, 200% text sizing, high contrast, repair and upgrade. It identifies the tested build for each scenario. Physical input, Narrator speech, a live WSL distribution, Store downloads and a public-version upgrade still need separate verification.
+
 | ID | Severity | Owner | Status | Plan task | Evidence | Closure commit | Reviewer | Closure date |
 |---|---|---|---|---|---|---|---|---|
 | P1-01 | P1 | Application | Evidence Pending | Phases 02 and 03 | `ApplicationStartupContractTests`; `SecondaryInstanceIsolationTests` (10 repeated real two-process runs); `docs/architecture/evidence/phase-02-apphost-startup.md`; `docs/architecture/evidence/phase-03-mutation-network-lifetime.md`; 2026-12-10 reconciliation: packaged real-app launches are recorded in the execution ledger (M5a Windows 11 Sandbox package install and 30 s main-window check on 2026-09-07; Server Desktop install, normal startup steps and stable window on 2026-09-12; the pinned self-signed formal package installed and launched from the completion page on 2026-11-15) | — | structured self-review | — |

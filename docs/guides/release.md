@@ -8,7 +8,7 @@
 
 1. `main` 上待发布提交的[完整 CI](https://github.com/Water-Run/ClashSharp/actions/workflows/ci.yml) 通过，[CodeQL](https://github.com/Water-Run/ClashSharp/actions/workflows/codeql.yml) 和[定期安全审计](https://github.com/Water-Run/ClashSharp/actions/workflows/security-audit.yml) 没有未处理的结果。
 2. 单独扫描内置内核：`gh workflow run release-preflight.yml --ref main -f security_only=true`，等待运行通过。
-3. [暂停检查点](../reviews/2026-12-10-pause-checkpoint-and-gaps.md)中需要真机验收的项目已在用长期签名身份构建的包上完成，结果记入[执行账本](../reviews/1.0.0-execution-ledger.md)。
+3. 对照[发布前检验](../reviews/2026-12-20-pre-release-validation.md)及[暂停检查点](../reviews/2026-12-10-pause-checkpoint-and-gaps.md)，用长期签名身份构建的包完成剩余真机验收，结果记入[执行账本](../reviews/1.0.0-execution-ledger.md)。
 
 ## 2. 定版
 
@@ -59,7 +59,9 @@
 ./Tools/New-ReleaseBundle.ps1 -OutputDirectory D:\release\x.y.z-draft -PublishDraft
 ```
 
-脚本另外核对构建提交已在远端 `main` 上、标签 `vx.y.z` 和同名 Release 都不存在，然后用 GitHub CLI 创建草稿 Release，上传 ZIP 和 `SHA256SUMS.txt`，草稿在发布时才在构建提交上创建标签。
+脚本另外核对构建提交已在远端 `main` 上。查询标签必须明确返回 404，还要成功读完当前账号可见的发行列表并排除同标签草稿。权限、网络或限流错误会中止创建。通过后，GitHub CLI 创建草稿 Release 并上传 ZIP 和 `SHA256SUMS.txt`，发布时才在构建提交上创建标签。
+
+单独运行 `./eng/Test-ReleaseNotesContract.ps1` 可离线模拟发布前检查、草稿参数和错误分支，不需要 GitHub 凭据，也不会提交任何发布请求。
 
 在网页上核对草稿的说明、资产和目标提交后，手动点击发布。发布后，按 [SECURITY.md](../../SECURITY.md#verifying-a-download) 的步骤下载一次资产，核对摘要和签名者。
 
