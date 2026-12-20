@@ -10,6 +10,58 @@ public sealed class StartupConflictDetectionServiceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task RunningCore_ExcludesOnlyItsOwnProcessAndItsExactListener(bool serviceOwned)
+    {
+        FakeStartupConflictEnvironment environment = new()
+        {
+            Owners = serviceOwned ? new(null, 40, true) : new(40, null, true),
+            Processes = [new StartupConflictProcess(40, "mihomo")],
+            ListenerPid = 40,
+            IsPortInUse = true,
+        };
+        StartupConflictDetectionService detector = new(environment);
+        Assert.Empty(await detector.CheckConflictsAsync(10000, CancellationToken.None));
+
+        environment.ListenerPid = 41;
+        StartupConflictIssue occupied = Assert.Single(await detector.CheckConflictsAsync(10000, CancellationToken.None));
+        Assert.Equal(StartupConflictKind.MixedPortOccupied, occupied.Kind);
+        environment.ListenerPid = 40;
+        Assert.True((await occupied.RepairAsync(CancellationToken.None)).Succeeded);
+    }
+
+    [Fact]
+    public async Task ForeignCoreAlongsideOurCore_OnlyTheForeignProcessIsRepairable()
+    {
+        FakeStartupConflictEnvironment environment = new()
+        {
+            Owners = new(40, null, true),
+            Processes = [new StartupConflictProcess(40, "mihomo"), new StartupConflictProcess(41, "mihomo")],
+        };
+        StartupConflictDetectionService detector = new(environment);
+        StartupConflictIssue issue = Assert.Single(await detector.CheckConflictsAsync(10000, CancellationToken.None));
+        Assert.True((await issue.RepairAsync(CancellationToken.None)).Succeeded);
+        Assert.Equal([41], environment.TerminatedProcessIds);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProcessRepair_RechecksOwnershipAndRefusesUncertainOrManagedProcesses(bool nowOwned)
+    {
+        FakeStartupConflictEnvironment environment = new()
+        {
+            Processes = [new StartupConflictProcess(40, "mihomo")],
+        };
+        StartupConflictDetectionService detector = new(environment);
+        StartupConflictIssue issue = Assert.Single(await detector.CheckConflictsAsync(10000, CancellationToken.None));
+        environment.Owners = nowOwned ? new(null, 40, true) : default;
+        Assert.False((await issue.RepairAsync(CancellationToken.None)).Succeeded);
+        Assert.Empty(environment.TerminatedProcessIds);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task ProxyRepair_RejectsAStaleDialogOrIgnoredWrite(bool replaceBeforeClick)
     {
         FakeStartupConflictEnvironment environment = new()
@@ -17,7 +69,7 @@ public sealed class StartupConflictDetectionServiceTests
             ProxyState = new WindowsProxyState(true, "127.0.0.1:18080"),
             IgnoreProxyWrite = true,
         };
-        StartupConflictIssue issue = Assert.Single(new StartupConflictDetectionService(environment).CheckConflicts(10000));
+        StartupConflictIssue issue = Assert.Single(await new StartupConflictDetectionService(environment).CheckConflictsAsync(10000, CancellationToken.None));
         if (replaceBeforeClick)
         {
             environment.ProxyState = new WindowsProxyState(true, "127.0.0.1:18081");
@@ -35,7 +87,7 @@ public sealed class StartupConflictDetectionServiceTests
     {
         FakeStartupConflictEnvironment environment = new() { IsPortInUse = true };
         StartupConflictDetectionService service = new(environment);
-        StartupConflictIssue issue = Assert.Single(service.CheckConflicts(10000));
+        StartupConflictIssue issue = Assert.Single(await service.CheckConflictsAsync(10000, CancellationToken.None));
 
         StartupConflictRepairResult occupied = await issue.RepairAsync(CancellationToken.None);
         Assert.False(occupied.Succeeded);
@@ -54,7 +106,7 @@ public sealed class StartupConflictDetectionServiceTests
     public async Task PortRecheck_PreCanceled_DoesNotProbeAgain()
     {
         FakeStartupConflictEnvironment environment = new() { IsPortInUse = true };
-        StartupConflictIssue issue = Assert.Single(new StartupConflictDetectionService(environment).CheckConflicts(10000));
+        StartupConflictIssue issue = Assert.Single(await new StartupConflictDetectionService(environment).CheckConflictsAsync(10000, CancellationToken.None));
         using CancellationTokenSource cancellation = new();
         cancellation.Cancel();
 
@@ -64,7 +116,7 @@ public sealed class StartupConflictDetectionServiceTests
 
     /// <summary>Verifies startup checks report external cores, occupied ports, and wrong manual proxy ports.</summary>
     [Fact]
-    public void CheckConflicts_ReportsEveryDetectedProblem()
+    public async Task CheckConflicts_ReportsEveryDetectedProblem()
     {
         FakeStartupConflictEnvironment environment = new()
         {
@@ -74,7 +126,7 @@ public sealed class StartupConflictDetectionServiceTests
         };
         StartupConflictDetectionService service = new(environment);
 
-        IReadOnlyList<StartupConflictIssue> issues = service.CheckConflicts(10000);
+        IReadOnlyList<StartupConflictIssue> issues = await service.CheckConflictsAsync(10000, CancellationToken.None);
 
         Assert.Collection(
             issues,
@@ -85,7 +137,7 @@ public sealed class StartupConflictDetectionServiceTests
 
     /// <summary>Verifies a matching manual proxy port is not treated as a conflict.</summary>
     [Fact]
-    public void CheckConflicts_AllowsManualProxyUsingTargetPort()
+    public async Task CheckConflicts_AllowsManualProxyUsingTargetPort()
     {
         FakeStartupConflictEnvironment environment = new()
         {
@@ -93,14 +145,14 @@ public sealed class StartupConflictDetectionServiceTests
         };
         StartupConflictDetectionService service = new(environment);
 
-        IReadOnlyList<StartupConflictIssue> issues = service.CheckConflicts(10000);
+        IReadOnlyList<StartupConflictIssue> issues = await service.CheckConflictsAsync(10000, CancellationToken.None);
 
         Assert.Empty(issues);
     }
 
     /// <summary>Verifies active known TUN interfaces are reported without an automatic repair.</summary>
     [Fact]
-    public void CheckConflicts_ActiveTunInterfaces_AreInformationalAndBoundedToOneIssue()
+    public async Task CheckConflicts_ActiveTunInterfaces_AreInformationalAndBoundedToOneIssue()
     {
         FakeStartupConflictEnvironment environment = new()
         {
@@ -113,7 +165,7 @@ public sealed class StartupConflictDetectionServiceTests
             _ => key,
         });
 
-        StartupConflictIssue issue = Assert.Single(service.CheckConflicts(10000));
+        StartupConflictIssue issue = Assert.Single(await service.CheckConflictsAsync(10000, CancellationToken.None));
 
         Assert.Equal(StartupConflictKind.ActiveTunInterface, issue.Kind);
         Assert.Equal("TUN title", issue.Title);
@@ -148,7 +200,7 @@ public sealed class StartupConflictDetectionServiceTests
 
     /// <summary>Verifies loopback and target port must belong to the same endpoint before treating a proxy as Clash# owned.</summary>
     [Fact]
-    public void CheckConflicts_WhenLoopbackAndTargetPortAreOnDifferentEndpoints_ReportsWrongManualProxy()
+    public async Task CheckConflicts_WhenLoopbackAndTargetPortAreOnDifferentEndpoints_ReportsWrongManualProxy()
     {
         FakeStartupConflictEnvironment environment = new()
         {
@@ -156,7 +208,7 @@ public sealed class StartupConflictDetectionServiceTests
         };
         StartupConflictDetectionService service = new(environment);
 
-        IReadOnlyList<StartupConflictIssue> issues = service.CheckConflicts(10000);
+        IReadOnlyList<StartupConflictIssue> issues = await service.CheckConflictsAsync(10000, CancellationToken.None);
 
         StartupConflictIssue issue = Assert.Single(issues);
         Assert.Equal(StartupConflictKind.WindowsProxyWrongPort, issue.Kind);
@@ -259,7 +311,7 @@ public sealed class StartupConflictDetectionServiceTests
             ProxyState = new WindowsProxyState(true, "127.0.0.1:7890"),
         };
         StartupConflictDetectionService service = new(environment);
-        IReadOnlyList<StartupConflictIssue> issues = service.CheckConflicts(10000);
+        IReadOnlyList<StartupConflictIssue> issues = await service.CheckConflictsAsync(10000, CancellationToken.None);
 
         StartupConflictRepairResult processResult = await issues[0].RepairAsync(CancellationToken.None);
         StartupConflictRepairResult portResult = await issues[1].RepairAsync(CancellationToken.None);
@@ -282,7 +334,7 @@ public sealed class StartupConflictDetectionServiceTests
             ProxyState = new WindowsProxyState(true, "127.0.0.1:7890"),
         };
         StartupConflictDetectionService service = new(environment);
-        IReadOnlyList<StartupConflictIssue> issues = service.CheckConflicts(10000);
+        IReadOnlyList<StartupConflictIssue> issues = await service.CheckConflictsAsync(10000, CancellationToken.None);
         using CancellationTokenSource cancellation = new();
         cancellation.Cancel();
 
@@ -322,7 +374,7 @@ public sealed class StartupConflictDetectionServiceTests
             _ => key,
         });
 
-        IReadOnlyList<StartupConflictIssue> issues = service.CheckConflicts(10000);
+        IReadOnlyList<StartupConflictIssue> issues = await service.CheckConflictsAsync(10000, CancellationToken.None);
 
         Assert.Equal("mihomo title", issues[0].Title);
         Assert.Equal("mihomo count 1", issues[0].Description);
@@ -351,7 +403,7 @@ public sealed class StartupConflictDetectionServiceTests
         StartupConflictDetectionService service = CreateService(
             environment,
             key => key == "StartupConflict.Status.Failed" ? "localized failure" : key);
-        IReadOnlyList<StartupConflictIssue> issues = service.CheckConflicts(10000);
+        IReadOnlyList<StartupConflictIssue> issues = await service.CheckConflictsAsync(10000, CancellationToken.None);
 
         StartupConflictRepairResult processResult =
             await issues[0].RepairAsync(CancellationToken.None);
@@ -385,6 +437,15 @@ public sealed class StartupConflictDetectionServiceTests
 
     private sealed class FakeStartupConflictEnvironment : IStartupConflictEnvironment
     {
+        public StartupCoreOwners Owners { get; set; } = new(null, null, true);
+        public int? ListenerPid { get; set; }
+
+        public Task<StartupCoreOwners> ObserveCoreOwnersAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(Owners);
+
+        public bool IsLoopbackListenerOwnedBy(int port, int processId) =>
+            port == 10000 && processId == ListenerPid;
+
         public Action? OnGetProcesses { get; init; }
 
         public IReadOnlyList<StartupConflictProcess> Processes { get; init; } = [];
@@ -407,7 +468,7 @@ public sealed class StartupConflictDetectionServiceTests
 
         public Exception? DisableProxyException { get; init; }
 
-        public IReadOnlyList<StartupConflictProcess> GetExternalMihomoProcesses()
+        public IReadOnlyList<StartupConflictProcess> GetMihomoProcesses()
         {
             OnGetProcesses?.Invoke();
             return Processes;

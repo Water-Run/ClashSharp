@@ -38,7 +38,22 @@ internal sealed class DefaultStartupConflictEnvironment : IStartupConflictEnviro
         "sing-box",
     ];
 
-    public IReadOnlyList<StartupConflictProcess> GetExternalMihomoProcesses()
+    public async Task<StartupCoreOwners> ObserveCoreOwnersAsync(CancellationToken cancellationToken)
+    {
+        MihomoServiceStatus service = await MihomoServiceManager.Instance.GetStatusAsync(cancellationToken)
+            .ConfigureAwait(false);
+        MihomoCoreService app = MihomoCoreService.Instance;
+        return new StartupCoreOwners(
+            app.CaptureAppProcessIdentity()?.RootProcessId,
+            service.ChildProcessId,
+            !app.HasOwnershipFault && service.IsKnown
+                && (service.ChildProcessId is > 0 || service.HasReleasedChildOwnership));
+    }
+
+    public bool IsLoopbackListenerOwnedBy(int port, int processId) =>
+        WindowsTcpOwnerVerifier.Instance.IsLoopbackListenerOwnedBy(port, processId);
+
+    public IReadOnlyList<StartupConflictProcess> GetMihomoProcesses()
     {
         int currentProcessId = Environment.ProcessId;
         List<StartupConflictProcess> processes = [];

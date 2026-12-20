@@ -2,16 +2,27 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using ClashSharp.Model;
 
 namespace ClashSharp.Service;
 
+/// <summary>Live App and authenticated service children excluded from external conflict repair.</summary>
+internal readonly record struct StartupCoreOwners(int? AppPid, int? ServicePid, bool Confirmed)
+{
+    public bool Owns(int pid) => pid > 0 && (pid == AppPid || pid == ServicePid);
+}
+
 /// <summary>Host operations used by startup conflict detection and repair.</summary>
 internal interface IStartupConflictEnvironment
 {
-    IReadOnlyList<StartupConflictProcess> GetExternalMihomoProcesses();
+    IReadOnlyList<StartupConflictProcess> GetMihomoProcesses();
+
+    Task<StartupCoreOwners> ObserveCoreOwnersAsync(CancellationToken cancellationToken);
+
+    bool IsLoopbackListenerOwnedBy(int port, int processId);
 
     IReadOnlyList<string> GetActiveTunInterfaces();
 
@@ -46,12 +57,7 @@ internal sealed class StartupConflictDetectionService
         _getString = getString ?? throw new ArgumentNullException(nameof(getString));
     }
 
-    public IReadOnlyList<StartupConflictIssue> CheckConflicts(int mixedPort)
-    {
-        return CheckConflicts(mixedPort, CancellationToken.None);
-    }
-
-    private IReadOnlyList<StartupConflictIssue> CheckConflicts(
+    private async Task<IReadOnlyList<StartupConflictIssue>> ProbeAsync(
         int mixedPort,
         CancellationToken cancellationToken)
     {
@@ -62,8 +68,13 @@ internal sealed class StartupConflictDetectionService
 
         cancellationToken.ThrowIfCancellationRequested();
         List<StartupConflictIssue> issues = [];
-        IReadOnlyList<StartupConflictProcess> processes = _environment.GetExternalMihomoProcesses();
+        IReadOnlyList<StartupConflictProcess> candidates = _environment.GetMihomoProcesses();
         cancellationToken.ThrowIfCancellationRequested();
+        StartupCoreOwners owners = candidates.Count == 0
+            ? default
+            : await _environment.ObserveCoreOwnersAsync(cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<StartupConflictProcess> processes = candidates
+            .Where(process => !owners.Owns(process.ProcessId)).ToArray();
         if (processes.Count > 0)
         {
             issues.Add(new StartupConflictIssue(
@@ -99,7 +110,7 @@ internal sealed class StartupConflictDetectionService
             });
         }
 
-        if (_environment.IsTcpPortInUse(mixedPort))
+        if (_environment.IsTcpPortInUse(mixedPort) && !IsOwnedListener(mixedPort, owners))
         {
             cancellationToken.ThrowIfCancellationRequested();
             issues.Add(new StartupConflictIssue(
@@ -138,11 +149,20 @@ internal sealed class StartupConflictDetectionService
         return issues;
     }
 
+    private bool IsOwnedListener(int port, StartupCoreOwners owners) =>
+        (owners.AppPid is > 0 && _environment.IsLoopbackListenerOwnedBy(port, owners.AppPid.Value))
+        || (owners.ServicePid is > 0 && _environment.IsLoopbackListenerOwnedBy(port, owners.ServicePid.Value));
+
     private async Task<StartupConflictRepairResult> RecheckPortAsync(int port, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         bool occupied = await Task.Run(() => _environment.IsTcpPortInUse(port), cancellationToken)
             .WaitAsync(cancellationToken);
+        if (occupied)
+        {
+            StartupCoreOwners owners = await _environment.ObserveCoreOwnersAsync(cancellationToken);
+            occupied = !IsOwnedListener(port, owners);
+        }
         cancellationToken.ThrowIfCancellationRequested();
         return new StartupConflictRepairResult(
             !occupied,
@@ -157,7 +177,7 @@ internal sealed class StartupConflictDetectionService
     {
         cancellationToken.ThrowIfCancellationRequested();
         Task<IReadOnlyList<StartupConflictIssue>> probeTask = Task.Run(
-            () => CheckConflicts(mixedPort, cancellationToken),
+            () => ProbeAsync(mixedPort, cancellationToken),
             CancellationToken.None);
         return probeTask.WaitAsync(cancellationToken);
     }
@@ -170,6 +190,14 @@ internal sealed class StartupConflictDetectionService
         {
             foreach (StartupConflictProcess process in processes)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                StartupCoreOwners owners = await _environment.ObserveCoreOwnersAsync(cancellationToken);
+                if (!owners.Confirmed || owners.Owns(process.ProcessId))
+                {
+                    return new StartupConflictRepairResult(false, _getString("StartupConflict.Status.Failed"))
+                    { MessageSource = new("StartupConflict.Status.Failed") };
+                }
+
                 await _environment.TerminateProcessAsync(process, cancellationToken);
             }
 
