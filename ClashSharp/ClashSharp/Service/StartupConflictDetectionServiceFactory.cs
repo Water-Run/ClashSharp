@@ -117,22 +117,16 @@ internal sealed class DefaultStartupConflictEnvironment : IStartupConflictEnviro
         return normalized;
     }
 
-    public bool IsTcpPortInUse(int port)
+    public bool IsMixedPortInUse(int port)
     {
-        TcpListener? listener = null;
         try
         {
-            listener = new TcpListener(IPAddress.Loopback, port);
-            listener.Start();
+            using MixedPortReservation reservation = new(port);
             return false;
         }
         catch (SocketException)
         {
             return true;
-        }
-        finally
-        {
-            listener?.Stop();
         }
     }
 
@@ -201,5 +195,40 @@ internal sealed class DefaultStartupConflictEnvironment : IStartupConflictEnviro
     public Task DisableWindowsProxyAsync(string confirmedServer, CancellationToken cancellationToken)
     {
         return ApplicationActionService.Instance.DisableWindowsProxyAsync(confirmedServer, cancellationToken);
+    }
+}
+
+/// <summary>Holds both loopback transports required by a mihomo mixed listener, without accepting traffic.</summary>
+internal sealed class MixedPortReservation : IDisposable
+{
+    private readonly Socket _tcp = new(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+    private readonly Socket _udp;
+
+    internal MixedPortReservation(int port)
+    {
+        try
+        {
+            _tcp.ExclusiveAddressUse = true;
+            _tcp.Bind(new IPEndPoint(IPAddress.Loopback, port));
+            IPEndPoint endpoint = (IPEndPoint)_tcp.LocalEndPoint!;
+            Port = endpoint.Port;
+            _udp = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            _udp.ExclusiveAddressUse = true;
+            _udp.Bind(endpoint);
+        }
+        catch
+        {
+            _udp?.Dispose();
+            _tcp.Dispose();
+            throw;
+        }
+    }
+
+    internal int Port { get; }
+
+    public void Dispose()
+    {
+        _udp.Dispose();
+        _tcp.Dispose();
     }
 }

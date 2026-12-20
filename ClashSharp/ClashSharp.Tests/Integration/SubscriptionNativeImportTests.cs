@@ -23,13 +23,12 @@ public sealed class SubscriptionNativeImportTests
         using ScratchDirectory scratch = new("native-profile-runtime");
         string packageRoot = Path.GetDirectoryName(typeof(ProductBuilder).Assembly.Location)!;
         string binary = Path.Combine(packageRoot, "Binaries", "mihomo.exe");
-        // Reserve distinct ports through native validation. Releasing the first port
-        // before choosing the second can assign the same endpoint to both listeners.
-        using TcpListener mixedReservation = new(IPAddress.Loopback, 0);
+        // Windows has separate TCP and UDP exclusion ranges. Keep all three bindings
+        // reserved through native validation, and release them just before starting the core.
+        using MixedPortReservation mixedReservation = ReserveMixedPort();
         using TcpListener controllerReservation = new(IPAddress.Loopback, 0);
-        mixedReservation.Start();
         controllerReservation.Start();
-        int mixedPort = ((IPEndPoint)mixedReservation.LocalEndpoint).Port;
+        int mixedPort = mixedReservation.Port;
         int controllerPort = ((IPEndPoint)controllerReservation.LocalEndpoint).Port;
         const string secret = "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef";
         string candidate = MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(Profile, mixedPort, ClashSharpMode.RuleTakeover, false, secret);
@@ -48,7 +47,7 @@ public sealed class SubscriptionNativeImportTests
             RedirectStandardError = true
         };
         foreach (string argument in new[] { "-d", scratch.Path, "-f", config }) { start.ArgumentList.Add(argument); }
-        mixedReservation.Stop();
+        mixedReservation.Dispose();
         controllerReservation.Stop();
         using Process process = Process.Start(start)!;
         Task<string> stdout = process.StandardOutput.ReadToEndAsync();
@@ -95,6 +94,19 @@ public sealed class SubscriptionNativeImportTests
             if (!process.HasExited) { process.Kill(entireProcessTree: true); }
             Assert.True(process.WaitForExit(5000), "The owned native validation core must exit before scratch cleanup.");
             await Task.WhenAll(stdout, stderr);
+        }
+    }
+
+    private static MixedPortReservation ReserveMixedPort()
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try { return new MixedPortReservation(0); }
+            catch (SocketException failure) when (attempt < 32
+                && failure.SocketErrorCode is SocketError.AccessDenied or SocketError.AddressAlreadyInUse)
+            {
+                // Only the ephemeral port allocation is retried, never the actual proxy request.
+            }
         }
     }
 

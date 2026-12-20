@@ -26,7 +26,7 @@ internal interface IStartupConflictEnvironment
 
     IReadOnlyList<string> GetActiveTunInterfaces();
 
-    bool IsTcpPortInUse(int port);
+    bool IsMixedPortInUse(int port);
 
     WindowsProxyState GetWindowsProxyState();
 
@@ -110,7 +110,7 @@ internal sealed class StartupConflictDetectionService
             });
         }
 
-        if (_environment.IsTcpPortInUse(mixedPort) && !IsOwnedListener(mixedPort, owners))
+        if (_environment.IsMixedPortInUse(mixedPort) && !IsOwnedListener(mixedPort, owners))
         {
             cancellationToken.ThrowIfCancellationRequested();
             issues.Add(new StartupConflictIssue(
@@ -156,7 +156,7 @@ internal sealed class StartupConflictDetectionService
     private async Task<StartupConflictRepairResult> RecheckPortAsync(int port, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        bool occupied = await Task.Run(() => _environment.IsTcpPortInUse(port), cancellationToken)
+        bool occupied = await Task.Run(() => _environment.IsMixedPortInUse(port), cancellationToken)
             .WaitAsync(cancellationToken);
         if (occupied)
         {

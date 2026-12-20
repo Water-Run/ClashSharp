@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Reflection;
 using ClashSharp.Model;
 using ClashSharp.Service;
@@ -7,6 +9,20 @@ namespace ClashSharp.Tests.Unit.Services;
 /// <summary>Tests startup conflict detection and repair routing.</summary>
 public sealed class StartupConflictDetectionServiceTests
 {
+    [Theory]
+    [InlineData(ProtocolType.Tcp)]
+    [InlineData(ProtocolType.Udp)]
+    public void MixedPortProbe_RejectsEitherProtocolEvenWhenTheOtherOneIsAvailable(ProtocolType occupied)
+    {
+        DefaultStartupConflictEnvironment environment = new();
+        using Socket blocker = new(AddressFamily.InterNetwork,
+            occupied == ProtocolType.Tcp ? SocketType.Stream : SocketType.Dgram, occupied);
+        blocker.ExclusiveAddressUse = true;
+        blocker.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        int port = ((IPEndPoint)blocker.LocalEndPoint!).Port;
+        Assert.True(environment.IsMixedPortInUse(port));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -479,7 +495,7 @@ public sealed class StartupConflictDetectionServiceTests
             return TunInterfaces;
         }
 
-        public bool IsTcpPortInUse(int port)
+        public bool IsMixedPortInUse(int port)
         {
             PortProbeCount++;
             return IsPortInUse;
