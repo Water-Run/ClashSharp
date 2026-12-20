@@ -47,7 +47,7 @@ The following are outside the threat model:
 
 ## Verifying a download
 
-Official releases are signed with a long-lived self-signed release certificate. Windows therefore shows the publisher as unknown in the administrator prompt. Setup accepts only an unmodified signature from this exact certificate, but someone who can replace the whole `Setup.exe` can also replace the certificate it expects. Verify the download before you run it:
+Clash# uses a long-lived self-signed release certificate. On a new computer Windows may show an unknown publisher or a [SmartScreen reputation warning](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation). A warning alone does not establish the origin of a file. Setup checks its own signature, but someone who replaces the entire installer can replace the expected certificate too. Verify the archive before running it.
 
 1. Download the ZIP and `SHA256SUMS.txt` from the same release on the [Releases](https://github.com/Water-Run/ClashSharp/releases) page.
 2. Compare the archive hash with the value in `SHA256SUMS.txt`:
@@ -63,4 +63,10 @@ Official releases are signed with a long-lived self-signed release certificate. 
        Format-List Subject, Thumbprint, NotAfter
    ```
 
-   The subject must be `CN=WaterRun, OU="Clash#"` and the thumbprint `59ED7BC900A39027FBEBCEE33D6AF3AC2A954773`. The certificate is valid until 2036-11-14. A release signed by any other certificate is not an official Clash# release.
+   The subject must be `CN=WaterRun, OU="Clash#"` and the thumbprint `59ED7BC900A39027FBEBCEE33D6AF3AC2A954773`. The certificate is valid until 2036-11-14. Check these values against this repository independently of the downloaded archive. Stop if the archive digest differs, the signature is missing or damaged, or the signer does not match. Respect devices' application control policies.
+
+## Package certificate
+
+The full installer contains the package certificate. After verification and administrator approval it configures Windows Trusted People for the package. No manual import into Trusted Root Certification Authorities is required. See Microsoft's [MSIX certificate guidance](https://learn.microsoft.com/en-us/windows/msix/msix-troubleshooting-guide). If a required file is missing or damaged, obtain the full archive again. If installation was interrupted, reopen the matching Setup and follow its recovery prompt.
+
+Use `Setup.exe` to uninstall. The default removes unneeded package certificates that Setup recorded as its own. It preserves pre-existing trust and retains machine trust while a package still references it. Turning off the certificate removal switch leaves the trust in place and releases the installer's ownership. A later installation treats that trust as pre-existing. Removing the app alone in Windows Settings may leave the service and certificates behind.

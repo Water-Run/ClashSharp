@@ -7,6 +7,28 @@ namespace ClashSharp.Installer.Tests;
 public sealed class DurableInstallerCertificateMutationTests
 {
     [Theory]
+    [InlineData(InstallerCertificatePresence.Missing)]
+    [InlineData(InstallerCertificatePresence.ExactMatch)]
+    public async Task KeepUserTrustReleasesTheLedgerAndPreservesTrustOnLaterUninstall(InstallerCertificatePresence original)
+    {
+        List<string> events = [];
+        MemoryOwnershipStore ownership = new(events);
+        RecordingCertificateStore certificates = new(events, original);
+        DurableInstallerCertificateMutation mutation = new(ownership, certificates);
+        InstallerRequest keep = InstallerTestData.Request(InstallerOperation.Uninstall) with { KeepPackageCertificates = true };
+        VerifiedInstallerRelease release = InstallerTestData.Release();
+        await ApplyAsync(mutation, InstallerTestData.Request(), release, CancellationToken.None);
+        await ApplyAsync(mutation, keep, release, CancellationToken.None);
+        await ApplyAsync(mutation, keep, release, CancellationToken.None);
+        await VerifyAsync(mutation, keep, release, CancellationToken.None);
+        Assert.Null(ownership.Current);
+        await ApplyAsync(mutation, InstallerTestData.Request(), release, CancellationToken.None);
+        await ApplyAsync(mutation, keep with { KeepPackageCertificates = false }, release, CancellationToken.None);
+        Assert.Null(ownership.Current);
+        Assert.DoesNotContain("certificate.remove", events);
+    }
+
+    [Theory]
     [InlineData(0, InstallerCertificatePresence.Missing)]
     [InlineData(0, InstallerCertificatePresence.ExactMatch)]
     [InlineData(1, InstallerCertificatePresence.Missing)]

@@ -147,7 +147,15 @@ public sealed class DurableInstallerMachineCertificateMutation : IInstallerCerti
         {
             return;
         }
-        if (ownership.InstallerOwned)
+        if (request.KeepPackageCertificates && ownership.InstallerOwned && presence == InstallerCertificatePresence.ExactMatch)
+        {
+            // Record the handoff before discarding the ledger. If cleanup stops here,
+            // no retry can interpret the retained trust as installer-owned.
+            InstallerMachineCertificateOwnership retained = ownership with { InstallerOwned = false };
+            await PersistAsync(release, ownership, retained, cancellationToken).ConfigureAwait(false);
+            ownership = retained;
+        }
+        if (ownership.InstallerOwned && !request.KeepPackageCertificates)
         {
             if (await _references.HasReferencesAsync(release.Manifest, cancellationToken).ConfigureAwait(false))
             {

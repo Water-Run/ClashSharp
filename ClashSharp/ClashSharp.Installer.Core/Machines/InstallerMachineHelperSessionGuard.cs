@@ -330,6 +330,7 @@ public sealed class InstallerMachineHelperSessionGuard
         && string.Equals(first.TargetSid, second.TargetSid, StringComparison.Ordinal)
         && first.AllowReassociation == second.AllowReassociation
         && first.InstallTransparentProxyService == second.InstallTransparentProxyService
+        && first.KeepPackageCertificates == second.KeepPackageCertificates
         && string.Equals(
             first.ExpectedPackageVersion,
             second.ExpectedPackageVersion,

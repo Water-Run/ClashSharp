@@ -44,9 +44,9 @@ public static class InstallerTransactionCodec
             writer.WriteString("installerPayloadSha256", journal.InstallerPayloadSha256);
             writer.WriteString("phase", PhaseText(journal.Phase));
             writer.WriteNumber("generation", journal.Generation);
-            // Preserve all legacy v2 byte identities. Only the explicitly opted-out profile
-            // adds this final property; true is represented by its canonical absence.
+            // Omit defaults and append opt-ins in a fixed order to preserve legacy v2 bytes.
             if (!journal.InstallTransparentProxyService) { writer.WriteBoolean("installTransparentProxyService", false); }
+            if (journal.KeepPackageCertificates) { writer.WriteBoolean("keepPackageCertificates", true); }
             writer.WriteEndObject();
         }
 
@@ -81,7 +81,9 @@ public static class InstallerTransactionCodec
             {
                 bool optionalServiceProfile = propertyIndex == RequiredProperties.Length
                     && property.NameEquals("installTransparentProxyService") && property.Value.ValueKind == JsonValueKind.False;
-                if ((!optionalServiceProfile && (propertyIndex >= RequiredProperties.Length
+                bool optionalRetention = propertyIndex == RequiredProperties.Length + (observed.Contains("installTransparentProxyService") ? 1 : 0)
+                    && property.NameEquals("keepPackageCertificates") && property.Value.ValueKind == JsonValueKind.True;
+                if ((!optionalServiceProfile && !optionalRetention && (propertyIndex >= RequiredProperties.Length
                     || !string.Equals(property.Name, RequiredProperties[propertyIndex], StringComparison.Ordinal)))
                     || !observed.Add(property.Name))
                 {
@@ -96,6 +98,7 @@ public static class InstallerTransactionCodec
                     "allowReassociation" =>
                         property.Value.ValueKind is JsonValueKind.True or JsonValueKind.False,
                     "installTransparentProxyService" => property.Value.ValueKind == JsonValueKind.False,
+                    "keepPackageCertificates" => property.Value.ValueKind == JsonValueKind.True,
                     "transactionId" or "operation" or "targetSid" or "expectedPackageVersion"
                         or "installerPayloadSha256" or "phase" =>
                         property.Value.ValueKind == JsonValueKind.String,
@@ -111,7 +114,8 @@ public static class InstallerTransactionCodec
             }
 
             bool hasServiceProfile = observed.Contains("installTransparentProxyService");
-            if (propertyIndex != RequiredProperties.Length + (hasServiceProfile ? 1 : 0)
+            bool keepCertificates = observed.Contains("keepPackageCertificates");
+            if (propertyIndex != RequiredProperties.Length + (hasServiceProfile ? 1 : 0) + (keepCertificates ? 1 : 0)
                 || RequiredProperties.Any(property => !observed.Contains(property)))
             {
                 throw new JsonException("The installer transaction property set is incomplete.");
@@ -129,6 +133,7 @@ public static class InstallerTransactionCodec
                 root.GetProperty("generation").GetInt32())
             {
                 InstallTransparentProxyService = !hasServiceProfile,
+                KeepPackageCertificates = keepCertificates,
             };
             journal.Validate();
 

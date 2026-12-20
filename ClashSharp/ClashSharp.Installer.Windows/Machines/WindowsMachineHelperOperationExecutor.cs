@@ -382,6 +382,7 @@ internal sealed class WindowsMachineHelperOperationExecutor
             journal.InstallerPayloadSha256)
         {
             InstallTransparentProxyService = journal.InstallTransparentProxyService,
+            KeepPackageCertificates = journal.KeepPackageCertificates,
         };
         request.Validate();
         return request;

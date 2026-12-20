@@ -6,6 +6,44 @@ namespace ClashSharp.Installer.Tests;
 
 public sealed class InstallerTransactionCodecTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CertificateChoiceIsBoundToEveryUninstallPhaseAndCannotBeChangedOnResume(bool service)
+    {
+        InstallerRequest remove = InstallerTestData.Request(InstallerOperation.Uninstall) with
+        {
+            InstallTransparentProxyService = service,
+        };
+        InstallerRequest keep = remove with { KeepPackageCertificates = true };
+        string original = Encoding.UTF8.GetString(InstallerTransactionCodec.Serialize(InstallerTransactionJournal.Create(remove)));
+        Assert.DoesNotContain("keepPackageCertificates", original, StringComparison.Ordinal);
+        InstallerTransactionJournal journal = InstallerTransactionJournal.Create(keep);
+        foreach (InstallerTransactionPhase phase in new[] { InstallerTransactionPhase.Prepared,
+            InstallerTransactionPhase.MachineRemovalAuthorized, InstallerTransactionPhase.MachineCommitted,
+            InstallerTransactionPhase.PackageCommitted, InstallerTransactionPhase.Verified })
+        {
+            journal = journal.TransitionTo(phase);
+            byte[] bytes = InstallerTransactionCodec.Serialize(journal);
+            InstallerTransactionJournal restored = InstallerTransactionCodec.Parse(bytes);
+            Assert.True(restored.Matches(keep));
+            Assert.False(restored.Matches(remove));
+            string text = Encoding.UTF8.GetString(bytes);
+            Assert.EndsWith("\"keepPackageCertificates\":true}", text, StringComparison.Ordinal);
+            AssertJsonInvalid(text.Replace("\"keepPackageCertificates\":true", "\"keepPackageCertificates\":false", StringComparison.Ordinal));
+            AssertJsonInvalid(text.Replace("\"keepPackageCertificates\":true", "\"keepPackageCertificates\":true,\"keepPackageCertificates\":true", StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData(InstallerOperation.Install)]
+    [InlineData(InstallerOperation.Repair)]
+    public void RetainingTrustIsNotAnInstallOrRepairOption(InstallerOperation operation)
+    {
+        InstallerRequest request = InstallerTestData.Request(operation) with { KeepPackageCertificates = true };
+        Assert.Throws<InstallerProtocolException>(() => InstallerTransactionJournal.Create(request));
+    }
+
     [Fact]
     public void CanonicalDocumentRoundTrips()
     {

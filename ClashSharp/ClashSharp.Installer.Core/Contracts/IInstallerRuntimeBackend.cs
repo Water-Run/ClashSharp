@@ -2,6 +2,17 @@ using ClashSharp.Installer.Transactions;
 
 namespace ClashSharp.Installer.Contracts;
 
+/// <summary>Optional uninstall path that leaves package trust in place and releases installer ownership.</summary>
+public interface IInstallerCertificateRetention
+{
+    /// <summary>Whether both sides of the installation session support the durable retention option.</summary>
+    bool SupportsCertificateRetention { get; }
+
+    /// <summary>Removes the product without deleting or adding certificate store entries.</summary>
+    Task<InstallerExecutionResult> UninstallKeepingCertificatesAsync(
+        IProgress<InstallerProgress> progress, CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// Trusted platform backend that constructs exact user/release requests outside presentation code.
 /// </summary>

@@ -6,6 +6,30 @@ namespace ClashSharp.Installer.Presentation.Tests;
 
 public sealed class InstallerShellViewModelTests
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task UninstallDefaultsToRemovingOnlyOwnedCertificatesAndHonorsOptOut(bool keep, bool uninstallOnly)
+    {
+        var runtime = new ScriptedInstallerRuntime
+        {
+            SupportsCertificateRetention = true,
+            Inspect = _ => Task.FromResult(InstallerPresentationTestData.Readiness(InstallerProductState.Installed,
+                allowedOperations: uninstallOnly ? [InstallerOperation.Uninstall] : [InstallerOperation.Repair, InstallerOperation.Uninstall])),
+        };
+        using var viewModel = new InstallerShellViewModel(runtime);
+        Assert.False(viewModel.IsCertificateRemovalVisible);
+        await viewModel.InitializeAsync();
+        Assert.True(viewModel.IsCertificateRemovalVisible);
+        Assert.True(viewModel.RemovePackageCertificates);
+        if (keep) { viewModel.RemovePackageCertificates = false; }
+        await (uninstallOnly ? viewModel.PrimaryActionCommand : viewModel.SecondaryActionCommand).ExecuteAsync();
+        Assert.Equal(keep, runtime.KeptCertificates);
+        Assert.Equal(InstallerOperation.Uninstall, Assert.Single(runtime.Operations));
+        Assert.False(viewModel.IsCertificateRemovalVisible);
+    }
+
     private static Exception WrapFatalPresentationFailure(string wrapper)
     {
         Exception fatal = new FatalPresentationTestException("fatal test sentinel");

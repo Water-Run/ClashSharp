@@ -7,7 +7,8 @@ namespace ClashSharp.Installer.Runtime;
 /// constructing a target SID, release hash, package identity, or privileged command.
 /// </summary>
 public sealed class ProductionInstallerRuntime : IInstallerRuntime, IInstallerOwnerTransferRuntime, IInstallerRetiredUninstallRuntime,
-    IInstallerOriginalRestorationRuntime, IInstallerPreferencesRuntime, IInstallerApplicationLaunchRuntime, IDisposable
+    IInstallerOriginalRestorationRuntime, IInstallerPreferencesRuntime, IInstallerApplicationLaunchRuntime,
+    IInstallerCertificateRetention, IDisposable
 {
     private readonly IInstallerRuntimeBackend _backend;
     private bool _disposed;
@@ -113,6 +114,23 @@ public sealed class ProductionInstallerRuntime : IInstallerRuntime, IInstallerOw
 
     /// <inheritdoc />
     public bool SupportsOwnerTransfer => _backend is IInstallerOwnerTransferRuntimeBackend { SupportsOwnerTransfer: true };
+
+    /// <inheritdoc />
+    public bool SupportsCertificateRetention => _backend is IInstallerCertificateRetention { SupportsCertificateRetention: true };
+
+    /// <inheritdoc />
+    public Task<InstallerExecutionResult> UninstallKeepingCertificatesAsync(
+        IProgress<InstallerProgress> progress, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(progress);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_backend is not IInstallerCertificateRetention { SupportsCertificateRetention: true } backend)
+        {
+            throw new InstallerProtocolException("installer.request.certificate_option_invalid");
+        }
+        return Task.Run(() => backend.UninstallKeepingCertificatesAsync(progress, cancellationToken), cancellationToken);
+    }
 
     /// <inheritdoc />
     public bool SupportsRetiredUninstall => _backend is IInstallerRetiredUninstallRuntimeBackend { SupportsRetiredUninstall: true };
@@ -283,7 +301,7 @@ public sealed class ProductionInstallerRuntime : IInstallerRuntime, IInstallerOw
         {
             InstallerProductState.Available => (
                 T("可以安装"),
-                T("为当前账户安装 Clash#，并配置所需的系统组件。")),
+                T("为当前账户安装 Clash#。安装器会配置所需组件和软件包证书，无需手动导入证书。")),
             InstallerProductState.Installed when IsNewerRelease(inspection) => (
                 T("可以更新"),
                 F("将 Clash# 从 {0} 更新到 {1}。现有设置和数据将保留。", inspection.Environment.InstalledPackageVersion, inspection.ReleaseVersion)),

@@ -20,7 +20,7 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
             ["installer.progress.machine_remove_authorize"] = "正在准备移除系统组件…",
             ["installer.progress.machine_remove"] = "正在移除系统级组件…",
             ["installer.progress.package_remove"] = "正在移除用户应用包…",
-            ["installer.progress.certificate_remove"] = "正在安全释放安装器拥有的证书…",
+            ["installer.progress.certificate_remove"] = "正在处理软件包证书…",
             ["installer.progress.verifying"] = "正在检查完成状态…",
             ["installer.progress.completed"] = "操作完成。",
             ["installer.progress.restoring_original"] = "正在恢复原安装…",
@@ -59,6 +59,21 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
     private bool _isUpgrade;
     private InstallerOperation _primaryOperation = InstallerOperation.Install;
     private InstallerOperation? _secondaryOperation;
+    private bool _offersCertificateRemoval;
+    private bool _removePackageCertificates = true;
+
+    /// <summary>Only a new uninstall can change the certificate choice. Recovery uses the recorded choice.</summary>
+    public bool IsCertificateRemovalVisible => _offersCertificateRemoval && CanStartOperation && CanExecuteMutations;
+
+    /// <summary>Remove installer-owned package certificates by default.</summary>
+    public bool RemovePackageCertificates
+    {
+        get => _removePackageCertificates;
+        set
+        {
+            if (IsCertificateRemovalVisible) { SetProperty(ref _removePackageCertificates, value); }
+        }
+    }
     private TaskCompletionSource<bool>? _ownerTransferDecision;
     private bool _isOwnerTransferConfirmationVisible;
     private string _ownerTransferConfirmationTitle = string.Empty;
@@ -554,6 +569,8 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
 
         InstallerPreferences? installPreferences = _offersInstallPreferences
             && (ownerTransfer || requestedOperation == InstallerOperation.Install && !_isUpgrade) ? _installPreferences : null;
+        bool keepCertificates = requestedOperation == InstallerOperation.Uninstall
+            && _offersCertificateRemoval && !RemovePackageCertificates;
 
         IsCancellationRequested = false;
         _hasStartedOperation = true;
@@ -622,7 +639,9 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
                         ? await restoration!.RestoreOriginalAsync(progress, generation.Cancellation.Token)
                         : installPreferences is not null && _runtime is IInstallerPreferencesRuntime preferencesRuntime
                             ? await preferencesRuntime.InstallWithPreferencesAsync(installPreferences, progress, generation.Cancellation.Token)
-                            : await _runtime.ExecuteAsync(requestedOperation!.Value, progress, generation.Cancellation.Token);
+                            : keepCertificates
+                                ? await ((IInstallerCertificateRetention)_runtime).UninstallKeepingCertificatesAsync(progress, generation.Cancellation.Token)
+                                : await _runtime.ExecuteAsync(requestedOperation!.Value, progress, generation.Cancellation.Token);
             Interlocked.Exchange(ref acceptProgress, 0);
             if (!IsCurrent(generation))
             {
@@ -1002,6 +1021,7 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
 
     private void InvalidateReadiness()
     {
+        _offersCertificateRemoval = false;
         _canLaunchApplication = false;
         _canRestoreOriginal = false;
         Capabilities = Array.Empty<InstallerCapabilityStatus>();
@@ -1038,6 +1058,7 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
         OnPropertyChanged(nameof(IsOwnerTransferActionVisible));
         OnPropertyChanged(nameof(IsRetiredUninstallActionVisible));
         OnPropertyChanged(nameof(IsInstallPreferencesVisible));
+        OnPropertyChanged(nameof(IsCertificateRemovalVisible));
         OnPropertyChanged(nameof(CanEditInstallPreferences));
         OnPropertyChanged(nameof(IsCompletePreferencesVisible));
     }
@@ -1045,6 +1066,10 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
     private void ApplyProductState(InstallerRuntimeReadiness readiness)
     {
         _isUpgrade = readiness.IsUpgrade;
+        _offersCertificateRemoval = readiness.ProductState == InstallerProductState.Installed
+            && readiness.AllowedOperations.Contains(InstallerOperation.Uninstall)
+            && _runtime is IInstallerCertificateRetention { SupportsCertificateRetention: true };
+        OnPropertyChanged(nameof(IsCertificateRemovalVisible));
         _offersInstallPreferences = readiness.ProductState == InstallerProductState.Available
             && _runtime is IInstallerPreferencesRuntime { SupportsInstallPreferences: true };
         InstallerOperation fallbackOperation = readiness.ProductState switch

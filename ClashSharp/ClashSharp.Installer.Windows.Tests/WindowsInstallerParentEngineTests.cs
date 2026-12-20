@@ -7,6 +7,23 @@ namespace ClashSharp.Installer.Windows.Tests;
 
 public sealed class WindowsInstallerParentEngineTests
 {
+    [Fact]
+    public async Task CertificateOptOutBuildsOnlyAnUninstallRequestForTheBoundRelease()
+    {
+        using var fixture = Fixture();
+        var session = new RecordingSession(static (_, _, _) => Task.FromResult(Success()));
+        var factory = new RecordingSessionFactory(() => session);
+        using WindowsInstallerParentEngine engine = WindowsInstallerParentEngine.CreateForTesting(
+            fixture.Manifest, TargetSid, factory, new RecordingApplicationLock());
+        var result = await engine.UninstallKeepingCertificatesAsync(new Progress<InstallerProgress>(), CancellationToken.None);
+        Assert.Equal(InstallerExecutionOutcome.Succeeded, result.Outcome);
+        InstallerRequest request = Assert.Single(session.Requests);
+        Assert.True(request.KeepPackageCertificates);
+        Assert.Equal(InstallerOperation.Uninstall, request.Operation);
+        Assert.Equal(TargetSid, request.TargetSid);
+        Assert.Equal(fixture.Manifest.InstallerPayloadSha256, request.InstallerPayloadSha256);
+    }
+
     [Theory]
     [InlineData(InstallerOperation.Install)]
     [InlineData(InstallerOperation.Repair)]

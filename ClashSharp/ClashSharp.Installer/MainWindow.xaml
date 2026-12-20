@@ -147,6 +147,19 @@
               AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
         </StackPanel>
+        <HeaderedContentControl
+          Margin="0,20,0,0"
+          Style="{StaticResource InstallerSettingRowStyle}"
+          Visibility="{Binding IsCertificateRemovalVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
+          Header="{l:T '卸载时移除 Clash# 安装的证书'}"
+          Tag="{l:T '保留原有证书和仍在使用的证书。关闭此选项后，Windows 将继续信任保留的证书。'}">
+          <CheckBox x:Name="RemovePackageCertificatesToggle"
+                    Content="{l:T '卸载时移除 Clash# 安装的证书'}"
+                    AutomationProperties.Name="{l:T '卸载时移除 Clash# 安装的证书'}"
+                    AutomationProperties.HelpText="{l:T '保留原有证书和仍在使用的证书。关闭此选项后，Windows 将继续信任保留的证书。'}"
+                    IsChecked="{Binding RemovePackageCertificates, Mode=TwoWay}"
+                    Style="{StaticResource InstallerToggleSwitchStyle}" />
+        </HeaderedContentControl>
         <StackPanel
           x:Name="InstallPreferencesPanel"
           Margin="0,20,0,0"

@@ -63,7 +63,7 @@ internal interface IWindowsInstallerParentInspector
 /// </summary>
 public sealed class WindowsInstallerParentEngine : IInstallerRuntimeBackend, IInstallerOwnerTransferRuntimeBackend,
     IInstallerRetiredUninstallRuntimeBackend, IInstallerOriginalRestorationRuntimeBackend, IInstallerPreferencesRuntimeBackend,
-    IInstallerApplicationLaunchBackend
+    IInstallerApplicationLaunchBackend, IInstallerCertificateRetention
 {
     private readonly object _lifetimeSync = new();
     private readonly InstallerReleaseManifest _manifest;
@@ -365,8 +365,20 @@ public sealed class WindowsInstallerParentEngine : IInstallerRuntimeBackend, IIn
         return ExecuteCoreAsync(InstallerOperation.Install, preferences, progress, cancellationToken);
     }
 
+    /// <inheritdoc />
+    public bool SupportsCertificateRetention => true;
+
+    /// <inheritdoc />
+    public Task<InstallerExecutionResult> UninstallKeepingCertificatesAsync(
+        IProgress<InstallerProgress> progress, CancellationToken cancellationToken) =>
+        ExecuteCoreAsync(InstallerOperation.Uninstall, null, progress, keepCertificates: true, cancellationToken);
+
+    private Task<InstallerExecutionResult> ExecuteCoreAsync(InstallerOperation operation, InstallerPreferences? selected,
+        IProgress<InstallerProgress>? progress, CancellationToken cancellationToken) =>
+        ExecuteCoreAsync(operation, selected, progress, keepCertificates: false, cancellationToken);
+
     private async Task<InstallerExecutionResult> ExecuteCoreAsync(InstallerOperation operation, InstallerPreferences? selected,
-        IProgress<InstallerProgress>? progress, CancellationToken cancellationToken)
+        IProgress<InstallerProgress>? progress, bool keepCertificates, CancellationToken cancellationToken)
     {
         if (!Enum.IsDefined(operation))
         {
@@ -391,7 +403,10 @@ public sealed class WindowsInstallerParentEngine : IInstallerRuntimeBackend, IIn
                 _targetSid,
                 AllowReassociation: false,
                 _manifest.ExpectedPackageVersion,
-                _manifest.InstallerPayloadSha256);
+                _manifest.InstallerPayloadSha256)
+            {
+                KeepPackageCertificates = keepCertificates,
+            };
             request.Validate();
             using IDisposable applicationLease = _applicationLock.Acquire(_targetSid, cancellationToken)
                 ?? throw new InstallerProtocolException("installer.application_lock.lease_missing");
@@ -418,7 +433,13 @@ public sealed class WindowsInstallerParentEngine : IInstallerRuntimeBackend, IIn
                     }
                 }
                 preferencePlan = _preferences.Prepare(operation, selected, inspection.DurableTransaction?.Journal);
-                request = request with { InstallTransparentProxyService = preferencePlan.IncludeService };
+                // An interrupted uninstall must finish with the original user's choice.
+                request = request with
+                {
+                    InstallTransparentProxyService = preferencePlan.IncludeService,
+                    KeepPackageCertificates = operation == InstallerOperation.Uninstall
+                        && (inspection.DurableTransaction?.Journal.KeepPackageCertificates ?? keepCertificates),
+                };
             }
             InstallerExecutionResult result;
             await using (IWindowsInstallerExecutionSession session =

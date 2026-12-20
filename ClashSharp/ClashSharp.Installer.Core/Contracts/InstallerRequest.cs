@@ -11,6 +11,9 @@ public sealed record InstallerRequest(
     /// <summary>Whether this exact operation owns transparent-proxy service installation or maintenance.</summary>
     public bool InstallTransparentProxyService { get; init; } = true;
 
+    /// <summary>Relinquish ownership of existing TrustedPeople entries during uninstall without removing them.</summary>
+    public bool KeepPackageCertificates { get; init; }
+
     /// <summary>Validates every request field using the canonical transaction rules.</summary>
     public void Validate()
     {
@@ -32,6 +35,10 @@ public sealed record InstallerRequest(
         if (!InstallTransparentProxyService && AllowReassociation)
         {
             throw new InstallerProtocolException("installer.request.service_profile_conflict");
+        }
+        if (KeepPackageCertificates && Operation != InstallerOperation.Uninstall)
+        {
+            throw new InstallerProtocolException("installer.request.certificate_option_invalid");
         }
     }
 }

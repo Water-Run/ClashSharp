@@ -227,7 +227,7 @@ public sealed class DurableInstallerCertificateMutation :
                 .ConfigureAwait(false);
         }
 
-        if (ownership.Ledger.InstallerOwned)
+        if (ownership.Ledger.InstallerOwned && !request.KeepPackageCertificates)
         {
             InstallerCertificatePresence presence = await InspectExactAsync(
                     request,

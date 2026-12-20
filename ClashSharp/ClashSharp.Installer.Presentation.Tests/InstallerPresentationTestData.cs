@@ -60,8 +60,18 @@ internal static class InstallerPresentationTestData
         new(outcome, "installer.test.result", phase, recoveryPending);
 }
 
-internal sealed class ScriptedInstallerRuntime : IInstallerRuntime, IDisposable
+internal sealed class ScriptedInstallerRuntime : IInstallerRuntime, IInstallerCertificateRetention, IDisposable
 {
+    public bool SupportsCertificateRetention { get; init; }
+    internal bool KeptCertificates { get; private set; }
+
+    public Task<InstallerExecutionResult> UninstallKeepingCertificatesAsync(
+        IProgress<InstallerProgress> progress, CancellationToken cancellationToken)
+    {
+        KeptCertificates = true;
+        return ExecuteAsync(InstallerOperation.Uninstall, progress, cancellationToken);
+    }
+
     internal Func<CancellationToken, Task<InstallerRuntimeReadiness>> Inspect { get; set; } =
         static _ => Task.FromResult(InstallerPresentationTestData.Readiness());
 

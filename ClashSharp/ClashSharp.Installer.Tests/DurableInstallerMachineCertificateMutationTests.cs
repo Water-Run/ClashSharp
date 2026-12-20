@@ -7,6 +7,60 @@ namespace ClashSharp.Installer.Tests;
 public sealed class DurableInstallerMachineCertificateMutationTests
 {
     [Theory]
+    [InlineData("write.before")]
+    [InlineData("write.after")]
+    [InlineData("delete.before")]
+    [InlineData("delete.after")]
+    public async Task InterruptedCertificateRetentionNeverRemovesTrustDuringReplay(string cutPoint)
+    {
+        await using var lease = InstallerTestData.Lease();
+        var state = new State();
+        await RunAsync(state, InstallerOperation.Install);
+        state.CutPoint = cutPoint;
+        InstallerRequest keep = InstallerTestData.Request(InstallerOperation.Uninstall) with { KeepPackageCertificates = true };
+        var mutation = new DurableInstallerMachineCertificateMutation(state, state, state);
+        Exception? failure = await Record.ExceptionAsync(() => mutation.ApplyAsync(keep, lease, CancellationToken.None));
+        if (cutPoint.EndsWith("before", StringComparison.Ordinal)) { Assert.IsType<InstallerStateUncertainException>(failure); }
+        else { Assert.Null(failure); }
+        if (cutPoint == "delete.before") { Assert.False(state.Ownership!.InstallerOwned); }
+        mutation = new DurableInstallerMachineCertificateMutation(state, state, state);
+        await mutation.ApplyAsync(keep, lease, CancellationToken.None);
+        await mutation.VerifyAppliedAsync(keep, lease, CancellationToken.None);
+        Assert.Null(state.Bytes);
+        Assert.Equal(InstallerCertificatePresence.ExactMatch, state.Presence);
+        Assert.Equal(0, state.Removals);
+    }
+
+    [Theory]
+    [InlineData(InstallerCertificatePresence.Missing)]
+    [InlineData(InstallerCertificatePresence.ExactMatch)]
+    public async Task KeepTrustReleasesOwnershipAndDoesNotRecreateMissingTrust(InstallerCertificatePresence presence)
+    {
+        await using var lease = InstallerTestData.Lease();
+        var state = new State
+        {
+            Presence = presence,
+            Bytes = InstallerMachineCertificateOwnership.Create(lease.Manifest, false).Serialize(),
+        };
+        var mutation = new DurableInstallerMachineCertificateMutation(state, state, state);
+        InstallerRequest keep = InstallerTestData.Request(InstallerOperation.Uninstall) with { KeepPackageCertificates = true };
+        await mutation.ApplyAsync(keep, lease, CancellationToken.None);
+        await mutation.ApplyAsync(keep, lease, CancellationToken.None);
+        await mutation.VerifyAppliedAsync(keep, lease, CancellationToken.None);
+        Assert.Null(state.Bytes);
+        Assert.Equal(presence, state.Presence);
+        Assert.Equal(0, state.Imports);
+        Assert.Equal(0, state.Removals);
+        if (presence == InstallerCertificatePresence.ExactMatch)
+        {
+            await mutation.ApplyAsync(InstallerTestData.Request(), lease, CancellationToken.None);
+            await mutation.ApplyAsync(keep with { KeepPackageCertificates = false }, lease, CancellationToken.None);
+            Assert.Equal(0, state.Removals);
+            Assert.Null(state.Bytes);
+        }
+    }
+
+    [Theory]
     [InlineData(InstallerCertificatePresence.Missing, false)]
     [InlineData(InstallerCertificatePresence.ExactMatch, false)]
     [InlineData(InstallerCertificatePresence.Missing, true)]

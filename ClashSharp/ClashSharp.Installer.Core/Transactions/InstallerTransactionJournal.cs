@@ -20,6 +20,11 @@ public sealed record InstallerTransactionJournal(
     [JsonIgnore]
     public bool InstallTransparentProxyService { get; init; } = true;
 
+    /// <summary>Omitted in existing journals. A retained certificate becomes pre-existing trust on the next install.</summary>
+    [JsonPropertyName("keepPackageCertificates")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool KeepPackageCertificates { get; init; }
+
     /// <summary>Optional private-document projection preserving legacy true-profile byte identities.</summary>
     [JsonPropertyName("installTransparentProxyService")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -51,6 +56,7 @@ public sealed record InstallerTransactionJournal(
             1)
         {
             InstallTransparentProxyService = request.InstallTransparentProxyService,
+            KeepPackageCertificates = request.KeepPackageCertificates,
         };
         journal.Validate();
         return journal;
@@ -75,6 +81,7 @@ public sealed record InstallerTransactionJournal(
             InstallerPayloadSha256)
         {
             InstallTransparentProxyService = InstallTransparentProxyService,
+            KeepPackageCertificates = KeepPackageCertificates,
         }.Validate();
         if (!Enum.IsDefined(Phase))
         {
@@ -117,6 +124,7 @@ public sealed record InstallerTransactionJournal(
         Validate();
         return Operation == request.Operation
             && InstallTransparentProxyService == request.InstallTransparentProxyService
+            && KeepPackageCertificates == request.KeepPackageCertificates
             && string.Equals(TargetSid, request.TargetSid, StringComparison.Ordinal)
             && AllowReassociation == request.AllowReassociation
             && string.Equals(ExpectedPackageVersion, request.ExpectedPackageVersion, StringComparison.Ordinal)
