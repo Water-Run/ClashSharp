@@ -27,7 +27,7 @@
         </StackPanel>
 
         <CommandBar Style="{StaticResource ClashPageCommandBarStyle}" x:Name="LinkCommands" Grid.Row="1" Margin="0,12,0,0" DefaultLabelPosition="Right" Background="Transparent">
-            <AppBarButton x:Name="AddLinkButton" Label="{Binding AddLinkText}" Click="AddLinkButton_Click">
+            <AppBarButton x:Name="AddLinkButton" Label="{Binding AddLinkText}" IsEnabled="{Binding CanAddLink}" Click="AddLinkButton_Click">
                 <AppBarButton.Icon>
                     <FontIcon Glyph="&#xE710;" />
                 </AppBarButton.Icon>
@@ -122,7 +122,7 @@
                            Style="{ThemeResource SubtitleTextBlockStyle}" />
                 <TextBlock Text="{Binding EmptyStateText}" TextWrapping="Wrap" TextAlignment="Center" Style="{ThemeResource BodyTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <Button x:Name="EmptyAddLinkButton" Content="{Binding AddLinkText}" Click="AddLinkButton_Click"
+                <Button x:Name="EmptyAddLinkButton" Content="{Binding AddLinkText}" IsEnabled="{Binding CanAddLink}" Click="AddLinkButton_Click"
                         Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Center" MinWidth="132" />
             </StackPanel>
         </ScrollViewer>

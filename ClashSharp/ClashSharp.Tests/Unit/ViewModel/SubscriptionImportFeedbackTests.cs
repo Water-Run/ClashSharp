@@ -136,12 +136,14 @@ public sealed partial class ProfileAndLinkLifecycleViewModelTests
         LinksViewModel page = CreateLinksViewModel(catalog, new RecordingPageLog());
         Task import = page.AddSubscriptionLinkAsync("Draft", link.Uri, CancellationToken.None);
         Assert.True(page.IsImporting);
+        Assert.False(page.CanAddLink);
         Assert.False(page.CanRetryImport);
         Assert.False(page.HasStatusText);
         pending.SetException(new SubscriptionProxyUnavailableException(new HttpRequestException("private proxy detail"), new HttpRequestException("private direct detail")));
         await import;
 
         Assert.False(page.IsImporting);
+        Assert.True(page.CanAddLink);
         Assert.True(page.CanRetryImport);
         Assert.Equal("Subscription.Error.LocalProxy", page.StatusText);
         Assert.Equal(PageStatusSeverity.Error, page.StatusSeverity);
@@ -154,12 +156,14 @@ public sealed partial class ProfileAndLinkLifecycleViewModelTests
         {
             Assert.Equal(retryLifetime.Token, token);
             Assert.True(page.IsImporting);
+            Assert.False(page.CanAddLink);
             return Task.FromResult(CreateImportResult(link.Id));
         };
         await page.RetryImportAsync(retryLifetime.Token);
 
         Assert.Equal(1, adds);
         Assert.Equal(2, catalog.ImportCallCount);
+        Assert.True(page.CanAddLink);
         Assert.False(page.CanRetryImport);
         Assert.Equal(PageStatusSeverity.Success, page.StatusSeverity);
         Assert.Equal("Links.Import.Success.Format", page.StatusText);
@@ -198,9 +202,11 @@ public sealed partial class ProfileAndLinkLifecycleViewModelTests
         using CancellationTokenSource lifetime = new();
         Task import = page.AddSubscriptionLinkAsync(link.Name, link.Uri, lifetime.Token);
         Assert.True(page.IsImporting);
+        Assert.False(page.CanAddLink);
         lifetime.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => import);
         Assert.False(page.IsImporting);
+        Assert.True(page.CanAddLink);
         Assert.False(page.HasStatusText);
         Assert.False(page.CanRetryImport);
     }

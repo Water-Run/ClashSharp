@@ -84,9 +84,13 @@ public sealed partial class ProbeApplication
             Task add = links.AddSubscriptionLinkAsync("示例订阅", "https://example.invalid/subscription", CancellationToken.None);
             await CapturePageAsync(page, output, "links-progress");
             Require(links.IsImporting && Descendants<ProgressBar>(page).Any(control => control.IsIndeterminate && control.ActualHeight > 0), "links-progress-not-visible");
+            Button emptyAdd = (Button)page.FindName("EmptyAddLinkButton");
+            AppBarButton toolbarAdd = (AppBarButton)page.FindName("AddLinkButton");
+            Require(!emptyAdd.IsEnabled && !toolbarAdd.IsEnabled, "links-add-enabled-during-import");
             catalog.Pending.SetException(new M.SubscriptionProxyUnavailableException(new HttpRequestException("fixture"), new HttpRequestException("fixture")));
             await add;
             await CapturePageAsync(page, output, "links-error");
+            Require(emptyAdd.IsEnabled && toolbarAdd.IsEnabled, "links-add-unavailable-after-failure");
             Require(links.CanRetryImport && links.SubscriptionLinks.Count == 1 && links.SelectedLink is not null, "links-error-lost-saved-row-or-retry");
             Require(Descendants<InfoBar>(page).Any(bar => bar.IsOpen && bar.Severity == InfoBarSeverity.Error && bar.Message == Text("Subscription.Error.LocalProxy")), "links-error-feedback-not-visible");
             Require(Descendants<Button>(page).Any(button => Equals(button.Content, links.RetryImportText) && button.ActualWidth > 0), "links-retry-not-visible");

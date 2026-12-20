@@ -24,12 +24,17 @@ internal sealed partial class LinksViewModel
         get => _isImporting;
         private set
         {
-            if (SetProperty(ref _isImporting, value)) { OnPropertyChanged(nameof(CanRetryImport)); }
+            if (SetProperty(ref _isImporting, value))
+            {
+                OnPropertyChanged(nameof(CanAddLink));
+                OnPropertyChanged(nameof(CanRetryImport));
+            }
         }
     }
 
     public string ImportProgressText => _getString(_progressKey);
     public string RetryImportText => _getString("Subscription.Import.Retry");
+    public bool CanAddLink => !IsImporting;
     public bool CanRetryImport => !IsImporting && _retryImport is not null;
     public string ImportNameDraft { get; private set; } = string.Empty;
     public string ImportUriDraft { get; private set; } = string.Empty;
