@@ -566,6 +566,8 @@ try {
                 $mihomoDir = Join-Path $generation.GenerationRoot 'mihomo'
                 $null = [IO.Directory]::CreateDirectory($mihomoDir)
                 $configPath = Join-Path $mihomoDir 'config.yaml'
+                $script:generatedConfigPath = $configPath
+                $script:generatedConfigHash = Get-SandboxFileSha256 $configPath
                 $offlineConfig = "mixed-port: 10000`nallow-lan: false`nmode: rule`nlog-level: info`nproxies: []`nproxy-groups: []`nrules:`n  - MATCH,DIRECT`n"
                 [IO.File]::WriteAllText($configPath, $offlineConfig, [Text.UTF8Encoding]::new($false))
                 $script:proxyConfigCheck.staged = $true
@@ -573,6 +575,14 @@ try {
             }
             Invoke-SandboxStep 'relaunch-with-proxy-config' {
                 $relaunch = Invoke-SandboxAppLaunchAndVerify -InstalledPackage $installedPackage -KeepRunning $false -ExistingGeneration
+                # Reaching the main window alone cannot prove that network transactions
+                # and shutdown will work after a replacement of the derived runtime file.
+                $preserved = @(Get-ChildItem -LiteralPath (Split-Path -Parent $script:generatedConfigPath) -Filter 'config.yaml.unverified.*' -File)
+                if ($preserved.Count -ne 1 -or
+                    (Get-SandboxFileSha256 $preserved[0].FullName) -cne $script:proxyConfigCheck.configSha256 -or
+                    (Get-SandboxFileSha256 $script:generatedConfigPath) -cne $script:generatedConfigHash) {
+                    throw 'sandbox.config.restore_mismatch'
+                }
                 $script:proxyConfigCheck.relaunchProcessId = $relaunch.processId
                 $script:proxyConfigCheck.relaunchStabilizationMs = $relaunch.stabilizationMs
                 $script:proxyConfigCheck.relaunchStartup = $relaunch.startup

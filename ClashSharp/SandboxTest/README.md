@@ -51,9 +51,10 @@ identity to the selected provenance. Guest checks revalidate the copied bytes.
   certificates, service, processes, desktop shortcut, or proxy changes.
 - `startup-with-proxy-config` performs the full `Setup.exe` installation and
   initial launch, writes a bounded offline `config.yaml` into the verified
-  current data generation, relaunches the packaged app for a second 30-second
-  stability and startup-evidence pass, then runs complete `Setup.exe` uninstall
-  and cleanup verification.
+  current data generation, and relaunches the packaged app for a second 30-second
+  stability and startup-evidence pass. This simulates an external change to the
+  generated file. Both the restored runtime and the preserved replacement must
+  match their original hashes before complete `Setup.exe` uninstall and cleanup.
 
 All implemented scenarios require an initially disabled guest proxy, disabled
 networking, read-only inputs, and no preexisting target package, certificate,

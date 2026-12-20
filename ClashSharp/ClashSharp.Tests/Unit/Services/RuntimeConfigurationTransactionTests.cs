@@ -6,6 +6,48 @@ namespace ClashSharp.Tests.Unit.Services;
 /// <summary>Unit tests for durable mihomo runtime configuration transactions.</summary>
 public sealed partial class RuntimeConfigurationTransactionTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Startup_RestoresAppliedSnapshotWithoutDiscardingUnverifiedInput(bool missing)
+    {
+        using TempDirectory directory = new();
+        CoreConfigurationService service = CreateService(directory.Path, new RecordingValidator());
+        RuntimeConfigurationTransactionResult applied = await service.ApplyRuntimeConfigurationAsync(
+            ClashSharpMode.Disabled, false, 17890, new RecordingRuntime(), CancellationToken.None);
+        string live = applied.Configuration.ConfigPath;
+        byte[] original = await File.ReadAllBytesAsync(live);
+        string manifest = Path.Combine(directory.Path, "config.runtime-state.json");
+        string before = await File.ReadAllTextAsync(manifest);
+        if (missing) { File.Delete(live); }
+        else { await File.WriteAllTextAsync(live, "mixed-port: 8088\n"); }
+
+        Assert.False(service.ObserveRuntimeConfigurationIntegrity().IsKnown);
+        Assert.True(await service.RestoreGeneratedFileAtStartupAsync(default));
+        Assert.True(service.ObserveRuntimeConfigurationIntegrity().IsKnown);
+        Assert.Equal(original, await File.ReadAllBytesAsync(live));
+        Assert.Equal(before, await File.ReadAllTextAsync(manifest));
+        Assert.False(await service.RestoreGeneratedFileAtStartupAsync(default));
+        string[] preserved = Directory.GetFiles(directory.Path, "config.yaml.unverified.*");
+        if (missing) { Assert.Empty(preserved); }
+        else { Assert.Equal("mixed-port: 8088\n", await File.ReadAllTextAsync(Assert.Single(preserved))); }
+    }
+
+    [Fact]
+    public async Task Startup_WhenSnapshotIsAlsoDamaged_DoesNotOverwriteTheLiveFile()
+    {
+        using TempDirectory directory = new();
+        CoreConfigurationService service = CreateService(directory.Path, new RecordingValidator());
+        RuntimeConfigurationTransactionResult applied = await service.ApplyRuntimeConfigurationAsync(
+            ClashSharpMode.RuleTakeover, false, 17890, new RecordingRuntime(), default);
+        string snapshot = Assert.Single(Directory.GetFiles(Path.Combine(directory.Path, "runtime-generations"), "*.yaml"));
+        await File.WriteAllTextAsync(snapshot, "corrupt");
+        await File.WriteAllTextAsync(applied.Configuration.ConfigPath, "unverified");
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.RestoreGeneratedFileAtStartupAsync(default));
+        Assert.Equal("unverified", await File.ReadAllTextAsync(applied.Configuration.ConfigPath));
+        Assert.False(service.ObserveRuntimeConfigurationIntegrity().IsKnown);
+    }
+
     [Fact]
     public async Task RuntimePreparation_RetainsRuntimeAssetsBeforeApplyingTheCandidate()
     {
@@ -44,6 +86,7 @@ public sealed partial class RuntimeConfigurationTransactionTests
         string manifestBefore = File.ReadAllText(Path.Combine(directory.Path, "config.runtime-state.json"));
         string liveBefore = File.ReadAllText(baseline.Configuration.ConfigPath);
 
+        Assert.False(await service.RestoreGeneratedFileAtStartupAsync(default));
         Assert.True(service.CanRecoverInterruptedRuntimeConfiguration(state.AppliedPlan!, state.DesiredPlan!));
         Assert.False(service.ObserveRuntimeConfigurationIntegrity().IsKnown);
         Assert.False(service.CanRecoverInterruptedRuntimeConfiguration(

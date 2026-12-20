@@ -51,8 +51,15 @@ internal sealed class DataGenerationStartupStep(
             try
             {
                 _checkpoint = await replacementRecovery.PrepareAdmittedAsync(lease, cancellationToken).ConfigureAwait(false);
-                result = await generations.ExecuteAsync<AppDataGenerationRuntime, StartupStepResult>(
-                    (runtime, _, token) => runtime.PrepareStartupAdmittedAsync(lease, token), cancellationToken).ConfigureAwait(false);
+                result = await generations.ExecuteAsync<AppDataGenerationRuntime, StartupStepResult>(async (runtime, _, token) =>
+                {
+                    bool restored = _checkpoint is null
+                        && await runtime.Repositories.Configuration.RestoreGeneratedFileAtStartupAsync(token).ConfigureAwait(false);
+                    StartupStepResult prepared = await runtime.PrepareStartupAdmittedAsync(lease, token).ConfigureAwait(false);
+                    return restored && prepared.Outcome == StartupStepOutcome.Succeeded
+                        ? StartupStepResult.Warning("configuration.generated_file_restored")
+                        : prepared;
+                }, cancellationToken).ConfigureAwait(false);
                 if (_checkpoint is not null && result.Outcome == StartupStepOutcome.Fatal) { await lease.RetainRecoveryOnlyAsync().ConfigureAwait(false); }
             }
             catch (Exception failure)

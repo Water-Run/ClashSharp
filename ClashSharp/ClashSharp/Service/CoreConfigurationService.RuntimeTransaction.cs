@@ -77,6 +77,52 @@ public sealed partial class CoreConfigurationService
     }
 
     /// <summary>
+    /// Repairs only a derived runtime file after journal recovery and before startup network probes.
+    /// The profile source, manifest and applied generation are never rewritten here. An interrupted
+    /// transition belongs to its own recovery protocol and cannot be completed by copying a file.
+    /// </summary>
+    internal async Task<bool> RestoreGeneratedFileAtStartupAsync(CancellationToken cancellationToken)
+    {
+        await _runtimeConfigurationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!File.Exists(GetRuntimeGenerationStatePath())) { return false; }
+            RuntimeConfigurationGenerationState state = await LoadOrBootstrapRuntimeGenerationStateAsync(cancellationToken)
+                .ConfigureAwait(false);
+            if (!IsRuntimeGenerationConverged(state) || state.AppliedGeneration is not long generation)
+            {
+                return false;
+            }
+
+            string hash = state.AppliedContentHash!;
+            string snapshot = GetRuntimeSnapshotPath(generation, hash);
+            await VerifyRuntimeSnapshotAsync(snapshot, hash, state.AppliedPlan!, cancellationToken).ConfigureAwait(false);
+            bool exists = File.Exists(_configurationFilePath);
+            if (exists && await ComputeFileHashAsync(_configurationFilePath, cancellationToken).ConfigureAwait(false) == hash)
+            {
+                return false;
+            }
+
+            string? backup = exists ? _configurationFilePath + $".unverified.{Guid.NewGuid():N}" : null;
+            await RestoreSnapshotFileAsync(snapshot, cancellationToken, (source, target) =>
+            {
+                if (!string.Equals(ComputeFileHash(source), hash, StringComparison.Ordinal))
+                {
+                    throw new InvalidDataException("The runtime snapshot changed during recovery.");
+                }
+
+                if (backup is null) { File.Move(source, target, overwrite: false); }
+                else { File.Replace(source, target, backup); }
+            }).ConfigureAwait(false);
+            return true;
+        }
+        finally
+        {
+            _runtimeConfigurationGate.Release();
+        }
+    }
+
+    /// <summary>
     /// Recognizes an interrupted transition for an already restored mutation plan.
     /// This is read-only evidence for compensation, never an applied-state observation.
     /// The caller must independently prove that both runtime owners have released.
@@ -875,7 +921,8 @@ public sealed partial class CoreConfigurationService
 
     private async Task RestoreSnapshotFileAsync(
         string snapshotPath,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<string, string>? promote = null)
     {
         string restorePath = _configurationFilePath + $".restore.{Guid.NewGuid():N}";
         try
@@ -900,7 +947,7 @@ public sealed partial class CoreConfigurationService
                 destination.Flush(flushToDisk: true);
             }
 
-            await CoreConfigurationFilePromotion.PromoteAsync(restorePath, _configurationFilePath, cancellationToken)
+            await CoreConfigurationFilePromotion.PromoteAsync(restorePath, _configurationFilePath, cancellationToken, promote)
                 .ConfigureAwait(false);
         }
         finally
