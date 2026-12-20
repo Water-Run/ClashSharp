@@ -27,7 +27,7 @@
             <VisualStateGroup x:Name="PageHeightStates">
                 <VisualState x:Name="RegularWide">
                     <VisualState.StateTriggers>
-                        <AdaptiveTrigger MinWindowWidth="700" MinWindowHeight="760" />
+                        <AdaptiveTrigger x:Name="RegularWideTrigger" MinWindowWidth="700" MinWindowHeight="760" />
                     </VisualState.StateTriggers>
                 </VisualState>
                 <VisualState x:Name="RegularNarrow">
@@ -37,7 +37,7 @@
                 </VisualState>
                 <VisualState x:Name="CompactWide">
                     <VisualState.StateTriggers>
-                        <AdaptiveTrigger MinWindowWidth="700" MinWindowHeight="0" />
+                        <AdaptiveTrigger x:Name="CompactWideTrigger" MinWindowWidth="700" MinWindowHeight="0" />
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
                         <Setter Target="DescriptionText.Visibility" Value="Collapsed" />
@@ -79,7 +79,7 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <StackPanel Spacing="4">
-                    <TextBlock x:Name="PageTitleText" Text="{Binding PageTitleText}" Style="{ThemeResource TitleTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+                    <TextBlock x:Name="PageTitleText" Text="{Binding PageTitleText}" Style="{ThemeResource TitleTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" SizeChanged="ProfileTitle_SizeChanged" />
                     <TextBlock x:Name="DescriptionText" Text="{Binding DescriptionText}" Style="{StaticResource ClashPageHeaderDescriptionTextBlockStyle}" />
                 </StackPanel>
 

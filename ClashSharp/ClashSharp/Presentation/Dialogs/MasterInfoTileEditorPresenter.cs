@@ -288,11 +288,11 @@ internal sealed class MasterInfoTileEditorPresenter(
         AutomationProperties.SetAutomationId(hideAll, "HideAllTilesButton");
         showAll.Click += (_, _) => SetAllChecked(true);
         hideAll.Click += (_, _) => SetAllChecked(false);
-        TextBlock restoreLabel = new() { Text = _getString("Master.Tile.RestoreRecommended"), TextWrapping = TextWrapping.WrapWholeWords };
+        TextBlock restoreLabel = new() { Text = _getString("Master.Tile.RestoreRecommended"), TextWrapping = TextWrapping.Wrap };
         HyperlinkButton restoreLayout = new() { Content = restoreLabel, Padding = new Thickness(0) };
         AutomationProperties.SetAutomationId(restoreLayout, "RestoreRecommendedTilesButton");
         restoreLayout.Click += (_, _) => ApplyTemplate(_viewModel.RecommendedInfoTileIds);
-        TextBlock restoreTemplatesLabel = new() { Text = _getString("Master.Preset.RestoreDefaults"), TextWrapping = TextWrapping.WrapWholeWords };
+        TextBlock restoreTemplatesLabel = new() { Text = _getString("Master.Preset.RestoreDefaults"), TextWrapping = TextWrapping.Wrap };
         restoreTemplates.Content = restoreTemplatesLabel;
         AutomationProperties.SetAutomationId(restoreTemplates, "RestoreDefaultInfoTilePresetsButton");
         restoreTemplates.Click += async (_, _) =>
@@ -396,7 +396,16 @@ internal sealed class MasterInfoTileEditorPresenter(
 
     private static Grid BuildSelectionActions(Button showAll, Button hideAll, TextBlock selectionCount, HyperlinkButton restoreLayout, HyperlinkButton restoreTemplates)
     {
-        StackPanel restoreLinks = new() { Orientation = Orientation.Horizontal, Spacing = 20 };
+        // A horizontal stack measures each link with infinite width. Give each label
+        // a bounded column so both remain readable with enlarged translations.
+        Grid restoreLinks = new() { ColumnSpacing = 16 };
+        restoreLinks.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        restoreLinks.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        restoreLayout.HorizontalContentAlignment = HorizontalAlignment.Left;
+        restoreTemplates.HorizontalContentAlignment = HorizontalAlignment.Left;
+        restoreLayout.HorizontalAlignment = HorizontalAlignment.Left;
+        restoreTemplates.HorizontalAlignment = HorizontalAlignment.Left;
+        Grid.SetColumn(restoreTemplates, 1);
         restoreLinks.Children.Add(restoreLayout);
         restoreLinks.Children.Add(restoreTemplates);
 

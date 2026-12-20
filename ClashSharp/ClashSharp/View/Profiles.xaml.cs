@@ -40,6 +40,17 @@ public sealed partial class Profiles : Page
     private int _visit;
 
     private readonly Func<string, string> _getString;
+    private readonly Action _reportFilePickerUnavailable;
+    private readonly Windows.UI.ViewManagement.UISettings _uiSettings = new();
+
+    private void ProfileTitle_SizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        // Use the same breakpoint for both heights. The title is remeasured
+        // when Windows text size changes even if the user keeps the window size.
+        double minimumWidth = 700 * Math.Clamp(_uiSettings.TextScaleFactor, 1, 2.25);
+        RegularWideTrigger.MinWindowWidth = minimumWidth;
+        CompactWideTrigger.MinWindowWidth = minimumWidth;
+    }
 
     private void ProfileViewport_SizeChanged(object sender, SizeChangedEventArgs args)
     {
@@ -47,8 +58,6 @@ public sealed partial class Profiles : Page
         double height = args.NewSize.Height - grid.Padding.Top - grid.Padding.Bottom;
         ProfileHeaderScroller.MaxHeight = Math.Max(1, height - Math.Min(172, height / 3));
     }
-
-    private readonly Action _reportFilePickerUnavailable;
 
     /// <summary>Initializes the page from an explicit composition contract.</summary>
     internal Profiles(ProfilesPageComposition.Dependencies dependencies)

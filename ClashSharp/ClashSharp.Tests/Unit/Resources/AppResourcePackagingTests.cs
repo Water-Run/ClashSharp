@@ -2349,6 +2349,9 @@ public sealed class AppResourcePackagingTests
         Assert.Contains("SearchableOptionList", editorCode, StringComparison.Ordinal);
         Assert.Contains("SearchPlaceholder = _viewModel.SearchInfoTilesPlaceholderText", editorCode, StringComparison.Ordinal);
         Assert.Contains("MaxListHeight = CalculateInfoTilesEditorListHeight(dialogRoot, panel, optionList)", editorCode, StringComparison.Ordinal);
+        Assert.Contains("body.MaxHeight = MasterControlTileSizingPolicy.ResolveEditorBodyHeight", editorCode, StringComparison.Ordinal);
+        Assert.Contains("Grid.SetColumn(restoreTemplates, 1)", editorCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("StackPanel restoreLinks", editorCode, StringComparison.Ordinal);
         Assert.Contains("SearchableOptionItem", editorCode, StringComparison.Ordinal);
         Assert.Contains("tile.IsVisible)));", editorCode, StringComparison.Ordinal);
         Assert.Contains("Text = _viewModel.InfoTileSelectionDescriptionText", editorCode, StringComparison.Ordinal);
