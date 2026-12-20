@@ -42,7 +42,7 @@ internal static partial class LocalizationResources
             ["Profiles.Import.Subscription"] = "Abonnement-URL importieren",
             ["Profiles.Import.File"] = "Aus Datei importieren",
             ["Profiles.Import.Name"] = "Name (optional)",
-            ["Profiles.Import.Placeholder"] = "Clash-/Mihomo-Abonnement-URL einfügen",
+            ["Profiles.Import.Placeholder"] = "Abo-URL",
             ["Profiles.Import.Progress"] = "Konfiguration wird geladen und geprüft…",
             ["Profiles.Import.ActiveSuccess.Format"] = "Aktives Profil „{0}“ aktualisiert: {1} Knoten, {2} Regeln.",
             ["Profiles.Import.Success.Format"] = "„{0}“ importiert: {1} Knoten, {2} Regeln. Zum Verwenden „Aktiv setzen“ wählen.",

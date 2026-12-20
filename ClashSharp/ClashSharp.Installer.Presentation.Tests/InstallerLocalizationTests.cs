@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using ClashSharp.Installer.Contracts;
 using ClashSharp.Installer.Runtime;
 
@@ -26,6 +27,15 @@ public sealed class InstallerLocalizationTests
     {
         string[] translations = Assert.Single(InstallerTranslations.Rows, row => row[0] == "Windows 原生Mihomo代理客户端");
         Assert.All(translations, label => Assert.Contains("Mihomo", label, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void LanguageSwitchMirrorsThePageWithoutChangingTheWindowsCaptionDirection()
+    {
+        XElement window = XElement.Load(Path.Combine(FindSourceRoot(), "ClashSharp.Installer", "MainWindow.xaml"));
+        Assert.Equal("LeftToRight", (string?)window.Attribute("FlowDirection"));
+        XElement page = Assert.Single(window.Elements(window.Name.Namespace + "Grid"));
+        Assert.Contains("Text.IsRightToLeft", (string?)page.Attribute("FlowDirection"), StringComparison.Ordinal);
     }
 
     [Fact]

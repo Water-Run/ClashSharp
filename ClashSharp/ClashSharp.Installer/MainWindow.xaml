@@ -3,7 +3,7 @@
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:l="clr-namespace:ClashSharp.Installer.Localization"
-  FlowDirection="{Binding Text.IsRightToLeft, Converter={x:Static l:RightToLeftConverter.Instance}}"
+  FlowDirection="LeftToRight"
   Title="{l:T 'Clash# 安装程序'}"
   Width="760"
   Height="760"
@@ -19,7 +19,9 @@
   Loaded="OnLoaded"
   Closing="OnClosing"
   Closed="OnClosed">
-  <Grid>
+  <!-- Mirror the content only. Changing native caption direction at runtime can
+       leave the next language with stale bidirectional ordering in the title. -->
+  <Grid FlowDirection="{Binding Text.IsRightToLeft, Converter={x:Static l:RightToLeftConverter.Instance}}">
     <Grid.RowDefinitions>
       <RowDefinition
         Height="Auto" />

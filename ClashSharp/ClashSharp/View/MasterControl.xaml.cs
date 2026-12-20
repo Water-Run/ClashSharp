@@ -27,6 +27,7 @@ public sealed partial class MasterControl : Page
 {
     /// <summary>Bindable view model for this page.</summary>
     private readonly MasterControlViewModel _viewModel;
+    private readonly Windows.UI.ViewManagement.UISettings _uiSettings = new();
     private readonly Func<string, string> _getString;
     private readonly MasterControlTileActionSession _tileActions;
     private readonly MasterInfoTileEditorPresenter _tileEditor;
@@ -411,7 +412,7 @@ public sealed partial class MasterControl : Page
 
     private void UpdateMasterLayout(double contentWidth)
     {
-        MasterControlLayout layout = MasterControlLayoutPolicy.Resolve(contentWidth);
+        MasterControlLayout layout = MasterControlLayoutPolicy.Resolve(contentWidth, _uiSettings.TextScaleFactor);
         ModeColumn.Width = layout.IsSideBySide
             ? new GridLength(layout.ModeColumnWidth)
             : new GridLength(0);

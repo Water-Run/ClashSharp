@@ -42,7 +42,7 @@ internal static partial class LocalizationResources
             ["Profiles.Import.Subscription"] = "Import subscription URL",
             ["Profiles.Import.File"] = "Import from file",
             ["Profiles.Import.Name"] = "Name (optional)",
-            ["Profiles.Import.Placeholder"] = "Paste a Clash / Mihomo subscription URL",
+            ["Profiles.Import.Placeholder"] = "Subscription URL",
             ["Profiles.Import.Progress"] = "Downloading and validating configuration…",
             ["Profiles.Import.ActiveSuccess.Format"] = "Updated active profile “{0}”: {1} nodes, {2} rules.",
             ["Profiles.Import.Success.Format"] = "Imported “{0}”: {1} nodes, {2} rules. Choose “Set active” to use it.",

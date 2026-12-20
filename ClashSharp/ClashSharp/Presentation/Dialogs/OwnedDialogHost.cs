@@ -36,6 +36,8 @@ internal sealed class OwnedDialogHost : IDisposable
     private bool _sizing;
     private bool _hiddenWithOwner;
     private ulong _windowId;
+    private nint _ownerHandle;
+    private bool _ownerWasEnabled;
     private readonly CancellationTokenSource _ownerClosing = new();
 
     private OwnedDialogHost(ContentDialog dialog, XamlRoot ownerRoot, Grid root)
@@ -75,6 +77,8 @@ internal sealed class OwnedDialogHost : IDisposable
         var ownerId = _ownerRoot.ContentIslandEnvironment.AppWindowId;
         _owner = AppWindow.GetFromWindowId(ownerId)
             ?? throw new InvalidOperationException("A dialog requires a live native owner.");
+        _ownerHandle = Win32Interop.GetWindowFromWindowId(ownerId);
+        _ownerWasEnabled = IsWindowEnabled(_ownerHandle);
         OverlappedPresenter presenter = OverlappedPresenter.CreateForDialog();
         presenter.IsModal = true;
         presenter.IsResizable = false;
@@ -252,6 +256,18 @@ internal sealed class OwnedDialogHost : IDisposable
             _window.Destroying -= OnDestroying;
             _window.Changed -= OnWindowChanged;
         }
+        // Re-enable the owner before destroying the active modal HWND. Otherwise
+        // Windows can hand keyboard focus to Explorer while the owner is disabled.
+        // SetActiveWindow is local to this UI thread and never forces a background
+        // application into the foreground when the user has switched away.
+        if (_window is not null && !_destroyed && _ownerWasEnabled && !_hiddenWithOwner
+            && !_ownerClosing.IsCancellationRequested && _owner is { IsVisible: true }
+            && _owner.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized }
+            && GetForegroundWindow() == Win32Interop.GetWindowFromWindowId(_window.Id))
+        {
+            _ = EnableWindow(_ownerHandle, true);
+            _ = SetActiveWindow(_ownerHandle);
+        }
         _source?.Dispose();
         _source = null;
         if (_window is not null && !_destroyed) { _window.Destroy(); }
@@ -262,4 +278,18 @@ internal sealed class OwnedDialogHost : IDisposable
     [DllImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowEnabled(nint window);
+
+    [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnableWindow(nint window, [MarshalAs(UnmanagedType.Bool)] bool enabled);
+
+    [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern nint SetActiveWindow(nint window);
 }

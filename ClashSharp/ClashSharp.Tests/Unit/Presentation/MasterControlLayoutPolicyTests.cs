@@ -5,6 +5,17 @@ namespace ClashSharp.Tests.Unit.Presentation;
 /// <summary>Verifies the master-control responsive layout contract.</summary>
 public sealed class MasterControlLayoutPolicyTests
 {
+    [Theory]
+    [InlineData(668, 1, true)]
+    [InlineData(668, 2, false)]
+    [InlineData(899, 2, false)]
+    [InlineData(900, 2, true)]
+    [InlineData(1050, 2.25, true)]
+    public void Resolve_ReservesSpaceForEnlargedStatusValues(double width, double scale, bool sideBySide)
+    {
+        Assert.Equal(sideBySide, MasterControlLayoutPolicy.Resolve(width, scale).IsSideBySide);
+    }
+
     /// <summary>The measured content width of the minimum compact-navigation window remains side by side.</summary>
     [Fact]
     public void Resolve_MinimumWindowContent_UsesSideBySideLayout()

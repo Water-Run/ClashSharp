@@ -42,7 +42,7 @@ internal static partial class LocalizationResources
             ["Profiles.Import.Subscription"] = "وارد کردن نشانی اشتراک",
             ["Profiles.Import.File"] = "وارد کردن از پرونده",
             ["Profiles.Import.Name"] = "نام (اختیاری)",
-            ["Profiles.Import.Placeholder"] = "نشانی اشتراک Clash / Mihomo را بچسبانید",
+            ["Profiles.Import.Placeholder"] = "نشانی اشتراک",
             ["Profiles.Import.Progress"] = "در حال دریافت و بررسی پیکربندی…",
             ["Profiles.Import.ActiveSuccess.Format"] = "پیکربندی فعال «{0}» به‌روز شد: {1} گره و {2} قانون.",
             ["Profiles.Import.Success.Format"] = "«{0}» وارد شد: {1} گره و {2} قانون. برای استفاده، «فعال کردن» را انتخاب کنید.",

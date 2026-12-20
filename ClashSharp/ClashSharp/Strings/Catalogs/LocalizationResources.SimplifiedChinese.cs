@@ -42,7 +42,7 @@ internal static partial class LocalizationResources
             ["Profiles.Import.Subscription"] = "从订阅链接导入",
             ["Profiles.Import.File"] = "从文件导入",
             ["Profiles.Import.Name"] = "名称（可选）",
-            ["Profiles.Import.Placeholder"] = "粘贴 Clash / Mihomo 订阅链接",
+            ["Profiles.Import.Placeholder"] = "粘贴订阅链接",
             ["Profiles.Import.Progress"] = "正在下载并校验配置…",
             ["Profiles.Import.ActiveSuccess.Format"] = "已更新当前配置“{0}”：{1} 个节点，{2} 条规则。",
             ["Profiles.Import.Success.Format"] = "已导入“{0}”：{1} 个节点，{2} 条规则。选择“设为当前”即可使用。",

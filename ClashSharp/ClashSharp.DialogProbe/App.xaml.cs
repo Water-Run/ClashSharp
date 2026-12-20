@@ -170,6 +170,7 @@ public sealed partial class ProbeApplication : Application
                 && dialog.FlowDirection == FlowDirection.RightToLeft);
         }
         nint handle = Win32Interop.GetWindowFromWindowId(native.Id);
+        bool foregroundDialog = GetForegroundWindow() == handle;
         if (cancel) { cancellation.Cancel(); }
         else { dialog.Hide(); }
         try
@@ -180,6 +181,10 @@ public sealed partial class ProbeApplication : Application
         catch (OperationCanceledException) when (cancel) { }
         Require(!IsWindow(handle), "owned-window-leaked");
         Require(IsWindowEnabled(Win32Interop.GetWindowFromWindowId(_owner.AppWindow.Id)), "owner-not-restored");
+        if (foregroundDialog)
+        {
+            Require(GetForegroundWindow() == Win32Interop.GetWindowFromWindowId(_owner.AppWindow.Id), "owner-lost-foreground");
+        }
         if (!startup)
         {
             Require(((TextBox)((Border)dialog.Content).Child).Text == "Draft retained across modal lifetime", "input-value-lost-after-close");
@@ -276,4 +281,8 @@ public sealed partial class ProbeApplication : Application
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsWindowEnabled(nint handle);
+
+    [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern nint GetForegroundWindow();
 }

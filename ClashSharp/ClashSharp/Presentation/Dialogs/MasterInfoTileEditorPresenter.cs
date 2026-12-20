@@ -304,10 +304,19 @@ internal sealed class MasterInfoTileEditorPresenter(
         RebuildTemplates(null);
         RefreshSelectionCount();
 
+        // The owned ContentDialog does not expose a scrolling viewport when its
+        // stack is measured unconstrained. Keep the action bar outside the body.
+        ScrollViewer body = new()
+        {
+            Name = "TileEditorBody",
+            Content = panel,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        };
         ThemedContentDialog dialog = new()
         {
             Title = _viewModel.EditInfoTilesText,
-            Content = panel,
+            Content = body,
             PrimaryButtonText = _getString("Command.Save"),
             CloseButtonText = _getString("Command.Cancel"),
             DefaultButton = ContentDialogButton.Primary,
@@ -324,6 +333,7 @@ internal sealed class MasterInfoTileEditorPresenter(
                 panel.Width = width;
                 dialog.Resources["ContentDialogMaxWidth"] = width + InfoTileEditorDialogFrame;
             }
+            body.MaxHeight = MasterControlTileSizingPolicy.ResolveEditorBodyHeight(DialogViewport.GetAvailableSize(dialogRoot).Height);
             optionList.MaxListHeight = CalculateInfoTilesEditorListHeight(dialogRoot, panel, optionList);
         }
         void ResizeEditor(XamlRoot sender, XamlRootChangedEventArgs args) => UpdateEditorBounds();
@@ -419,7 +429,7 @@ internal sealed class MasterInfoTileEditorPresenter(
         FrameworkElement content,
         SearchableOptionList optionList)
     {
-        // Measure localized rows at their actual width. The dialog itself scrolls when
+        // Measure localized rows at their actual width. The body scrolls when
         // these rows and the minimum list viewport cannot all fit on the screen.
         content.Measure(new Size(content.Width, double.PositiveInfinity));
         double contentChrome = Math.Max(0, content.DesiredSize.Height - optionList.MaxListHeight);

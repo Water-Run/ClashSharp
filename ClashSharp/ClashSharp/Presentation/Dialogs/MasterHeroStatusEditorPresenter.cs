@@ -31,12 +31,14 @@ internal sealed class MasterHeroStatusEditorPresenter(
     internal async Task ShowAsync(XamlRoot visualRoot, DataTemplate optionTemplate, CancellationToken lifetime)
     {
         StackPanel content = BuildHeroStatusEditorContent(visualRoot, optionTemplate, lifetime, out ScrollViewer slotScroller);
-        ThemedContentDialog dialog = new() { OwnerXamlRoot = visualRoot, Content = content };
+        ScrollViewer body = new() { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        ThemedContentDialog dialog = new() { OwnerXamlRoot = visualRoot, Content = body };
         dialog.Resources["ContentDialogMinWidth"] = 0d;
         dialog.Resources["ContentDialogMaxWidth"] = 688d;
         void MeasureBounds()
         {
             var available = DialogViewport.GetAvailableSize(visualRoot);
+            body.MaxHeight = MasterControlTileSizingPolicy.ResolveEditorBodyHeight(available.Height);
             content.Width = Math.Min(560, Math.Max(1, available.Width - 96));
             content.Measure(new Size(content.Width, double.PositiveInfinity));
             double chrome = Math.Max(0, content.DesiredSize.Height - slotScroller.DesiredSize.Height);

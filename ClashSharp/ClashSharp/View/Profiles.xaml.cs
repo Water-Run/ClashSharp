@@ -41,6 +41,13 @@ public sealed partial class Profiles : Page
 
     private readonly Func<string, string> _getString;
 
+    private void ProfileViewport_SizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (sender is not Grid grid || ProfileHeaderScroller is null) { return; }
+        double height = args.NewSize.Height - grid.Padding.Top - grid.Padding.Bottom;
+        ProfileHeaderScroller.MaxHeight = Math.Max(1, height - Math.Min(172, height / 3));
+    }
+
     private readonly Action _reportFilePickerUnavailable;
 
     /// <summary>Initializes the page from an explicit composition contract.</summary>

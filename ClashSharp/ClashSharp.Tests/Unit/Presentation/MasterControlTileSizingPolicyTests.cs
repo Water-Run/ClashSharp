@@ -5,6 +5,16 @@ namespace ClashSharp.Tests.Unit.Presentation;
 /// <summary>Verifies the master-control tile and editor sizing contract.</summary>
 public sealed class MasterControlTileSizingPolicyTests
 {
+    [Theory]
+    [InlineData(681, 441)]
+    [InlineData(508, 268)]
+    [InlineData(224, 1)]
+    public void EditorBody_IsBoundedIndependentlyOfTheInnerList(double viewport, double expected)
+    {
+        Assert.Equal(expected, MasterControlTileSizingPolicy.ResolveEditorBodyHeight(viewport));
+        Assert.Equal(160, MasterControlTileSizingPolicy.ResolveInfoTilesEditorListHeight(viewport, 490));
+    }
+
     /// <summary>Information tiles use the column count closest to the preferred width, capped at four.</summary>
     [Theory]
     [InlineData(2000, 490)]

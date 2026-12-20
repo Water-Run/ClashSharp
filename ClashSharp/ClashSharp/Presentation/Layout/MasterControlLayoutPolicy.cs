@@ -24,10 +24,12 @@ internal static class MasterControlLayoutPolicy
 
     /// <summary>Resolves a compact layout for the available content width.</summary>
     /// <param name="contentWidth">Usable width after scroll-view padding and scrollbar allowance.</param>
+    /// <param name="textScale">Windows accessibility text size relative to the default size.</param>
     /// <returns>A deterministic layout value.</returns>
-    public static MasterControlLayout Resolve(double contentWidth)
+    public static MasterControlLayout Resolve(double contentWidth, double textScale = 1)
     {
-        if (!double.IsFinite(contentWidth) || contentWidth < SideBySideMinimumWidth)
+        double requiredWidth = SideBySideMinimumWidth + MinimumModeColumnWidth * (Math.Clamp(textScale, 1, 2.25) - 1);
+        if (!double.IsFinite(contentWidth) || !double.IsFinite(textScale) || contentWidth < requiredWidth)
         {
             return new MasterControlLayout(
                 IsSideBySide: false,

@@ -81,6 +81,10 @@ internal static class MasterControlTileSizingPolicy
         return Math.Max(1, Math.Min(availableWidth, InfoTileEditorPreferredWidth));
     }
 
+    /// <summary>Leave space for the title, border and action buttons even when the list needs its minimum height.</summary>
+    public static double ResolveEditorBodyHeight(double viewportHeight) =>
+        Math.Max(1, viewportHeight - 240);
+
     /// <summary>Resolves the information tile editor's list height after the editor's other content.</summary>
     /// <param name="viewportHeight">Height available to dialogs in the window.</param>
     /// <param name="contentChrome">Measured height of the editor content other than the list.</param>

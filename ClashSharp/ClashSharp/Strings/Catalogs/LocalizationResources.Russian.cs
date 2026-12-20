@@ -42,7 +42,7 @@ internal static partial class LocalizationResources
             ["Profiles.Import.Subscription"] = "Импорт URL подписки",
             ["Profiles.Import.File"] = "Импорт из файла",
             ["Profiles.Import.Name"] = "Имя (необязательно)",
-            ["Profiles.Import.Placeholder"] = "Вставьте URL подписки Clash / Mihomo",
+            ["Profiles.Import.Placeholder"] = "URL подписки",
             ["Profiles.Import.Progress"] = "Загрузка и проверка конфигурации…",
             ["Profiles.Import.ActiveSuccess.Format"] = "Активный профиль «{0}» обновлён: узлов — {1}, правил — {2}.",
             ["Profiles.Import.Success.Format"] = "Импортирован «{0}»: узлов — {1}, правил — {2}. Выберите «Сделать активным».",

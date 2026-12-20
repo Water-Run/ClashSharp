@@ -17,7 +17,7 @@
         <converters:BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
         <converters:PageStatusSeverityConverter x:Key="PageStatusSeverityConverter" />
     </Page.Resources>
-    <Grid Padding="{StaticResource ClashPagePadding}">
+    <Grid Padding="{StaticResource ClashPagePadding}" SizeChanged="ProfileViewport_SizeChanged">
         <VisualStateManager.VisualStateGroups>
             <!-- At the 800x600 minimum window the stacked cards left the profile list two rows high. A short
                  window drops the descriptive subtitle and tightens spacing; when it is also wide enough, the
@@ -64,124 +64,134 @@
         </VisualStateManager.VisualStateGroups>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <StackPanel Spacing="4">
-            <TextBlock x:Name="PageTitleText" Text="{Binding PageTitleText}" Style="{ThemeResource TitleTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
-            <TextBlock x:Name="DescriptionText" Text="{Binding DescriptionText}" Style="{StaticResource ClashPageHeaderDescriptionTextBlockStyle}" />
-        </StackPanel>
-
-        <!-- Current profile summary, then the subscription import card directly below it. -->
-        <Grid x:Name="CurrentProfileCard" Grid.Row="1" Margin="0,16,0,0" Style="{StaticResource ClashSettingsCardStyle}" ColumnSpacing="16">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <FontIcon Glyph="&#xE8F1;" Style="{StaticResource ClashCardIconStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Margin="2,0,2,0" AutomationProperties.AccessibilityView="Raw" />
-            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                <TextBlock x:Name="CurrentProfileTitleText" Text="{Binding CurrentProfileTitleText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock x:Name="ActiveProfileText" Text="{Binding ActiveProfileText}" Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" TextWrapping="Wrap" />
-            </StackPanel>
-        </Grid>
-
-        <Grid Grid.Row="2" Margin="0,4,0,0" Style="{StaticResource ClashSettingsCardStyle}" ColumnSpacing="16" RowSpacing="10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <FontIcon Glyph="&#xE896;" Style="{StaticResource ClashCardIconStyle}" Margin="2,0,2,0" AutomationProperties.AccessibilityView="Raw" />
-            <TextBlock Grid.Column="1" Text="{Binding ImportSubscriptionText}" Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
-            <Grid x:Name="SubscriptionImportInputs" Grid.Row="1" Grid.Column="1">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="3*" />
-                    <ColumnDefinition Width="2*" />
-                </Grid.ColumnDefinitions>
+        <!-- Long names and import errors may grow at larger Windows text sizes.
+             Keep the virtualized list in its own viewport. -->
+        <ScrollViewer x:Name="ProfileHeaderScroller" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+            <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBox x:Name="SubscriptionImportUrl" Grid.ColumnSpan="2" PlaceholderText="{Binding ImportUrlPlaceholderText}" Text="{Binding SubscriptionUri, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanImport}"
-                         AutomationProperties.Name="{Binding ImportSubscriptionText}" />
-                <Grid x:Name="SubscriptionImportNameRow" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0" ColumnSpacing="8">
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="PageTitleText" Text="{Binding PageTitleText}" Style="{ThemeResource TitleTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+                    <TextBlock x:Name="DescriptionText" Text="{Binding DescriptionText}" Style="{StaticResource ClashPageHeaderDescriptionTextBlockStyle}" />
+                </StackPanel>
+
+                <!-- Current profile summary, then the subscription import card directly below it. -->
+                <Grid x:Name="CurrentProfileCard" Grid.Row="1" Margin="0,16,0,0" Style="{StaticResource ClashSettingsCardStyle}" ColumnSpacing="16">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBox x:Name="SubscriptionImportName" ToolTipService.ToolTip="{Binding ImportNameText}" PlaceholderText="{Binding ImportNameText}" Text="{Binding SubscriptionName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanImport}"
-                             AutomationProperties.Name="{Binding ImportNameText}" />
-                    <Button x:Name="ImportSubscriptionButton" Grid.Column="1" Content="{Binding ImportActionText}" MinWidth="96" Style="{StaticResource AccentButtonStyle}" IsEnabled="{Binding CanImport}" Click="ImportSubscriptionButton_Click" />
+                    <FontIcon Glyph="&#xE8F1;" Style="{StaticResource ClashCardIconStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Margin="2,0,2,0" AutomationProperties.AccessibilityView="Raw" />
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock x:Name="CurrentProfileTitleText" Text="{Binding CurrentProfileTitleText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Name="ActiveProfileText" Text="{Binding ActiveProfileText}" Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
                 </Grid>
+
+                <Grid Grid.Row="2" Margin="0,4,0,0" Style="{StaticResource ClashSettingsCardStyle}" ColumnSpacing="16" RowSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <FontIcon Glyph="&#xE896;" Style="{StaticResource ClashCardIconStyle}" Margin="2,0,2,0" AutomationProperties.AccessibilityView="Raw" />
+                    <TextBlock Grid.Column="1" Text="{Binding ImportSubscriptionText}" Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <Grid x:Name="SubscriptionImportInputs" Grid.Row="1" Grid.Column="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="1.32*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBox x:Name="SubscriptionImportUrl" Grid.ColumnSpan="2" ToolTipService.ToolTip="{Binding ImportUrlPlaceholderText}" PlaceholderText="{Binding ImportUrlPlaceholderText}" Text="{Binding SubscriptionUri, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanImport}"
+                                 AutomationProperties.Name="{Binding ImportSubscriptionText}" />
+                        <Grid x:Name="SubscriptionImportNameRow" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="SubscriptionImportName" ToolTipService.ToolTip="{Binding ImportNameText}" PlaceholderText="{Binding ImportNameText}" Text="{Binding SubscriptionName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanImport}"
+                                     AutomationProperties.Name="{Binding ImportNameText}" />
+                            <Button x:Name="ImportSubscriptionButton" Grid.Column="1" Content="{Binding ImportActionText}" MinWidth="96" Style="{StaticResource AccentButtonStyle}" IsEnabled="{Binding CanImport}" Click="ImportSubscriptionButton_Click" />
+                        </Grid>
+                    </Grid>
+                    <StackPanel Grid.Row="2" Grid.Column="1" Spacing="6" Visibility="{Binding IsImporting, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <ProgressBar IsIndeterminate="{Binding IsImporting}" AutomationProperties.Name="{Binding ImportProgressText}" />
+                        <TextBlock Text="{Binding ImportProgressText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                </Grid>
+
+                <CommandBar Style="{StaticResource ClashPageCommandBarStyle}" x:Name="ProfileCommands" Grid.Row="3" Margin="0,16,0,0" DefaultLabelPosition="Right" Background="Transparent">
+                    <AppBarButton x:Name="ImportProfileButton" Label="{Binding ImportProfileText}" Click="ImportProfileButton_Click">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE8E5;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton x:Name="ValidateProfileButton" IsEnabled="{Binding HasSelectedProfile}" Label="{Binding ValidateProfileText}" Click="ValidateProfileButton_Click">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE73E;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton x:Name="SetActiveProfileButton" IsEnabled="{Binding CanActivateSelectedProfile}" Label="{Binding SetActiveProfileText}" Click="SetActiveProfileButton_Click">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE73E;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarSeparator />
+                    <AppBarButton x:Name="RenameProfileButton" IsEnabled="{Binding CanModifySelectedProfile}" Label="{Binding RenameProfileText}" Click="RenameProfileButton_Click">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE70F;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton x:Name="DeleteProfileButton" IsEnabled="{Binding CanModifySelectedProfile}" Label="{Binding DeleteProfileText}" Click="DeleteProfileButton_Click">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE74D;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton x:Name="ProfileHistoryButton" IsEnabled="{Binding HasSelectedProfile}" Label="{Binding ProfileHistoryText}" Click="ProfileHistoryButton_Click">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE81C;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                </CommandBar>
+
+                <InfoBar Grid.Row="4" Margin="0,8,0,0" IsOpen="{Binding HasStatusText, Mode=OneWay}" IsClosable="False"
+                         Severity="{Binding StatusSeverity, Converter={StaticResource PageStatusSeverityConverter}}" Message="{Binding StatusText}"
+                         AutomationProperties.LiveSetting="Polite"
+                         Visibility="{Binding HasStatusText, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <InfoBar.ActionButton>
+                        <Button Content="{Binding SetActiveProfileText}" Click="SetActiveProfileButton_Click" Visibility="{Binding CanUseImportedProfile, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    </InfoBar.ActionButton>
+                    <InfoBar.Content>
+                        <Button Content="{Binding RetryImportText}" Click="RetrySubscriptionButton_Click" IsEnabled="{Binding CanImport}" Visibility="{Binding CanRetrySubscriptionImport, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    </InfoBar.Content>
+                </InfoBar>
             </Grid>
-            <StackPanel Grid.Row="2" Grid.Column="1" Spacing="6" Visibility="{Binding IsImporting, Converter={StaticResource BooleanToVisibilityConverter}}">
-                <ProgressBar IsIndeterminate="{Binding IsImporting}" AutomationProperties.Name="{Binding ImportProgressText}" />
-                <TextBlock Text="{Binding ImportProgressText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-            </StackPanel>
-        </Grid>
-
-        <CommandBar Style="{StaticResource ClashPageCommandBarStyle}" x:Name="ProfileCommands" Grid.Row="3" Margin="0,16,0,0" DefaultLabelPosition="Right" Background="Transparent">
-            <AppBarButton x:Name="ImportProfileButton" Label="{Binding ImportProfileText}" Click="ImportProfileButton_Click">
-                <AppBarButton.Icon>
-                    <FontIcon Glyph="&#xE8E5;" />
-                </AppBarButton.Icon>
-            </AppBarButton>
-            <AppBarButton x:Name="ValidateProfileButton" IsEnabled="{Binding HasSelectedProfile}" Label="{Binding ValidateProfileText}" Click="ValidateProfileButton_Click">
-                <AppBarButton.Icon>
-                    <FontIcon Glyph="&#xE73E;" />
-                </AppBarButton.Icon>
-            </AppBarButton>
-            <AppBarButton x:Name="SetActiveProfileButton" IsEnabled="{Binding CanActivateSelectedProfile}" Label="{Binding SetActiveProfileText}" Click="SetActiveProfileButton_Click">
-                <AppBarButton.Icon>
-                    <FontIcon Glyph="&#xE73E;" />
-                </AppBarButton.Icon>
-            </AppBarButton>
-            <AppBarSeparator />
-            <AppBarButton x:Name="RenameProfileButton" IsEnabled="{Binding CanModifySelectedProfile}" Label="{Binding RenameProfileText}" Click="RenameProfileButton_Click">
-                <AppBarButton.Icon>
-                    <FontIcon Glyph="&#xE70F;" />
-                </AppBarButton.Icon>
-            </AppBarButton>
-            <AppBarButton x:Name="DeleteProfileButton" IsEnabled="{Binding CanModifySelectedProfile}" Label="{Binding DeleteProfileText}" Click="DeleteProfileButton_Click">
-                <AppBarButton.Icon>
-                    <FontIcon Glyph="&#xE74D;" />
-                </AppBarButton.Icon>
-            </AppBarButton>
-            <AppBarButton x:Name="ProfileHistoryButton" IsEnabled="{Binding HasSelectedProfile}" Label="{Binding ProfileHistoryText}" Click="ProfileHistoryButton_Click">
-                <AppBarButton.Icon>
-                    <FontIcon Glyph="&#xE81C;" />
-                </AppBarButton.Icon>
-            </AppBarButton>
-        </CommandBar>
-
-        <InfoBar Grid.Row="4" Margin="0,8,0,0" IsOpen="{Binding HasStatusText, Mode=OneWay}" IsClosable="False"
-                 Severity="{Binding StatusSeverity, Converter={StaticResource PageStatusSeverityConverter}}" Message="{Binding StatusText}"
-                 AutomationProperties.LiveSetting="Polite"
-                 Visibility="{Binding HasStatusText, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <InfoBar.ActionButton>
-                <Button Content="{Binding SetActiveProfileText}" Click="SetActiveProfileButton_Click" Visibility="{Binding CanUseImportedProfile, Converter={StaticResource BooleanToVisibilityConverter}}" />
-            </InfoBar.ActionButton>
-            <InfoBar.Content>
-                <Button Content="{Binding RetryImportText}" Click="RetrySubscriptionButton_Click" IsEnabled="{Binding CanImport}" Visibility="{Binding CanRetrySubscriptionImport, Converter={StaticResource BooleanToVisibilityConverter}}" />
-            </InfoBar.Content>
-        </InfoBar>
-        <ListView Grid.Row="5" Margin="0,8,0,0" x:Name="ProfilesList" Style="{StaticResource ClashDataListStyle}" VerticalAlignment="Top"
+        </ScrollViewer>
+        <ListView Grid.Row="1" Margin="0,8,0,0" x:Name="ProfilesList" Style="{StaticResource ClashDataListStyle}" VerticalAlignment="Top"
                   IsDoubleTapEnabled="True" DoubleTapped="ProfilesList_DoubleTapped" KeyDown="ProfilesList_KeyDown" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile, Mode=TwoWay}" SelectionMode="Single">
             <ListView.Header>
                 <Grid Padding="20,8" ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="1.85*" />
                         <ColumnDefinition Width="1*" />
-                        <ColumnDefinition Width="0.7*" />
-                        <ColumnDefinition Width="0.7*" />
-                        <ColumnDefinition Width="1.6*" />
+                    <ColumnDefinition Width="0.85*" />
+                    <ColumnDefinition Width="0.85*" />
+                    <ColumnDefinition Width="1.45*" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding ProfileNameColumnText}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding ProfileNameColumnText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <TextBlock Grid.Column="1" Text="{Binding StatusColumnText}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding StatusColumnText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -194,11 +204,11 @@
                 <DataTemplate>
                     <Grid Padding="4,10" ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="2*" />
+                            <ColumnDefinition Width="1.85*" />
                             <ColumnDefinition Width="1*" />
-                            <ColumnDefinition Width="0.7*" />
-                            <ColumnDefinition Width="0.7*" />
-                            <ColumnDefinition Width="1.6*" />
+                            <ColumnDefinition Width="0.85*" />
+                            <ColumnDefinition Width="0.85*" />
+                            <ColumnDefinition Width="1.45*" />
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="2">

@@ -42,7 +42,7 @@ internal static partial class LocalizationResources
             ["Profiles.Import.Subscription"] = "구독 URL 가져오기",
             ["Profiles.Import.File"] = "파일에서 가져오기",
             ["Profiles.Import.Name"] = "이름(선택)",
-            ["Profiles.Import.Placeholder"] = "Clash / Mihomo 구독 URL 붙여넣기",
+            ["Profiles.Import.Placeholder"] = "구독 URL",
             ["Profiles.Import.Progress"] = "구성을 다운로드하고 검증하는 중…",
             ["Profiles.Import.ActiveSuccess.Format"] = "현재 구성 ‘{0}’ 업데이트됨: 노드 {1}개, 규칙 {2}개.",
             ["Profiles.Import.Success.Format"] = "‘{0}’ 가져옴: 노드 {1}개, 규칙 {2}개. 사용하려면 ‘현재로 설정’을 선택하세요.",
