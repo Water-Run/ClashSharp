@@ -18,18 +18,20 @@
 </div>
 
 > [!IMPORTANT]
-> Clash# 1.0.0 尚在開發中，目前沒有正式釋出版本。CI 生成的安裝包為未簽名的測試構建，不適用於日常使用。
+> Clash# 1.0.0 正在進行發行前驗證，尚未正式發行。CI 產物供測試使用。取得安裝套件與驗證檔案的方法見[安裝](#安裝)。
 
 Clash# 使用 [Mihomo](https://github.com/MetaCubeX/mihomo) 處理代理流量。應用程式以 C#、.NET 10 和 WinUI 3 建置，透過 MSIX 散佈，隨附的安裝程式負責安裝、修復、升級和解除安裝。
+
+截圖使用本機示範訂閱。節點名稱、用量與連線紀錄均為範例。
 
 ## 為什麼選擇 Clash#
 
 | | |
 | :--- | :--- |
-| **Windows 原生體驗** | WinUI 3 控制元件、Fluent 設計、Windows 磁貼、系統通知、通知區域、服務與 Windows 代理設定，全部按 Windows 的方式使用。[詳細瞭解](#windows-原生體驗) |
-| **Windows 功能一步到位** | 一個安裝器同時部署應用、透明代理服務與軟體包證書；結束、當機潰與重啟後的恢復均已內建。[詳細瞭解](#windows-功能一步到位) |
+| **Windows 原生體驗** | 採用 WinUI 3 控制項，整合 Windows 通知中心、工作列通知區域與系統代理設定。 [詳細瞭解](#windows-原生體驗) |
+| **Windows 功能一步到位** | 安裝程式會設定套件憑證及選用的 Mihomo 服務。結束應用程式、異常中斷或下次啟動時可還原代理設定。 [詳細瞭解](#windows-功能一步到位) |
 | **為 Agent 而備** | 本機 MCP 伺服器讓 Agent 讀取真實狀態，並且僅在你允許時才能修改。每項權限都是獨立開關。[詳細瞭解](#經你許可的-agentmcp) |
-| **獨立的安裝管理器** | `Setup.exe` 負責安裝、修復、升級，並移除它放到機器上的一切；中斷後可繼續。[詳細瞭解](#獨立的安裝管理器) |
+| **獨立的安裝管理器** | `Setup.exe` 負責安裝、修復、更新與解除安裝。操作中斷後可從已記錄的步驟繼續。 [詳細瞭解](#獨立的安裝管理器) |
 | **會解釋自己的自動化** | 觸發器在全部條件滿足後按順序執行動作。[詳細瞭解](#觸發器) |
 | **中國大陸特色功能** | 可選的地區名稱、旗幟與文字顯示規範，僅作用於介面。[詳細瞭解](#中國大陸特色功能) |
 | **資料可攜帶** | 設定、設定檔與訂閱可匯出匯入；日誌可匯出；統計資料長期留存。[詳細瞭解](#資料可攜帶) |
@@ -40,9 +42,9 @@ Clash# 使用 [Mihomo](https://github.com/MetaCubeX/mihomo) 處理代理流量�
 
 ### 磁貼
 
-主控是一面磁貼牆，沿用 Windows 自開始功能表以來呈現即時資訊的方式。每塊磁貼是一則會自動更新的資訊：核心狀態、上傳與下載速率、本次與累計流量、目前節點與延遲、使用中連線、訂閱用量與到期、DNS 設定、核心記憶體與執行時間、公網出口 IP 等。磁貼的行為也像磁貼：點一下執行（例如執行連線測試、查詢公網 IP），拖曳調整順序，按右鍵或觸控長按開啟它自己的選單，例如「從主控取消固定」。共有 74 塊磁貼，並非都只是讀數：有的帶開關或操作，例如系統通知、登入時啟動、主題、語言、匯出與匯入，主控因此也能當控制面板使用。
+主控採用 Windows 磁貼的配置方式。預設顯示 12 塊磁貼，共有 74 塊可選，可查看核心狀態、即時速率、累計流量、目前節點、延遲、使用中的連線、訂閱用量與到期時間。
 
-<img src="./docs/assets/screenshots/zh-Hant/master.png" alt="主控頁的磁貼" width="100%" />
+按一下操作磁貼可執行連線測試、查詢公網 IP 或開啟相關設定。帶有開關的磁貼可直接切換功能。拖曳可調整順序，按右鍵或觸控長按可開啟功能表並取消固定。
 
 ### 編輯磁貼與版面配置
 
@@ -55,10 +57,10 @@ Clash# 使用 [Mihomo](https://github.com/MetaCubeX/mihomo) 處理代理流量�
 ### 通知
 
 <p align="center">
-<img src="./docs/assets/screenshots/zh-Hant/toast.png" alt="Clash# 發出的 Windows 通知" />
+<img src="./docs/assets/screenshots/zh-Hant/toast.png" alt="Clash# 發出的 Windows 通知" width="356" />
 </p>
 
-它們是真正的 Windows toast 通知：出現在螢幕角落，也會留在通知中心。
+Clash# 透過 Windows 發送通知。橫幅和通知中心的顯示方式依照系統設定。
 
 Clash# 告訴你發生了什麼變化、與哪個項目有關、接下來該做什麼，其餘時間保持安靜。「啟用系統通知」是總開關，級別決定通知的多寡：
 
@@ -74,10 +76,10 @@ Clash# 告訴你發生了什麼變化、與哪個項目有關、接下來該做�
 
 ### 通知區域
 
-托盤圖示是真正的通知區域圖示。右鍵選單是 Windows 原生選單，包含「狀態」「模式」「頁面」「透明代理」「設定」與「安全結束」，並可在 **設定 › 工作列托盤** 選擇要顯示哪些項目與其順序。開啟色彩狀態指示後，圖示的顏色能讓你一眼看出目前狀態；在由右至左的語言下，選單會像 Windows 自己的選單一樣鏡像。
+在通知區域的 Clash# 圖示上按右鍵，可查看狀態、切換模式、開啟頁面或安全結束。按兩下圖示回到主控頁。可在 **設定 › 工作列托盤** 調整項目及順序，或啟用圖示色彩指示。波斯語選單由右至左排列。
 
 <p align="center">
-<img src="./docs/assets/screenshots/zh-Hant/tray-menu.png" alt="托盤選單" />
+<img src="./docs/assets/screenshots/zh-Hant/tray-menu.png" alt="托盤選單" width="162" />
 </p>
 
 ### 按 Windows 本來的方式使用系統機制
@@ -92,7 +94,7 @@ Clash# 告訴你發生了什麼變化、與哪個項目有關、接下來該做�
 | **認證資訊保護** | Agent 令牌與控制器認證資訊由 Windows 資料保護機制保護。 |
 | **處理程序生命週期** | 子處理程序放入工作物件，應用程式停止後不會遺留核心處理程序。 |
 | **Windows 代理設定** | 接管系統代理，並原樣還原被它替換的內容。 |
-| **MSIX 打包** | 乾淨的安裝與解除安裝、開始選單入口與軟體包標識。 |
+| **MSIX 打包** | 提供應用程式識別、開始功能表項目與目前使用者的安裝註冊。 |
 | **介面語言** | 八種介面語言即時切換，含從右到左佈局的波斯語。 |
 
 ### 八種語言
@@ -156,9 +158,13 @@ Clash# 以模式對網路的作用為其命名：
 
 ## 獨立的安裝管理器
 
-`Setup.exe` 是一個獨立的 Windows 應用程式，而不是附掛在應用程式上的精靈。它為目前使用者安裝，僅在電腦層級的部分請求管理員權限，之後可以修復、升級或移除它安裝的全部內容，包括它所管理的服務與證書。每一步都有記錄，因此中斷的操作會繼續而不是留下裝了一半的機器，也可以恢復到原始狀態。安裝程式與應用程式一樣支援八種語言：預設跟隨 Windows 顯示語言，開始操作前也可以在視窗右上角切換。
+`Setup.exe` 為目前的 Windows 帳戶安裝應用程式，設定電腦層級的元件時會要求系統管理員授權。安裝程式支援八種語言，預設跟隨 Windows 顯示語言，也可在開始前於右上角切換。
 
-<img src="./docs/assets/screenshots/zh-Hant/installer.png" alt="Clash# 安裝器" width="62%" />
+請保留完整的解壓縮目錄。結束應用程式後，再次執行 `Setup.exe` 即可修復或解除安裝。更新時請執行新版目錄內的安裝程式。如果操作中斷，請重新執行原安裝程式並依提示繼續。
+
+<p align="center">
+<img src="./docs/assets/screenshots/zh-Hant/installer.png" alt="首次安裝" width="64%" />
+</p>
 
 ## 觸發器
 
@@ -194,25 +200,35 @@ Clash# 以模式對網路的作用為其命名：
 
 **系統要求**：Windows 11 x64，或帶桌面體驗的 Windows Server 2025。
 
-正式版本釋出後，安裝包提供於 [Releases](https://github.com/Water-Run/ClashSharp/releases) 頁面。
+正式發行後，可在 [GitHub Releases](https://github.com/Water-Run/ClashSharp/releases) 取得 Windows x64 安裝套件、`SHA256SUMS.txt` 與發行說明。
 
-1. 下載並解壓釋出包。`Setup.exe` 須與同目錄的 `payload` 資料夾保持在一起。執行前可依[安全性原則中的說明](./SECURITY.md#verifying-a-download)核對摘要與簽章。
-2. 在目前使用者會話中執行 `Setup.exe`。應用安裝於執行安裝器的使用者名稱下，無需以管理員身份執行，也無需預裝 .NET。
-3. 按 Windows 提示確認管理員授權。安裝器會部署 Mihomo 服務並自動處理 Clash# 軟體包的證書。確認前請核對提示中顯示的發佈者。
+1. 下載同一版本的 `ClashSharp-1.0.0-win-x64.zip` 與 `SHA256SUMS.txt`，[核對雜湊值與簽章](./SECURITY.md#verifying-a-download)。
+2. 將 ZIP 完整解壓縮至本機目錄，保留 `Setup.exe`、`payload` 與其他檔案的相對位置。使用要執行 Clash# 的帳戶開啟 `Setup.exe`，無須預裝 .NET。
+3. 選擇安裝選項，依提示確認系統管理員授權。電腦上沒有 Clash# 憑證時，安裝程式會將套件憑證加入 Windows 的 Trusted People 憑證存放區。
 
-修復、升級與解除安裝均透過再次執行同一安裝器完成。
+安裝套件使用長期自我簽署的憑證。首次執行時，Windows 可能顯示「未知的發行者」或 SmartScreen 提示。簽章遺失、雜湊值不符或無法確認來源時，請停止安裝。無須手動將憑證加入受信任的根憑證授權單位。
+
+**解除安裝前**，請先在 **設定 › 資料** 匯出要保留的內容，並從系統匣安全結束。預設會移除安裝程式加入且不再使用的憑證。若關閉「解除安裝時移除 Clash# 安裝的憑證」，Windows 會繼續信任這些憑證，重新安裝時視為既有憑證。
+
+<p align="center">
+<img src="./docs/assets/screenshots/zh-Hant/maintenance.png" alt="維護與憑證移除選項" width="78%" />
+</p>
 
 > [!WARNING]
 > 解除安裝應透過 `Setup.exe` 進行。僅在 Windows 的「設定 › 應用程式」中移除時，Mihomo 服務等電腦層級資源不會同步清理。
 
 ## 快速上手
 
-1. 在 **代理 › 連結** 中新增訂閱連結。Clash# 下載並校驗對應設定檔。
-2. 在 **代理 › 設定檔** 中確認該設定檔為目前設定檔。
+1. 在 **代理 › 連結** 新增訂閱。下載和驗證期間，兩個新增按鈕會暫時停用。下載失敗可重試匯入，無須再次新增連結。
+2. 在 **代理 › 設定檔** 選取剛匯入的設定檔，設為目前的設定檔。
 3. 在 **主控** 中選擇 **依規則接管**。
 4. 在 **代理 › 節點** 中選擇節點，可先進行延遲測試。
 
-<img src="./docs/assets/screenshots/zh-Hant/nodes.png" alt="節點" width="49%" />&nbsp;<img src="./docs/assets/screenshots/zh-Hant/profiles.png" alt="設定檔" width="49%" />
+<img src="./docs/assets/screenshots/zh-Hant/links.png" alt="訂閱連結" width="49%" />&nbsp;<img src="./docs/assets/screenshots/zh-Hant/profiles.png" alt="設定檔" width="49%" />
+
+<img src="./docs/assets/screenshots/zh-Hant/nodes.png" alt="節點" width="49%" />&nbsp;<img src="./docs/assets/screenshots/zh-Hant/rules.png" alt="規則" width="49%" />
+
+從其他用戶端移轉時，先保留原有設定檔與訂閱。確認新設定檔可用後，結束原用戶端，再次檢查連接埠、系統代理與 TUN 狀態。兩套用戶端同時接管網路可能造成衝突。
 
 Clash# 每次啟動時顯示啟動導引，彙總訂閱、透明代理服務、啟動還原與代理殘留的檢查結果。該提示可在 **設定 › 啟動時** 中關閉。
 
@@ -237,7 +253,7 @@ Clash# 每次啟動時顯示啟動導引，彙總訂閱、透明代理服務、�
 | **統計資料** | 按設定檔、節點與時間彙總的長期統計；系統日誌亦由此進入。 |
 | **設定** | 語言與外觀、啟動、代理、Windows 整合、MCP 伺服器與權限、通知、托盤、中國大陸特色功能與資料備份。 |
 
-<img src="./docs/assets/screenshots/zh-Hant/rules.png" alt="規則" width="49%" />&nbsp;<img src="./docs/assets/screenshots/zh-Hant/connections.png" alt="連線" width="49%" />
+<img src="./docs/assets/screenshots/zh-Hant/connections.png" alt="連線" width="49%" />&nbsp;<img src="./docs/assets/screenshots/zh-Hant/about.png" alt="應用程式資訊與版本" width="49%" />
 
 ## 常見問題
 
@@ -245,14 +261,14 @@ Clash# 每次啟動時顯示啟動導引，彙總訂閱、透明代理服務、�
 <summary><b>WSL、終端或 Microsoft Store 應用無法透過代理存取網路</b></summary>
 <br />
 
-上述程式不讀取 Windows 系統代理。**設定 › Windows 整合** 可對相應項目執行診斷，並按結果應用修正；修正可隨時撤銷。開啟透明代理後，此類程式的流量同樣會被接管。
+部分程式不會自動採用 Windows 系統代理。**設定 › Windows 整合** 可分別診斷 WSL、終端機和 Microsoft Store。變更環境變數後請重新開啟終端機。商店修正只調整 Microsoft Store 的本機回送豁免。
 </details>
 
 <details>
 <summary><b>啟動時提示衝突</b></summary>
 <br />
 
-衝突檢查涵蓋四類情況：外部 mihomo 處理程序、代理埠被佔用、Windows 手動代理已開啟、存在其他 TUN 或 VPN 網路卡。對話方塊逐項說明，並對可安全處理的項目提供修復操作。TUN 與 VPN 網路卡僅作提示，Clash# 不會將其停用。可隨時在 **設定 › 啟動時** 中重新檢查。
+衝突檢查涵蓋四類情況：外部 mihomo 處理程序、代理埠被佔用、Windows 手動代理已開啟、存在其他 TUN 或 VPN 網路卡。對話方塊逐項說明，並對可安全處理的項目提供修復操作。TUN 與 VPN 網路卡僅作提示，Clash# 不會將其停用。可隨時在 **設定 › 啟動時** 中重新檢查。 結束處理程序會立即停止外部核心。若其他程式仍靠它連線，請先儲存工作並從原用戶端正常結束。
 </details>
 
 <details>
@@ -289,7 +305,7 @@ Clash# 異常結束時，復原處理程序會立即還原仍歸 Clash# 所有�
 
 **設定 › 資料** 可將 Clash# 設定匯出為單個檔案（可選包含代理設定與訂閱），供日後匯入。日誌可單獨匯出為 SQLite 資料庫，不支援匯入日誌。
 
-**關於** 頁會檢查 GitHub Releases 上的新版本。更新透過安裝器安裝。
+**關於** 頁顯示應用程式版本、組建與核心版本，並在 GitHub Releases 檢查穩定版。更新時請下載並執行新版安裝程式。
 </details>
 
 ## 從原始碼構建

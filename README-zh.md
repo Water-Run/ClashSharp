@@ -18,18 +18,20 @@
 </div>
 
 > [!IMPORTANT]
-> Clash# 1.0.0 尚在开发中，目前没有正式发布版本。CI 生成的安装包为未签名的测试构建，不适用于日常使用。
+> Clash# 1.0.0 目前处于发布前验证阶段，尚未正式发布。CI 产物用于测试。安装包的来源和校验方式见[安装](#安装)。
 
 Clash# 使用 [Mihomo](https://github.com/MetaCubeX/mihomo) 处理代理流量。应用以 C#、.NET 10 和 WinUI 3 构建，通过 MSIX 分发，随附的安装器负责安装、修复、升级和卸载。
+
+截图使用本地演示订阅。节点名称、用量和连接记录均为示例。
 
 ## 为什么选择 Clash#
 
 | | |
 | :--- | :--- |
-| **Windows 原生体验** | WinUI 3 控件、Fluent 设计、Windows 磁贴、系统通知、通知区域、服务与 Windows 代理设置，全部按 Windows 的方式使用。[详细了解](#windows-原生体验) |
-| **Windows 功能一步到位** | 一个安装器同时部署应用、透明代理服务与软件包证书；退出、崩溃与重启后的恢复均已内置。[详细了解](#windows-功能一步到位) |
+| **Windows 原生体验** | 应用使用 WinUI 3 控件，接入 Windows 通知中心、任务栏托盘和系统代理设置。 [详细了解](#windows-原生体验) |
+| **Windows 功能一步到位** | 安装器可同时配置软件包证书和可选的 Mihomo 服务。应用在退出、异常中断和再次启动时处理代理恢复。 [详细了解](#windows-功能一步到位) |
 | **为 Agent 而备** | 本机 MCP 服务器让 Agent 读取真实状态，并且仅在你允许时才能修改。每项权限都是独立开关。[详细了解](#经你许可的-agentmcp) |
-| **独立的安装管理器** | `Setup.exe` 负责安装、修复、升级，并移除它放到机器上的一切；中断后可继续。[详细了解](#独立的安装管理器) |
+| **独立的安装管理器** | `Setup.exe` 负责安装、修复、升级和卸载。操作中断后，可以从已记录的步骤继续。 [详细了解](#独立的安装管理器) |
 | **会解释自己的自动化** | 触发器在全部条件满足后按顺序执行动作。[详细了解](#触发器) |
 | **中国大陆特色功能** | 可选的地区名称、旗帜与文本显示规范，仅作用于界面。[详细了解](#中国大陆特色功能) |
 | **数据可携带** | 设置、配置与订阅可导出导入；日志可导出；统计数据长期留存。[详细了解](#数据可携带) |
@@ -40,9 +42,9 @@ Clash# 使用 [Mihomo](https://github.com/MetaCubeX/mihomo) 处理代理流量�
 
 ### 磁贴
 
-主控是一面磁贴墙，沿用 Windows 自开始菜单以来呈现实时信息的方式。每块磁贴是一条会自己更新的信息：内核状态、上传与下载速率、本次与累计流量、当前节点与延迟、活动连接、订阅用量与到期、DNS 设置、内核内存与运行时间、公网出口 IP 等。磁贴的行为也像磁贴：单击执行（例如运行连接测试、查询公网 IP），拖动调整顺序，右键或触摸长按打开它自己的菜单，比如“从主控取消固定”。一共有 74 块磁贴，并非都只是读数：有的带开关或操作，例如系统通知、登录时启动、主题、语言、导出与导入，主控因此也可以当控制面板用。
+主控沿用 Windows 磁贴的布局。默认显示 12 块磁贴，共有 74 块可选，涵盖内核状态、实时速率、累计流量、当前节点、延迟、活动连接、订阅余量和到期时间等信息。
 
-<img src="./docs/assets/screenshots/zh-Hans/master.png" alt="主控页的磁贴" width="100%" />
+单击操作磁贴可执行连接测试、查询公网 IP 或打开相应设置。带开关的磁贴可以直接切换功能。拖动磁贴可调整顺序，右键单击或触摸长按可打开菜单，从主控取消固定。
 
 ### 编辑磁贴与布局
 
@@ -55,10 +57,10 @@ Clash# 使用 [Mihomo](https://github.com/MetaCubeX/mihomo) 处理代理流量�
 ### 通知
 
 <p align="center">
-<img src="./docs/assets/screenshots/zh-Hans/toast.png" alt="Clash# 发出的 Windows 通知" />
+<img src="./docs/assets/screenshots/zh-Hans/toast.png" alt="Clash# 发出的 Windows 通知" width="356" />
 </p>
 
-它们是真正的 Windows 系统 toast：出现在屏幕角落，也会留在通知中心。
+Clash# 通过 Windows 发送通知。横幅和通知中心的显示方式遵循系统通知设置。
 
 Clash# 告诉你发生了什么变化、涉及哪个对象、接下来该做什么，其余时间保持安静。“启用系统通知”是总开关，级别决定通知的多少：
 
@@ -74,10 +76,10 @@ Clash# 告诉你发生了什么变化、涉及哪个对象、接下来该做什�
 
 ### 通知区域
 
-托盘图标是真正的通知区域图标。右键菜单是 Windows 原生菜单，包含“状态”“模式”“页面”“透明代理”“设置”和“安全退出”，在 **设置 › 任务栏托盘** 里可以选择显示哪些项目以及它们的顺序。开启色彩状态指示后，图标的颜色能让你一眼看出当前状态；在从右到左的语言下，菜单会像 Windows 自己的菜单一样镜像。
+右键单击通知区域的 Clash# 图标，可查看状态、切换模式、打开页面或安全退出。双击图标返回主控。**设置 › 任务栏托盘** 可以调整菜单项目和顺序，也可以启用图标颜色指示。波斯语菜单按从右到左的方向排列。
 
 <p align="center">
-<img src="./docs/assets/screenshots/zh-Hans/tray-menu.png" alt="托盘菜单" />
+<img src="./docs/assets/screenshots/zh-Hans/tray-menu.png" alt="托盘菜单" width="162" />
 </p>
 
 ### 按 Windows 本来的方式使用系统机制
@@ -92,7 +94,7 @@ Clash# 告诉你发生了什么变化、涉及哪个对象、接下来该做什�
 | **凭据保护** | Agent 令牌与控制器凭据由 Windows 数据保护机制保护。 |
 | **进程生命周期** | 子进程放入作业对象，应用停止后不会遗留内核进程。 |
 | **Windows 代理设置** | 接管系统代理，并原样还原被它替换的内容。 |
-| **MSIX 打包** | 干净的安装与卸载、开始菜单入口与软件包标识。 |
+| **MSIX 打包** | 提供应用标识、开始菜单入口和当前用户的安装注册。 |
 | **界面语言** | 八种界面语言即时切换，含从右到左布局的波斯语。 |
 
 ### 八种语言
@@ -156,9 +158,13 @@ Clash# 以模式对网络的作用为其命名：
 
 ## 独立的安装管理器
 
-`Setup.exe` 是一个独立的 Windows 应用，而不是挂在应用上的向导。它为当前用户安装，仅在机器级的部分请求管理员权限，之后可以修复、升级或移除它安装的全部内容，包括它所管理的服务与证书。每一步都有记录，因此中断的操作会继续而不是留下装了一半的机器，也可以恢复到原始状态。安装器与应用一样支持八种语言：默认跟随 Windows 显示语言，开始操作前也可以在窗口右上角切换。
+`Setup.exe` 为当前 Windows 账户安装应用，在配置机器级组件时请求管理员授权。安装器提供八种界面语言，默认跟随 Windows 显示语言，开始操作前可在右上角切换。
 
-<img src="./docs/assets/screenshots/zh-Hans/installer.png" alt="Clash# 安装器" width="62%" />
+安装后保留完整的安装目录。应用退出后，再次运行 `Setup.exe` 可以修复或卸载。更新时运行新版本目录中的安装器。操作中断后，用原安装器重新打开，按提示继续。
+
+<p align="center">
+<img src="./docs/assets/screenshots/zh-Hans/installer.png" alt="首次安装" width="64%" />
+</p>
 
 ## 触发器
 
@@ -194,25 +200,35 @@ Clash# 以模式对网络的作用为其命名：
 
 **系统要求**：Windows 11 x64，或带桌面体验的 Windows Server 2025。
 
-正式版本发布后，安装包提供于 [Releases](https://github.com/Water-Run/ClashSharp/releases) 页面。
+正式发布后，可从 [GitHub Releases](https://github.com/Water-Run/ClashSharp/releases) 下载 Windows x64 安装包。每个版本的 ZIP、`SHA256SUMS.txt` 和发布说明放在一起。
 
-1. 下载并解压发布包。`Setup.exe` 须与同目录的 `payload` 文件夹保持在一起。运行前可按[安全策略中的说明](./SECURITY.md#verifying-a-download)核对摘要与签名。
-2. 在当前用户会话中运行 `Setup.exe`。应用安装于运行安装器的用户名下，无需以管理员身份运行，也无需预装 .NET。
-3. 按 Windows 提示确认管理员授权。安装器会部署 Mihomo 服务并自动处理 Clash# 软件包的证书。确认前请核对提示中显示的发布者。
+1. 下载 `ClashSharp-1.0.0-win-x64.zip` 和同一版本的 `SHA256SUMS.txt`。[核对摘要和签名](./SECURITY.md#verifying-a-download)。
+2. 将 ZIP 完整解压到本地目录，保留 `Setup.exe`、`payload` 和其他随附文件的相对位置。在准备使用 Clash# 的账户下双击 `Setup.exe`。无需预装 .NET。
+3. 选择安装选项，按提示确认管理员授权。没有预装 Clash# 证书的电脑也可使用完整安装包，安装器会将所需的软件包证书放入 Windows 的“受信任的人”证书存储区。
 
-修复、升级与卸载均通过再次运行同一安装器完成。
+安装包使用长期自签名证书。首次运行时，Windows 可能显示“未知发布者”或 SmartScreen 提示。签名缺失、摘要不符或发布者身份无法确认时，请停止安装。无需手动将证书加入受信任的根证书颁发机构。
+
+**卸载前**，在 **设置 › 数据** 导出要保留的内容，再从托盘选择“安全退出”。卸载时默认移除安装器添加且不再使用的证书。需要保留时，关闭“卸载时移除 Clash# 安装的证书”。保留后 Windows 会继续信任该证书，重新安装时按已有证书处理。
+
+<p align="center">
+<img src="./docs/assets/screenshots/zh-Hans/maintenance.png" alt="已安装状态与证书清理选项" width="78%" />
+</p>
 
 > [!WARNING]
 > 卸载应通过 `Setup.exe` 进行。仅在 Windows 的“设置 › 应用”中移除时，Mihomo 服务等机器级资源不会同步清理。
 
 ## 快速上手
 
-1. 在 **代理 › 链接** 中添加订阅链接。Clash# 下载并校验对应配置。
-2. 在 **代理 › 配置** 中确认该配置为当前配置。
+1. 在 **代理 › 链接** 添加订阅。下载和校验期间，两个“添加”入口都会暂时停用。下载失败可选择“重试导入”，无需重复添加链接。
+2. 在 **代理 › 配置** 选择导入的配置，点击“设为当前”。
 3. 在 **主控** 中选择 **按规则接管**。
 4. 在 **代理 › 节点** 中选择节点，可先进行延迟测试。
 
-<img src="./docs/assets/screenshots/zh-Hans/nodes.png" alt="节点" width="49%" />&nbsp;<img src="./docs/assets/screenshots/zh-Hans/profiles.png" alt="配置" width="49%" />
+<img src="./docs/assets/screenshots/zh-Hans/links.png" alt="订阅链接" width="49%" />&nbsp;<img src="./docs/assets/screenshots/zh-Hans/profiles.png" alt="配置" width="49%" />
+
+<img src="./docs/assets/screenshots/zh-Hans/nodes.png" alt="节点" width="49%" />&nbsp;<img src="./docs/assets/screenshots/zh-Hans/rules.png" alt="规则" width="49%" />
+
+从其他客户端迁移时，先保留原配置和订阅。确认新配置可用后，再退出原客户端并重新检查端口、系统代理和 TUN 状态。两套客户端同时接管网络可能引起冲突。
 
 Clash# 每次启动时显示启动提示，汇总订阅、透明代理服务、启动还原与代理残留的检查结果。该提示可在 **设置 › 启动时** 中关闭。
 
@@ -237,7 +253,7 @@ Clash# 每次启动时显示启动提示，汇总订阅、透明代理服务、�
 | **统计数据** | 按配置、节点与时间汇总的长期统计；系统日志亦由此进入。 |
 | **设置** | 语言与外观、启动、代理、Windows 集成、MCP 服务器与权限、通知、托盘、中国大陆特色功能与数据备份。 |
 
-<img src="./docs/assets/screenshots/zh-Hans/rules.png" alt="规则" width="49%" />&nbsp;<img src="./docs/assets/screenshots/zh-Hans/connections.png" alt="连接" width="49%" />
+<img src="./docs/assets/screenshots/zh-Hans/connections.png" alt="连接" width="49%" />&nbsp;<img src="./docs/assets/screenshots/zh-Hans/about.png" alt="应用信息与版本" width="49%" />
 
 ## 常见问题
 
@@ -245,14 +261,14 @@ Clash# 每次启动时显示启动提示，汇总订阅、透明代理服务、�
 <summary><b>WSL、终端或 Microsoft Store 应用无法通过代理访问网络</b></summary>
 <br />
 
-上述程序不读取 Windows 系统代理。**设置 › Windows 集成** 可对相应项目执行诊断，并按结果应用修正；修正可随时撤销。开启透明代理后，此类程序的流量同样会被接管。
+部分程序不会自动采用 Windows 系统代理。**设置 › Windows 集成** 可分别诊断 WSL、终端和 Microsoft Store。终端修正影响新进程，修改后请重新打开终端。商店修正只处理 Microsoft Store 的本地回环访问，不会给所有应用放行。
 </details>
 
 <details>
 <summary><b>启动时提示冲突</b></summary>
 <br />
 
-冲突检查涵盖四类情况：外部 mihomo 进程、代理端口被占用、Windows 手动代理已开启、存在其他 TUN 或 VPN 网卡。对话框逐项说明，并对可安全处理的项目提供修复操作。TUN 与 VPN 网卡仅作提示，Clash# 不会将其停用。可随时在 **设置 › 启动时** 中重新检查。
+冲突检查涵盖四类情况：外部 mihomo 进程、代理端口被占用、Windows 手动代理已开启、存在其他 TUN 或 VPN 网卡。对话框逐项说明，并对可安全处理的项目提供修复操作。TUN 与 VPN 网卡仅作提示，Clash# 不会将其停用。可随时在 **设置 › 启动时** 中重新检查。 “结束进程”会立即停止对应的外部内核。若其他程序仍在通过该客户端联网，先保存工作并从原客户端正常退出。
 </details>
 
 <details>
@@ -289,7 +305,7 @@ Clash# 异常退出时，恢复进程会立即还原仍归 Clash# 所有的系�
 
 **设置 › 数据** 可将 Clash# 设置导出为单个文件（可选包含代理配置与订阅），供日后导入。日志可单独导出为 SQLite 数据库，不支持导入日志。
 
-**关于** 页会检查 GitHub Releases 上的新版本。更新通过安装器安装。
+**关于** 页显示应用版本、构建信息和内核版本，并检查 GitHub Releases 上的稳定版本。检查失败时会显示暂时无法确认。更新需要下载并运行新版安装器。
 </details>
 
 ## 从源码构建

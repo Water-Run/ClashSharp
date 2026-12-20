@@ -18,18 +18,20 @@
 </div>
 
 > [!IMPORTANT]
-> Clash# 1.0.0 is under development and has no official release. Packages produced by CI are unsigned test builds and are not intended for everyday use.
+> Clash# 1.0.0 is in pre-release testing. There is no public release yet. CI artifacts are test builds. See [Installation](#installation) for the download and verification steps.
 
 Clash# uses [Mihomo](https://github.com/MetaCubeX/mihomo) to route traffic. Built with C#, .NET 10 and WinUI 3, it ships as an MSIX package with its own installer for setup, repair, upgrades and removal.
+
+The screenshots use a local demonstration subscription. The nodes, usage figures and connections are examples.
 
 ## Why Clash#
 
 | | |
 | :--- | :--- |
-| **Native Windows experience** | WinUI 3 controls, Fluent design, Windows tiles, system notifications, the notification area, services and the Windows proxy settings, used the way Windows intends. [Read more](#native-windows-experience) |
-| **Windows integration in one step** | One installer deploys the app, the transparent-proxy service and the package certificate. Exit, crash and restart recovery are built in. [Read more](#windows-integration-in-one-step) |
+| **Native Windows experience** | WinUI 3 controls, Windows notifications, a notification area menu and the Windows system proxy. [Read more](#native-windows-experience) |
+| **Windows integration in one step** | Setup configures package trust and the optional Mihomo service. Proxy recovery runs on exit, after a crash or at the next startup. [Read more](#windows-integration-in-one-step) |
 | **Ready for agents** | A local MCP server lets an agent read and, only if you allow it, change the real state. Every permission is a separate switch. [Read more](#agents-with-your-consent-mcp) |
-| **A standalone installer manager** | `Setup.exe` installs, repairs, upgrades and removes everything it put on the machine, and resumes after an interruption. [Read more](#a-standalone-installer-manager) |
+| **A standalone installer manager** | `Setup.exe` installs, repairs, updates and removes the app. It can resume an interrupted operation. [Read more](#a-standalone-installer-manager) |
 | **Automation that explains itself** | Triggers run ordered actions once all their conditions hold. [Read more](#triggers) |
 | **Mainland China features** | Optional display conventions for region names, flags and text, applied to the interface only. [Read more](#mainland-china-features) |
 | **Your data is portable** | Export and import settings, profiles and subscriptions; export logs; keep long-term statistics. [Read more](#your-data-is-portable) |
@@ -40,9 +42,9 @@ Follow live traffic on the dashboard tiles, act on Windows notifications and swi
 
 ### Tiles
 
-Master Control is a wall of tiles, the way Windows has presented live information since the Start menu. Each tile is one fact that updates by itself: core status, upload and download rate, session and total traffic, current node and latency, active connections, subscription usage and expiry, DNS settings, core memory and uptime, the public egress IP and more. Tiles behave like tiles: click one to act (for example, run the connection test or look up the public IP), drag to rearrange, and right-click or touch and hold for its own commands such as *Unpin from dashboard*. There are 74 tiles in all, and not all are readouts: some hold switches and actions, such as notifications, launch at sign-in, theme, language, export and import, so the dashboard can double as a control panel.
+Master Control presents live information in a grid of tiles. The default layout shows 12 of the 74 available tiles. They cover core status, transfer rates, traffic totals, the current node, latency, active connections, subscription usage and expiry.
 
-<img src="./docs/assets/screenshots/en/master.png" alt="Master Control tiles" width="100%" />
+Click an action tile to run a connection test, check the public IP address or open a setting. Switches control their features directly. Drag a tile to move it. Right-click or press and hold to open its menu and unpin it.
 
 ### Edit tiles and layouts
 
@@ -55,10 +57,10 @@ Master Control is a wall of tiles, the way Windows has presented live informatio
 ### Notifications
 
 <p align="center">
-<img src="./docs/assets/screenshots/en/toast.png" alt="A Windows notification from Clash#" />
+<img src="./docs/assets/screenshots/en/toast.png" alt="A Windows notification from Clash#" width="356" />
 </p>
 
-They are real Windows toasts: they appear at the corner of the screen and stay in the notification center.
+Clash# sends notifications through Windows. Banner and notification center behavior follows your Windows settings.
 
 Clash# tells you what changed, which object it concerned and what to do next, and it stays quiet otherwise. *Enable system notifications* turns them all on or off, and the level decides how much you hear:
 
@@ -74,10 +76,10 @@ Each subscription reminder comes once per stage and starts over after a renewal 
 
 ### The notification area
 
-The tray icon is a real notification-area icon. Its right-click menu is the native Windows menu, with *Status*, *Mode*, *Pages*, *Transparent proxy*, *Settings* and *Safe exit*, and under **Settings › Taskbar tray** you choose which entries appear and in what order. With the color status indicator on, the icon shows the state at a glance; in right-to-left languages the menu mirrors like Windows' own.
+Right-click the notification area icon to check status, switch modes, open a page or exit safely. Double-click to return to Master Control. Under **Settings › Taskbar tray**, choose which entries appear, change their order or turn on the icon color indicator. The menu follows the right-to-left layout in Persian.
 
 <p align="center">
-<img src="./docs/assets/screenshots/en/tray-menu.png" alt="The tray menu" />
+<img src="./docs/assets/screenshots/en/tray-menu.png" alt="The tray menu" width="162" />
 </p>
 
 ### Windows mechanisms, used as designed
@@ -92,7 +94,7 @@ The tray icon is a real notification-area icon. Its right-click menu is the nati
 | **Credential protection** | The Agent token and the controller credentials are protected by Windows data protection. |
 | **Process lifetime** | Child processes live in a job object, so a stopped app never leaves a core behind. |
 | **Windows proxy settings** | Takes over the system proxy and puts back exactly what it replaced. |
-| **MSIX packaging** | Clean install and removal, a Start menu entry and a taskbar-friendly identity. |
+| **MSIX packaging** | Provides the application identity, per-user registration and Start menu entry. |
 | **Languages** | Eight interface languages that switch immediately, including right-to-left Persian. |
 
 ### Eight languages
@@ -156,9 +158,13 @@ See the [connection and permission guide](./docs/guides/native-agent.md) for per
 
 ## A standalone installer manager
 
-`Setup.exe` is a separate Windows application, not a wizard bolted onto the app. It installs for the current user, asks for administrator rights only for the machine-level parts, and later repairs, upgrades or removes exactly what it installed, including the service and the certificate it manages. Every step is recorded, so an interrupted operation resumes instead of leaving a half-installed machine, and the original state can be restored. It speaks the same eight languages as the app: it follows the Windows display language, and you can pick another one in the top corner of the window before you start.
+`Setup.exe` installs Clash# for the current Windows account and requests administrator approval for machine-wide changes. It supports eight languages. Before starting, you can change the language in the upper-right corner.
 
-<img src="./docs/assets/screenshots/en/installer.png" alt="Clash# installer" width="62%" />
+Keep the extracted folder. After exiting Clash#, reopen `Setup.exe` to repair or uninstall it. To update, run Setup from the new version’s folder. If an operation is interrupted, reopen the same installer and follow the recovery prompt.
+
+<p align="center">
+<img src="./docs/assets/screenshots/en/installer.png" alt="First installation" width="64%" />
+</p>
 
 ## Triggers
 
@@ -194,25 +200,35 @@ Keep backups private. They may contain subscription URLs and credentials. Clash#
 
 **Requirements:** Windows 11 x64, or Windows Server 2025 with Desktop Experience.
 
-Once an official version is released, packages are published on the [Releases](https://github.com/Water-Run/ClashSharp/releases) page.
+When a version is published, its ZIP archive, `SHA256SUMS.txt` and release notes appear together on [GitHub Releases](https://github.com/Water-Run/ClashSharp/releases).
 
-1. Download and extract the release package. `Setup.exe` must stay next to its `payload` folder. To check the download first, see [Verifying a download](./SECURITY.md#verifying-a-download).
-2. Run `Setup.exe` in the current user session. The application is installed for the user who runs the installer; running as administrator is not required, and .NET does not need to be preinstalled.
-3. Confirm the Windows administrator prompt. Setup deploys the Mihomo service and manages the Clash# package certificate automatically. Check the publisher shown in the prompt before approving.
+1. Download `ClashSharp-1.0.0-win-x64.zip` and `SHA256SUMS.txt` from the same release. [Verify the archive and signature](./SECURITY.md#verifying-a-download).
+2. Extract the entire ZIP to a local folder. Keep `Setup.exe`, `payload` and the other files together. Open `Setup.exe` from the account that will use Clash#. The .NET runtime is included.
+3. Choose the installation options and confirm the administrator prompt. On a machine without a Clash# certificate, Setup adds the package certificate to Windows Trusted People.
 
-Repair, upgrade and removal are all done by running the same installer again.
+The package uses a long-lived self-signed certificate. Windows may display an unknown publisher or a SmartScreen warning on first run. Stop if the signature is missing, the checksum differs or you cannot verify the publisher. You do not need to add a certificate to Trusted Root Certification Authorities.
+
+**Before uninstalling**, export any data you want to keep under **Settings › Data**, then choose **Safe exit** from the tray menu. By default, Setup removes certificates it added when no longer needed. To keep them, turn off **Remove certificates installed by Clash# on uninstall**. Windows continues to trust the retained certificates. A later installation treats them as pre-existing.
+
+<p align="center">
+<img src="./docs/assets/screenshots/en/maintenance.png" alt="Maintenance and certificate removal options" width="78%" />
+</p>
 
 > [!WARNING]
 > Uninstallation should go through `Setup.exe`. Removing the app only from Windows *Settings › Apps* leaves machine-level resources such as the Mihomo service in place.
 
 ## Getting started
 
-1. Add a subscription link under **Proxies › Links**. Clash# downloads and validates the corresponding profile.
-2. Confirm under **Proxies › Profiles** that the profile is the current one.
+1. Add a subscription under **Proxies › Links**. Both Add buttons are disabled while Clash# downloads and validates the profile. If the download fails, choose **Retry import** to reuse the same link.
+2. Under **Proxies › Profiles**, select the imported profile and choose **Set active**.
 3. Select **Rule takeover** on **Master Control**.
 4. Select a node under **Proxies › Nodes**; a latency test can be run first.
 
-<img src="./docs/assets/screenshots/en/nodes.png" alt="Nodes" width="49%" />&nbsp;<img src="./docs/assets/screenshots/en/profiles.png" alt="Profiles" width="49%" />
+<img src="./docs/assets/screenshots/en/links.png" alt="Subscription links" width="49%" />&nbsp;<img src="./docs/assets/screenshots/en/profiles.png" alt="Profiles" width="49%" />
+
+<img src="./docs/assets/screenshots/en/nodes.png" alt="Nodes" width="49%" />&nbsp;<img src="./docs/assets/screenshots/en/rules.png" alt="Rules" width="49%" />
+
+When switching from another client, keep a copy of your profiles and subscriptions. Once you have verified the imported profile, exit the previous client and check the port, system proxy and TUN status again. Two clients taking over traffic at once can conflict.
 
 On each launch, Clash# shows a startup guide summarizing the checks for subscription, transparent proxy service, startup restore and stale proxy settings. It can be turned off under **Settings › Startup**.
 
@@ -237,7 +253,7 @@ With *Enable tray color status indicator* on under **Settings › Taskbar tray**
 | **Statistics** | Long-term totals by profile, node, and time; system logs are also reached from here. |
 | **Settings** | Language and appearance, startup, proxy, Windows integration, MCP server and permissions, notifications, tray, Mainland China features and data backup. |
 
-<img src="./docs/assets/screenshots/en/rules.png" alt="Rules" width="49%" />&nbsp;<img src="./docs/assets/screenshots/en/connections.png" alt="Connections" width="49%" />
+<img src="./docs/assets/screenshots/en/connections.png" alt="Connections" width="49%" />&nbsp;<img src="./docs/assets/screenshots/en/about.png" alt="App information and versions" width="49%" />
 
 ## FAQ
 
@@ -245,14 +261,14 @@ With *Enable tray color status indicator* on under **Settings › Taskbar tray**
 <summary><b>WSL, a terminal, or a Microsoft Store app cannot reach the network through the proxy</b></summary>
 <br />
 
-These programs do not read the Windows system proxy. **Settings › Windows integration** runs a diagnosis for each of them and applies a fix based on the result; each fix can be reverted at any time. With transparent proxy on, traffic from these programs is taken over as well.
+Some programs do not use the Windows system proxy automatically. **Settings › Windows integration** offers separate checks for WSL, terminals and Microsoft Store. Reopen the terminal after changing environment variables. The Store fix only adjusts the loopback exemption for Microsoft Store.
 </details>
 
 <details>
 <summary><b>A conflict is reported at startup</b></summary>
 <br />
 
-The conflict check covers four cases: an external mihomo process, an occupied proxy port, an enabled Windows manual proxy, and other TUN or VPN adapters. The dialog explains each item and offers a fix where one can be applied safely. TUN and VPN adapters are only reported; Clash# does not disable them. The check can be run again at any time under **Settings › Startup**.
+The conflict check covers four cases: an external mihomo process, an occupied proxy port, an enabled Windows manual proxy, and other TUN or VPN adapters. The dialog explains each item and offers a fix where one can be applied safely. TUN and VPN adapters are only reported; Clash# does not disable them. The check can be run again at any time under **Settings › Startup**. Ending a process stops the external core immediately. If other applications depend on it, save your work and exit the original client normally.
 </details>
 
 <details>
@@ -282,7 +298,7 @@ A failed proxy change is kept and reported instead of being claimed as applied. 
 
 **Settings › Data** exports Clash# settings to a single file, optionally including proxy configuration and subscriptions, for later import. Logs can be exported separately as an SQLite database; importing logs is not supported.
 
-The **About** page checks GitHub Releases for new versions. Updates are installed by the installer.
+**About** shows the app version, build and core version. It checks GitHub Releases for stable versions. To update, download and run the new installer.
 </details>
 
 ## Building from source
