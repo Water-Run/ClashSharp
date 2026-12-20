@@ -120,48 +120,56 @@ internal sealed class MihomoAppControllerTransport
             ?? throw new MihomoAppControllerIdentityException(
                 "No current App-owned mihomo process generation is available.");
 
-        Socket socket = new(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp)
+        IPEndPoint endpoint = new(IPAddress.Loopback, target.Port);
+        for (int attempt = 0; attempt < _ownerVerificationAttempts; attempt++)
         {
-            NoDelay = true,
-        };
-        try
-        {
-            await socket.ConnectAsync(
-                    new IPEndPoint(IPAddress.Loopback, target.Port),
-                    cancellationToken)
-                .ConfigureAwait(false);
-
-            bool exactOwner = false;
-            for (int attempt = 0; attempt < _ownerVerificationAttempts; attempt++)
+            cancellationToken.ThrowIfCancellationRequested();
+            if (attempt > 0)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (_ownerVerifier.IsConnectedServerOwnedBy(socket, identity.RootProcessId))
+                if (_ownerVerificationRetryDelay > TimeSpan.Zero)
                 {
-                    exactOwner = true;
+                    await Task.Delay(_ownerVerificationRetryDelay, cancellationToken).ConfigureAwait(false);
+                }
+
+                // Some Windows loopback rows remain unclassifiable for the lifetime of the
+                // connection. Only retry the original process generation's exact listener.
+                // The listener check alone never authorizes a request.
+                if (!IsLoopbackListenerOwnedBy(target.Port, identity))
+                {
+                    break;
+                }
+            }
+
+            Socket? socket = new(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp)
+            {
+                NoDelay = true,
+            };
+            try
+            {
+                await socket.ConnectAsync(endpoint, cancellationToken).ConfigureAwait(false);
+                if (!_ownerVerifier.IsConnectedServerOwnedBy(socket, identity.RootProcessId))
+                {
+                    continue;
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!IsStillCurrent(identity))
+                {
                     break;
                 }
 
-                if (attempt + 1 < _ownerVerificationAttempts
-                    && _ownerVerificationRetryDelay > TimeSpan.Zero)
-                {
-                    await Task.Delay(_ownerVerificationRetryDelay, cancellationToken)
-                        .ConfigureAwait(false);
-                }
+                NetworkStream stream = new(socket, ownsSocket: true);
+                socket = null;
+                return stream;
             }
-
-            if (!exactOwner || !IsStillCurrent(identity))
+            finally
             {
-                throw new MihomoAppControllerIdentityException(
-                    "The App-owned mihomo controller server identity could not be authenticated.");
+                socket?.Dispose();
             }
+        }
 
-            return new NetworkStream(socket, ownsSocket: true);
-        }
-        catch
-        {
-            socket.Dispose();
-            throw;
-        }
+        throw new MihomoAppControllerIdentityException(
+            "The App-owned mihomo controller server identity could not be authenticated.");
     }
 }
 

@@ -12,6 +12,64 @@ public sealed class MihomoAppControllerTransportTests
     private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(5);
 
     [Fact]
+    public async Task ConnectAsync_UnclassifiableRow_ReconnectsAndVerifiesTheNewSocketBeforeSending()
+    {
+        using TcpListener listener = new(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        FakeIdentitySource identity = new(IsCurrent: true);
+        FakeTcpOwnerVerifier verifier = new(ConnectedOwnerMatches: true, ListenerOwnerMatches: true)
+        {
+            RejectFirstConnection = true,
+        };
+        MihomoAppControllerTransport transport = new(identity, verifier, 2, TimeSpan.Zero);
+        using SocketsHttpHandler handler = CreateHandler(transport);
+        using HttpClient client = new(handler) { Timeout = TestTimeout };
+        Task<Socket> first = listener.AcceptSocketAsync();
+        Task<HttpResponseMessage> response = client.GetAsync($"http://127.0.0.1:{port}/version");
+        using Socket rejected = await first.WaitAsync(TestTimeout);
+        Assert.Equal(0, await rejected.ReceiveAsync(new byte[1], SocketFlags.None).WaitAsync(TestTimeout));
+
+        string request = await ServeOneResponseAsync(listener).WaitAsync(TestTimeout);
+        using HttpResponseMessage result = await response.WaitAsync(TestTimeout);
+        Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+        Assert.StartsWith("GET /version HTTP/1.1", request, StringComparison.Ordinal);
+        Assert.Equal(2, verifier.ConnectedChecks);
+        Assert.Equal(1, verifier.ListenerChecks);
+        Assert.Equal(1, identity.Captures);
+        Assert.Equal(identity.Identity.RootProcessId, verifier.LastExpectedConnectedPid);
+    }
+
+    [Theory]
+    [InlineData(false, true, 1)]
+    [InlineData(true, false, 1)]
+    [InlineData(true, true, 3)]
+    public async Task ConnectAsync_UnverifiedConnections_AreBoundedAndNeverSendBytes(
+        bool current, bool listenerOwned, int expectedConnections)
+    {
+        using TcpListener listener = new(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        FakeIdentitySource identity = new(IsCurrent: current);
+        FakeTcpOwnerVerifier verifier = new(ConnectedOwnerMatches: false, ListenerOwnerMatches: listenerOwned);
+        MihomoAppControllerTransport transport = new(identity, verifier, 3, TimeSpan.Zero);
+        using HttpRequestMessage request = new(HttpMethod.Get, "/version");
+        SocketsHttpConnectionContext context = CreateConnectionContext(
+            new DnsEndPoint("127.0.0.1", port, AddressFamily.InterNetwork), request);
+
+        await Assert.ThrowsAsync<MihomoAppControllerIdentityException>(
+            () => transport.ConnectAsync(context, CancellationToken.None).AsTask().WaitAsync(TestTimeout));
+        Assert.Equal(expectedConnections, verifier.ConnectedChecks);
+        Assert.Equal(1, identity.Captures);
+        for (int i = 0; i < expectedConnections; i++)
+        {
+            using Socket rejected = await listener.AcceptSocketAsync().WaitAsync(TestTimeout);
+            Assert.Equal(0, await rejected.ReceiveAsync(new byte[1], SocketFlags.None).WaitAsync(TestTimeout));
+        }
+        Assert.False(listener.Pending());
+    }
+
+    [Fact]
     public async Task ConnectAsync_WrongServerPid_ClosesBeforeAnyHttpBytes()
     {
         await AssertRejectedBeforeHttpBytesAsync(
@@ -315,6 +373,8 @@ public sealed class MihomoAppControllerTransportTests
 
         internal int ConnectedChecks { get; private set; }
 
+        internal bool RejectFirstConnection { get; init; }
+
         internal int ListenerChecks { get; private set; }
 
         internal int LastExpectedConnectedPid { get; private set; }
@@ -331,7 +391,7 @@ public sealed class MihomoAppControllerTransportTests
             ConnectedChecks++;
             LastExpectedConnectedPid = expectedPid;
             _firstConnectedCheck.TrySetResult();
-            return _connectedOwnerMatches;
+            return _connectedOwnerMatches && (!RejectFirstConnection || ConnectedChecks > 1);
         }
 
         public bool IsLoopbackListenerOwnedBy(int port, int expectedPid)
