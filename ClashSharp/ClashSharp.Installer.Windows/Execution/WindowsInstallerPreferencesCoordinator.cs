@@ -30,6 +30,8 @@ internal sealed class WindowsInstallerPreferencesCoordinator
     }
 
     internal bool HasPending => _store.ReadPending() is { CoreVerified: true } pending && MatchesRelease(pending);
+    internal Task RestoreNetworkBeforeRemovalAsync(CancellationToken cancellationToken) =>
+        _setup.RestoreNetworkBeforeRemovalAsync(cancellationToken);
     internal bool UsesService => (_store.ReadPending() ?? _store.ReadInstalled())?.Preferences.InstallTransparentProxyService ?? true;
 
     internal WindowsInstallerPreferencesPlan Prepare(InstallerOperation operation, InstallerPreferences? selected,

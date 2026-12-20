@@ -139,6 +139,15 @@ internal sealed class EnginePreferencesShell : IWindowsInstallerShellIntegration
 /// <summary>User-setup double with injectable failure and a hook that runs on the awaiting path.</summary>
 internal sealed class EnginePreferencesSetup : IWindowsInstallerUserSetup
 {
+    internal Action? BeforeRemoval { get; set; }
+
+    public Task RestoreNetworkBeforeRemovalAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        BeforeRemoval?.Invoke();
+        return Task.CompletedTask;
+    }
+
     internal Exception? Failure { get; set; }
 
     internal Action? OnApply { get; set; }

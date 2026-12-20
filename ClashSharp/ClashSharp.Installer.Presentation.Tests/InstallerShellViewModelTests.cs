@@ -102,6 +102,23 @@ public sealed class InstallerShellViewModelTests
     }
 
     [Fact]
+    public async Task UnconfirmedNetworkRestorationGivesRecoveryInstructionsInsteadOfRemovingData()
+    {
+        var runtime = new ScriptedInstallerRuntime
+        {
+            Execute = (_, _, _) => Task.FromResult(new InstallerExecutionResult(
+                InstallerExecutionOutcome.Blocked, "installer.preferences.network_restore_unconfirmed", null, RecoveryPending: false)),
+        };
+        using var viewModel = new InstallerShellViewModel(runtime);
+        await viewModel.InitializeAsync();
+        await viewModel.PrimaryActionCommand.ExecuteAsync();
+
+        Assert.Equal("请先还原网络修正", viewModel.StatusTitle);
+        Assert.Contains("Microsoft Store", viewModel.StatusDetail, StringComparison.Ordinal);
+        Assert.False(viewModel.CanExecuteMutations);
+    }
+
+    [Fact]
     public async Task ContentConflictPreflightExplainsThatMaintenanceDidNotStart()
     {
         var runtime = new ScriptedInstallerRuntime

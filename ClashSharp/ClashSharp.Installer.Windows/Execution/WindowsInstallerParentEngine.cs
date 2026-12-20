@@ -404,6 +404,19 @@ public sealed class WindowsInstallerParentEngine : IInstallerRuntimeBackend, IIn
                 {
                     return new(InstallerExecutionOutcome.Blocked, "installer.application_running", null, false);
                 }
+                if (operation == InstallerOperation.Uninstall && inspection.Environment is { IsSupported: true, InstalledPackageVersion: not null })
+                {
+                    try
+                    {
+                        await _preferences.RestoreNetworkBeforeRemovalAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception failure) when (!InstallerExceptionPolicy.IsProcessFatal(failure)
+                        && !cancellationToken.IsCancellationRequested)
+                    {
+                        return new(InstallerExecutionOutcome.Blocked, "installer.preferences.network_restore_unconfirmed",
+                            null, inspection.DurableTransaction is not null);
+                    }
+                }
                 preferencePlan = _preferences.Prepare(operation, selected, inspection.DurableTransaction?.Journal);
                 request = request with { InstallTransparentProxyService = preferencePlan.IncludeService };
             }

@@ -9,6 +9,7 @@ using ClashSharp.ApplicationModel.Security;
 using ClashSharp.ApplicationModel.Settings;
 using ClashSharp.Infrastructure.Data;
 using ClashSharp.Service;
+using ClashSharp.Settings;
 
 namespace ClashSharp.Hosting.Data;
 
@@ -31,7 +32,7 @@ internal sealed class GenerationDataClearOperationFactory(DataGenerationManager 
     private Task RestoreNativeDiagnosticsAsync(CancellationToken cancellationToken)
     {
         if (restoreNativeDiagnostics is not null) { return restoreNativeDiagnostics(cancellationToken); }
-        if (File.Exists(Path.Combine(_root, "WindowsNetworkMutationJournal.json")))
+        if (File.Exists(Path.Combine(_root, InstallationSetupProtocol.NetworkJournalFileName)))
         {
             throw new InvalidOperationException("Native network recovery must complete before its journal can be removed.");
         }

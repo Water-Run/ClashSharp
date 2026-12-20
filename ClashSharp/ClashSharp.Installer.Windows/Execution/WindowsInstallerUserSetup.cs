@@ -6,12 +6,15 @@ using ClashSharp.Platform.Regional;
 using ClashSharp.Settings;
 using Windows.Management.Core;
 using Windows.Storage;
+using FileAttributes = System.IO.FileAttributes;
 
 namespace ClashSharp.Installer.Windows.Execution;
 
 internal interface IWindowsInstallerUserSetup
 {
     Task<InstallerPreferencesWarnings> ApplyAsync(WindowsInstallerPreferencesDocument document, CancellationToken cancellationToken);
+
+    Task RestoreNetworkBeforeRemovalAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>Applies package-local defaults, native login tasks and current-user shell integration.</summary>
@@ -22,6 +25,59 @@ internal sealed class WindowsInstallerUserSetup(InstallerReleaseManifest manifes
     private readonly string _sid = sid;
     private readonly IWindowsInstallerShellIntegration _shell = shell;
     private readonly IWindowsPackagedSetupLauncher _launcher = launcher;
+
+    /// <summary>Ask the registered user package to restore only its own changes. Never forward environment values to the helper.</summary>
+    public async Task RestoreNetworkBeforeRemovalAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        string family = _manifest.PackageIdentity.PackageFamilyName;
+        ApplicationData data = ApplicationDataManager.CreateForPackageFamily(family);
+        string journal = Path.Combine(data.LocalFolder.Path, InstallationSetupProtocol.NetworkJournalFileName);
+        if (!HasNetworkJournal(journal)) { return; }
+
+        InstallerInstalledPackage installed = WindowsPackageRegistrationInspector.Inspect(new WindowsPackageManagerFacade(), _sid, _manifest)
+            ?? throw Failure("package_missing");
+        IReadOnlyList<string> roots = new WindowsInstalledPackageFootprintCatalog()
+            .FindInstalledRoots(family, installed.PackageFullName, cancellationToken);
+        if (!installed.IsHealthy || roots.Count != 1) { throw Failure("package_root_unconfirmed"); }
+
+        string id = Guid.NewGuid().ToString("N");
+        var values = data.LocalSettings.Values;
+        values.Remove(InstallationSetupProtocol.RemovalReceiptKey);
+        values[InstallationSetupProtocol.RemovalRequestKey] = id;
+        try
+        {
+            await _launcher.RunAsync(family + "!App", Path.Combine(roots[0], "ClashSharp.exe"), id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!values.TryGetValue(InstallationSetupProtocol.RemovalReceiptKey, out object? receipt)
+                || !Equals(receipt, id) || HasNetworkJournal(journal))
+            {
+                throw Failure("network_restore_unconfirmed");
+            }
+        }
+        finally
+        {
+            foreach (string key in new[] { InstallationSetupProtocol.RemovalRequestKey, InstallationSetupProtocol.RemovalReceiptKey })
+            {
+                if (values.TryGetValue(key, out object? owned) && Equals(owned, id)) { values.Remove(key); }
+            }
+        }
+    }
+
+    private static bool HasNetworkJournal(string path)
+    {
+        try
+        {
+            FileAttributes attributes = File.GetAttributes(path);
+            if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+            {
+                throw Failure("network_restore_unconfirmed");
+            }
+            return true;
+        }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+    }
 
     public async Task<InstallerPreferencesWarnings> ApplyAsync(WindowsInstallerPreferencesDocument document, CancellationToken cancellationToken)
     {

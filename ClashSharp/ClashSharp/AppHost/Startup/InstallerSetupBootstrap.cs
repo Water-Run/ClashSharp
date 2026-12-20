@@ -3,13 +3,14 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using ClashSharp.ApplicationModel.Diagnostics;
+using ClashSharp.Service;
 using ClashSharp.Settings;
 using Windows.ApplicationModel;
 using Windows.Storage;
 
 namespace ClashSharp.Hosting.Startup;
 
-/// <summary>Applies only declared current-package login tasks; no host, network core or main window is constructed.</summary>
+/// <summary>Handles current-package login tasks or network restoration without starting the host, core or main window.</summary>
 internal static class InstallerSetupBootstrap
 {
     internal static async Task<int?> TryRunAsync(string[] arguments, CancellationToken cancellationToken)
@@ -21,6 +22,16 @@ internal static class InstallerSetupBootstrap
         {
             cancellationToken.ThrowIfCancellationRequested();
             var values = ApplicationData.Current.LocalSettings.Values;
+            if (values.TryGetValue(InstallationSetupProtocol.RemovalRequestKey, out object? removal)
+                && Equals(removal, arguments[1]))
+            {
+                await WindowsNetworkDiagnosticService.RestoreForUninstallAsync(cancellationToken);
+                if (!values.TryGetValue(InstallationSetupProtocol.RemovalRequestKey, out object? currentRemoval)
+                    || !Equals(currentRemoval, removal)) { return 2; }
+                values[InstallationSetupProtocol.RemovalReceiptKey] = arguments[1];
+                values.Remove(InstallationSetupProtocol.RemovalRequestKey);
+                return 0;
+            }
             if (!values.TryGetValue(InstallationSetupProtocol.RequestKey, out object? raw)
                 || raw is not ApplicationDataCompositeValue request || request.Count != 5
                 || !request.TryGetValue("schema", out object? schema) || schema is not 1

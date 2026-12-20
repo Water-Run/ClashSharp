@@ -133,6 +133,9 @@ public sealed class WindowsInstallerTransferPreferencesTests
 
     private sealed class Setup(Factory factory) : IWindowsInstallerUserSetup
     {
+        public Task RestoreNetworkBeforeRemovalAsync(CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Transfer must not restore another account's environment.");
+
         internal bool Fail { get; set; }
         internal int Calls { get; private set; }
         public Task<InstallerPreferencesWarnings> ApplyAsync(WindowsInstallerPreferencesDocument document, CancellationToken cancellationToken)

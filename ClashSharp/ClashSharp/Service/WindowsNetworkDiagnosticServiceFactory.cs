@@ -10,6 +10,7 @@ using ClashSharp.ApplicationModel.Diagnostics;
 using ClashSharp.ApplicationModel.Mutations;
 using ClashSharp.ApplicationModel.Network;
 using ClashSharp.Model;
+using ClashSharp.Settings;
 using Microsoft.Win32;
 
 namespace ClashSharp.Service;
@@ -33,7 +34,7 @@ internal static class WindowsNetworkDiagnosticServiceFactory
             new WindowsDiagnosticEnvironmentAdapter(),
             new WindowsDiagnosticProcessRunner(),
             new WindowsDiagnosticMutationJournalFileStore(
-                Path.Combine(AppDataPathService.ResolveLocalDataDirectory(), "WindowsNetworkMutationJournal.json")),
+                Path.Combine(AppDataPathService.ResolveLocalDataDirectory(), InstallationSetupProtocol.NetworkJournalFileName)),
             LocalizationService.Instance.GetString, admission);
     }
 }

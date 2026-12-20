@@ -204,6 +204,15 @@ public sealed partial class WindowsNetworkDiagnosticService
     {
         using MutationAdmissionLease lease = (_admission ?? throw new InvalidOperationException("Native recovery has no shutdown authority."))
             .AcquireShutdownMaintenance();
+        await RestoreOwnedChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Runs in the registered package before Setup removes LocalState, without starting the application host.</summary>
+    internal static Task RestoreForUninstallAsync(CancellationToken cancellationToken) =>
+        WindowsNetworkDiagnosticServiceFactory.CreateDefault().RestoreOwnedChangesAsync(cancellationToken);
+
+    private async Task RestoreOwnedChangesAsync(CancellationToken cancellationToken)
+    {
         await _mutationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {

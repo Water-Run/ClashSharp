@@ -376,6 +376,38 @@ public sealed class WindowsInstallerParentEngineFlowContractTests
         Assert.True(fatal.Store.Pending!.CoreVerified);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UninstallRequiresConfirmedNetworkRestorationBeforeOpeningTheMachineSession(bool fail)
+    {
+        using var harness = new Harness(preferences: true);
+        harness.Inspector.Result = harness.Inspection(installedVersion: "1.2.3.4");
+        harness.Store.Installed = harness.Document(coreVerified: true);
+        bool called = false;
+        bool lockedBeforeSession = false;
+        harness.Setup.BeforeRemoval = () =>
+        {
+            called = true;
+            lockedBeforeSession = harness.Lock.Held && harness.Factory.Creates == 0;
+            if (fail) { throw new IOException("cannot confirm restoration"); }
+        };
+
+        InstallerExecutionResult result = await harness.Engine.ExecuteAsync(InstallerOperation.Uninstall, null, default);
+        Assert.True(called);
+        Assert.True(lockedBeforeSession);
+        Assert.False(harness.Lock.Held);
+        Assert.Equal(fail ? 0 : 1, harness.Factory.Creates);
+        if (fail)
+        {
+            Assert.Equal(InstallerExecutionOutcome.Blocked, result.Outcome);
+            Assert.Equal("installer.preferences.network_restore_unconfirmed", result.DiagnosticCode);
+            Assert.NotNull(harness.Store.Installed);
+            Assert.Equal(0, harness.Shell.RemoveCalls);
+        }
+        else { Assert.Equal(InstallerExecutionOutcome.Succeeded, result.Outcome); }
+    }
+
     [Fact]
     public async Task VerifiedUninstallRemovesOnlyTheCapturedUserIntentAndAShellFailureIsRetryable()
     {

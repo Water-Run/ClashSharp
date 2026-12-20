@@ -156,6 +156,8 @@ public sealed class WindowsInstallerPreferencesCoordinatorTests
 
     private sealed class Setup : IWindowsInstallerUserSetup
     {
+        public Task RestoreNetworkBeforeRemovalAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
         internal bool Fail { get; set; }
         internal int Calls { get; private set; }
         public Task<InstallerPreferencesWarnings> ApplyAsync(WindowsInstallerPreferencesDocument document, CancellationToken cancellationToken)

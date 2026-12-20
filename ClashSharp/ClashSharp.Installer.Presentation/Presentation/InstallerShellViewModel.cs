@@ -879,7 +879,12 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
 
     private void ApplyFailureGuidance(string diagnosticCode)
     {
-        if (diagnosticCode == "installer.transaction.root_verification_failed")
+        if (diagnosticCode == "installer.preferences.network_restore_unconfirmed")
+        {
+            StatusTitle = T("请先还原网络修正");
+            StatusDetail = T("无法确认网络修正已还原，已停止卸载。请在 Clash# 的设置中打开 Windows 集成，还原终端、WSL 和 Microsoft Store 的修正，然后退出应用并重试。");
+        }
+        else if (diagnosticCode == "installer.transaction.root_verification_failed")
         {
             StatusTitle = T("无法读取现有安装记录");
             StatusDetail = T("如果此前由其他 Windows 账户安装，可在“详细信息”中检查并切换使用账户，或卸载旧账户副本。否则请保留诊断代码并反馈。");
