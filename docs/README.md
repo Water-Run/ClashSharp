@@ -2,7 +2,9 @@
 
 **Windows 原生Mihomo代理客户端**
 
-当前手验包由 `7dad4457` 构建。完整安装包、证书选项和无预装证书的验证见[部署准备记录](reviews/2026-12-20-deployment-preparation.md)。[第二轮发布前检查](reviews/2026-12-20-adversarial-validation.md)记录 Windows 环境还原、配置丢失、备份歧义、更新缓存，以及大字、高对比度和多语言交互。
+当前手验包由 `71f35ffd` 构建，包含安装器切换简繁中文时读屏名称的刷新修复。旧包的证书选项和无预装证书验证见[部署准备记录](reviews/2026-12-20-deployment-preparation.md)。[第二轮发布前检查](reviews/2026-12-20-adversarial-validation.md)记录 Windows 环境还原、配置丢失、备份歧义、更新缓存，以及大字、高对比度和多语言交互。
+
+更新产品介绍和演示素材时，先读[README 配图与录屏规范](guides/readme-media.md)，逐项核对沙盒桌面、完整窗口、托盘入口和操作结果。
 
 1.0.0 尚未公开发布。请先看[发布前检验](reviews/2026-12-20-pre-release-validation.md)中的候选身份、实测范围和剩余手验项。多次试装沿用同一版本号，请按提交和 SHA-256 区分安装包。追加的原生备份测试发现 GeoData 缓存超过导出上限，更新后的导入与导出会跳过运行缓存，保留用户配置和提供者文件。
 

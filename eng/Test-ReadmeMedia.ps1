@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Checks the localized README galleries, including dark and reduced-motion alternatives.
+    Checks the localized README and guide links, dark themes and reduced-motion alternatives.
 .PARAMETER RepositoryRoot
     Checkout containing the README files and docs/assets. Defaults to this repository.
 #>
@@ -52,11 +52,23 @@ function Test-AnimatedImage([string] $RelativePath) {
 
 $dark = '(prefers-color-scheme: dark)'
 $reduce = '(prefers-reduced-motion: reduce)'
-$baseline = $null
-foreach ($entry in $languages.GetEnumerator()) {
-    $doc = $entry.Key
-    $locale = $entry.Value
-    $markdown = [IO.File]::ReadAllText((Join-Path $root $doc))
+function Read-Gallery([string] $doc, [string] $locale) {
+    $pathToDoc = Join-Path $root $doc
+    $directory = Split-Path -Parent $pathToDoc
+    $markdown = [IO.File]::ReadAllText($pathToDoc)
+    foreach ($link in [regex]::Matches($markdown, '(?:\]\(|href="|src="|srcset=")(\.{1,2}/[^"#)\s]+)')) {
+        $target = [IO.Path]::GetFullPath((Join-Path $directory $link.Groups[1].Value))
+        if (!$target.StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::Ordinal) -or
+            !(Test-Path -LiteralPath $target -PathType Leaf)) { throw "$doc broken link $($link.Groups[1].Value)" }
+    }
+    # Compare paths in the same coordinate system in the root and topic pages.
+    if ($directory -ne $root) {
+        $markdown = $markdown.Replace('../../assets/', './docs/assets/')
+    } else {
+        $pictures = [regex]::Matches($markdown, '<picture>').Count
+        $linked = [regex]::Matches($markdown, ('<a href="\./docs/guides/' + $locale + '/[\w-]+\.md"><picture>')).Count
+        if ($pictures -eq 0 -or $pictures -ne $linked) { throw "$doc missing localized guide link on a preview" }
+    }
     $gallery = [Collections.Generic.List[string]]::new()
     foreach ($link in [regex]::Matches($markdown, '(?:src|srcset)="(\./docs/assets/[^"]+)"')) {
         $path = $link.Groups[1].Value
@@ -114,11 +126,25 @@ foreach ($entry in $languages.GetEnumerator()) {
         }
         $gallery.Add([IO.Path]::GetFileName($src))
     }
-    if (!$gallery.Count) { throw "$doc missing gallery" }
-    $sequence = $gallery -join ','
+    return $gallery -join ','
+}
+
+$baseline = $null
+foreach ($entry in $languages.GetEnumerator()) {
+    $locale = $entry.Value
+    $pages = Get-ChildItem -LiteralPath (Join-Path $root "docs/guides/$locale") -File -Filter '*.md' |
+        Sort-Object -Property Name
+    $sections = @(
+        Read-Gallery $entry.Key $locale
+        foreach ($page in $pages) {
+            $gallery = Read-Gallery "docs/guides/$locale/$($page.Name)" $locale
+            "$($page.Name)=$gallery"
+        }
+    )
+    $sequence = $sections -join '|'
     if ($null -eq $baseline) { $baseline = $sequence }
-    if ($sequence -cne $baseline) { throw "$doc gallery differs from README.md" }
-    Write-Output "$doc ($locale) checked $($gallery.Count) pictures"
+    if ($sequence -cne $baseline) { throw "$locale has different topics or images from the English guide" }
+    Write-Output "$($entry.Key) and $(@($pages).Count) guide pages checked"
 }
 
 $assets.ExceptWith($used)
