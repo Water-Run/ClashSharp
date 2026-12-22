@@ -29,7 +29,8 @@
 
 </div>
 
-> [!IMPORTANT]
+> **مهم**
+>
 > ‏Clash#&lrm; 1.0.0 در مرحلهٔ آزمون پیش از انتشار است و هنوز نسخهٔ رسمی ندارد. خروجی‌های CI برای آزمون‌اند. روش دریافت و بررسی بسته در بخش [نصب](./docs/guides/fa/installer.md) آمده است.
 
 ‏Clash#&lrm; کلاینت پروکسی برای ویندوز است و ترافیک را با [Mihomo](https://github.com/MetaCubeX/mihomo) پردازش می‌کند.
@@ -142,7 +143,8 @@
 
 تصاحب از طریق پروکسی شفاف یا پروکسی سیستم ویندوز انجام می‌شود. پروکسی شفاف همان حالت TUN است؛ در یک سرویس ویندوز اجرا می‌شود، به‌طور پیش‌فرض روشن است و برنامه‌هایی را که پروکسی سیستم را نمی‌خوانند نیز در بر می‌گیرد. اگر سرویس مستقر نباشد، از پروکسی سیستم استفاده می‌شود.
 
-> [!CAUTION]
+> **احتیاط**
+>
 > پروکسی شفاف مسیریابی و DNS کل رایانه را تصاحب می‌کند. Clash#&lrm; برای یک رایانه با یک کاربر تعاملی طراحی شده و ترافیک نشست‌های کاربران مختلف را از یکدیگر جدا نمی‌کند.
 
 ### بازگرداندن پروکسی سیستم
@@ -215,7 +217,8 @@
 <a href="./docs/guides/fa/installer.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/upgrade.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/upgrade.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/fa/upgrade.night.webp"><img src="./docs/assets/guide/fa/upgrade.day.webp" width="100%" alt="شبیه‌سازی ارتقا با نسخهٔ آزمایشی جدید"></picture></a>
 </p>
 
-> [!WARNING]
+> **هشدار**
+>
 > حذف باید از طریق `Setup.exe` انجام شود. حذف تنها از «Settings › Apps» در ویندوز، منابع سطح رایانه از جمله سرویس Mihomo را برجا می‌گذارد.
 
 ## شروع کار
