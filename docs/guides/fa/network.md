@@ -21,7 +21,8 @@
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/fa/mode.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/fa/mode.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/fa/mode.night.webp"><img src="../../assets/guide/fa/mode.day.webp" width="100%" alt="بررسی هسته و پروکسی سیستم پس از تغییر از آماده‌به‌کار به تصاحب بر اساس قانون"></picture>
 </p>
 
-> [!CAUTION]
+> **احتیاط**
+>
 > پروکسی شفاف مسیریابی و DNS کل رایانه را تصاحب می‌کند. Clash#&lrm; برای یک رایانه با یک کاربر تعاملی طراحی شده و ترافیک نشست‌های کاربری مختلف را از یکدیگر جدا نمی‌کند.
 
 <p align="center">

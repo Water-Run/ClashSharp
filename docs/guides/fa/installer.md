@@ -67,7 +67,8 @@
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/fa/remove.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/fa/remove.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/fa/remove.night.webp"><img src="../../assets/guide/fa/remove.day.webp" width="100%" alt="خاموش و روشن کردن پاک‌سازی گواهی و حذف با تنظیم پیش‌فرض"></picture>
 </p>
 
-> [!WARNING]
+> **هشدار**
+>
 > حذف باید از طریق `Setup.exe` انجام شود. حذف تنها از «Settings › Apps» در Windows، منابع سطح رایانه از جمله سرویس Mihomo را برجا می‌گذارد.
 
 ---
