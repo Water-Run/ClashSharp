@@ -32,84 +32,217 @@
 > [!IMPORTANT]
 > ‏Clash#&lrm; 1.0.0 در مرحلهٔ آزمون پیش از انتشار است و هنوز نسخهٔ رسمی ندارد. خروجی‌های CI برای آزمون‌اند. روش دریافت و بررسی بسته در بخش [نصب](./docs/guides/fa/installer.md) آمده است.
 
-‏Clash#&lrm; برای مسیریابی ترافیک از [Mihomo](https://github.com/MetaCubeX/mihomo) استفاده می‌کند. این برنامه با C#، ‏.NET 10 و WinUI 3 ساخته شده و به صورت بستهٔ MSIX همراه با نصب‌کنندهٔ اختصاصی برای نصب، تعمیر، ارتقا و حذف ارائه می‌شود.
+‏Clash#&lrm; کلاینت پروکسی برای ویندوز است و ترافیک را با [Mihomo](https://github.com/MetaCubeX/mihomo) پردازش می‌کند.
 
-نمونه‌ها از اشتراک محلی و گره‌های آزمایشی استفاده می‌کنند. با کلیک روی هر تصویر راهنمای آن را باز کنید.
+## بومی ویندوز
 
-## [کاشی‌های داشبورد](./docs/guides/fa/tiles.md)
+‏Clash#&lrm; یک برنامهٔ بومی ویندوز است. با C#&lrm;، ‎.NET 10 و WinUI 3 نوشته شده، از طراحی Fluent پیروی می‌کند و در قالب MSIX بسته‌بندی می‌شود. بسیاری از قابلیت‌های آن نیز ویژهٔ ویندوز طراحی شده‌اند:
 
-کاشی گره را بکشید تا کاشی‌های کناری جا باز کنند.
+- کاشی‌هایی شبیه تنظیمات سریع ویندوز در کنترل اصلی، برای نمایش وضعیت و کارهای رایج
+- نماد و منو در ناحیهٔ اعلان، و اعلان‌های سیستمی ویندوز
+- بررسی تداخل پروکسی هنگام راه‌اندازی، و بازگرداندن پروکسی سیستم هنگام خروج، از کار افتادن یا خاموش شدن، تا پس از روشن کردن دوبارهٔ رایانه اینترنت قطع نباشد
+- عیب‌یابی و اصلاح شبکه برای WSL، ترمینال‌ها و Microsoft Store
+- پروکسی شفاف (TUN) که به‌صورت سرویس ویندوز اجرا می‌شود
+- نصب‌کنندهٔ جداگانه برای نصب، به‌روزرسانی، تعمیر و حذف
+
+تصویرهای زیر در ویندوز ۱۱ ضبط شده‌اند و اشتراک و گره‌ها نمایشی‌اند. با کلیک روی هر تصویر، راهنمای مربوط باز می‌شود.
+
+## رابط کاربری
+
+### پوسته و رنگ تأکید
+
+پنجره از جنس Mica استفاده می‌کند و کنترل‌ها و نمادها از WinUI 3 و Fluent هستند. حالت روشن یا تیره به‌طور پیش‌فرض از ویندوز پیروی می‌کند و می‌توان آن را در **تنظیمات** ثابت کرد. پوسته‌های با کنتراست بالا و مقیاس متن نیز اعمال می‌شوند.
+
+<p align="center">
+<a href="./docs/guides/fa/appearance.md"><picture><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/theme.still.webp"><img src="./docs/assets/guide/fa/theme.webp" width="100%" alt="تغییر پوسته و بازگشت به تنظیم سیستم"></picture></a>
+</p>
+
+رنگ تأکید از سیستم گرفته می‌شود یا با انتخابگر رنگ تعیین می‌شود. نشانه‌های انتخاب، کلیدها و کاشی‌ها از همین رنگ استفاده می‌کنند.
+
+<p align="center">
+<a href="./docs/guides/fa/appearance.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/accent.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/accent.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/fa/accent.night.webp"><img src="./docs/assets/guide/fa/accent.day.webp" width="100%" alt="انتخاب رنگ تأکیدی دلخواه"></picture></a>
+</p>
+
+رابط کاربری هشت زبان دارد و تغییر زبان بی‌درنگ اعمال می‌شود. در زبان فارسی، صفحه‌ها، پنجره‌های گفت‌وگو و منوی سینی راست‌به‌چپ چیده می‌شوند.
+
+### کاشی‌ها
+
+کاشی‌های کنترل اصلی سه نوع‌اند: اطلاعات، کنش و کلید. از ۷۴ کاشی، ۱۲ کاشی به‌طور پیش‌فرض نمایش داده می‌شود. سرعت لحظه‌ای، گرهٔ فعلی، مصرف اشتراک، وضعیت پروکسی سیستم و حالت DNS نمونه‌هایی از کاشی‌ها هستند.
+
+برای جابه‌جایی، کاشی را بکشید؛ کاشی‌های کناری به‌ترتیب جا باز می‌کنند. برای لغو، پیش از رها کردن دکمهٔ ماوس <kbd>Esc</kbd> را بزنید.
 
 <p align="center">
 <a href="./docs/guides/fa/tiles.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/drag.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/drag.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/fa/drag.night.webp"><img src="./docs/assets/guide/fa/drag.day.webp" width="100%" alt="جابه‌جایی کاشی گره و کنار رفتن دو کاشی دیگر"></picture></a>
 </p>
 
-حالت DNS را در ویرایشگر انتخاب و ذخیره کنید تا به داشبورد افزوده شود.
-
-<p align="center">
-<a href="./docs/guides/fa/tiles.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/add.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/add.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/fa/add.night.webp"><img src="./docs/assets/guide/fa/add.day.webp" width="100%" alt="حالت DNS را در ویرایشگر انتخاب و ذخیره کنید تا به داشبورد افزوده شود."></picture></a>
-</p>
-
-روی آزمون اتصال کلیک کنید و پاسخ سه وب‌سایت را ببینید.
-
-<p align="center">
-<a href="./docs/guides/fa/tiles.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/action.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/action.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/fa/action.night.webp"><img src="./docs/assets/guide/fa/action.day.webp" width="100%" alt="هر سه وب‌سایت در آزمون اتصال پاسخ HTTP 200 دادند"></picture></a>
-</p>
-
-پروکسی شفاف را روشن یا خاموش کنید و وضعیت اجرا را ببینید.
+کاشی‌های کلیدی با یک کلیک تغییر می‌کنند. برای نمونه، با کلیک روی «پروکسی شفاف» کاشی به رنگ تأکید درمی‌آید و وضعیت اجرا در زیر آن نشان می‌دهد که تنظیم واقعاً اعمال شده است یا نه.
 
 <p align="center">
 <a href="./docs/guides/fa/tiles.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/toggle.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/toggle.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/fa/toggle.night.webp"><img src="./docs/assets/guide/fa/toggle.day.webp" width="100%" alt="تغییر پروکسی شفاف و بررسی وضعیت اجرا"></picture></a>
 </p>
 
-**[هر ۷۴ کاشی، روش کار و الگوهای چیدمان](./docs/guides/fa/tiles.md)**
-
-## [اشتراک، پیکربندی و گره‌ها](./docs/guides/fa/subscriptions.md)
-
-اشتراک را وارد کنید، یک پیکربندی را فعال کنید و برای گروه پروکسی گره انتخاب کنید.
+در «ویرایش کاشی‌ها» می‌توان کاشی‌ها را جست‌وجو و انتخاب کرد یا یک الگوی چیدمان برگزید. کاشی‌های غیرلازم را می‌توان با راست‌کلیک در کنترل اصلی نیز برداشت.
 
 <p align="center">
-<a href="./docs/guides/fa/subscriptions.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/select.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/select.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/fa/select.night.webp"><img src="./docs/assets/guide/fa/select.day.webp" width="100%" alt="فعال کردن Atlas و انتخاب Singapore 01"></picture></a>
+<a href="./docs/guides/fa/tiles.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/add.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/add.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/fa/add.night.webp"><img src="./docs/assets/guide/fa/add.day.webp" width="100%" alt="حالت DNS را در ویرایشگر انتخاب و ذخیره کنید تا به داشبورد افزوده شود."></picture></a>
 </p>
 
-**[از افزودن اشتراک تا انتخاب گره](./docs/guides/fa/subscriptions.md)**
+### ناحیهٔ اعلان
 
-## [اعلان‌ها و سینی سیستم](./docs/guides/fa/desktop.md)
+با بستن پنجرهٔ اصلی، Clash#&lrm; به‌طور پیش‌فرض به ناحیهٔ اعلان می‌رود و هسته به کار ادامه می‌دهد. با دوبار کلیک روی نماد، پنجره برمی‌گردد. برای پایان کار، در منو «خروج ایمن» را انتخاب کنید.
 
-پس از بستن پنجره، از نماد کنار ساعت ویندوز وضعیت را ببینید، حالت را عوض کنید یا پنجره را دوباره باز کنید.
+<p align="center">
+<a href="./docs/guides/fa/desktop.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/return.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/return.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/fa/return.night.webp"><img src="./docs/assets/guide/fa/return.day.webp" width="100%" alt="بستن پنجره و بازگرداندن آن از ناحیهٔ اعلان"></picture></a>
+</p>
+
+رنگ نماد شیوهٔ تصاحب فعلی را نشان می‌دهد: خاکستری برای غیرفعال یا آماده‌به‌کار، سبز برای پروکسی سیستم و بنفش برای پروکسی شفاف. اگر وضعیت اجرا قابل تأیید نباشد نیز نماد خاکستری است.
 
 <p align="center">
 <a href="./docs/guides/fa/desktop.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/states.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/states.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/fa/states.night.png"><img src="./docs/assets/guide/fa/states.day.png" width="100%" alt="خاکستری در حالت غیرفعال، سبز برای پروکسی سیستم و بنفش برای TUN"></picture></a>
 </p>
 
+منوی راست‌کلیک را ویندوز رسم می‌کند. در آن می‌توان وضعیت را دید، حالت را عوض کرد، به صفحه‌ها رفت و پروکسی شفاف را روشن یا خاموش کرد. موارد منو و ترتیب آن‌ها در **تنظیمات › سینی نوار وظیفه** تنظیم می‌شود.
+
 <p align="center">
 <a href="./docs/guides/fa/desktop.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/popups.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/popups.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/fa/popups.night.webp"><img src="./docs/assets/guide/fa/popups.day.webp" width="100%" alt="باز کردن منوهای وضعیت، حالت و صفحه‌ها از نماد برنامه کنار ساعت ویندوز"></picture></a>
 </p>
 
-**[منوی سینی، رنگ نماد و سطح اعلان‌ها](./docs/guides/fa/desktop.md)**
+### اعلان‌ها
 
-## [نصب](./docs/guides/fa/installer.md)
+اعلان‌ها از طریق ویندوز فرستاده می‌شوند و از مجوز اعلان و تنظیمات تمرکز سیستم پیروی می‌کنند. کلیک روی اعلان، Clash#&lrm; را باز می‌کند.
 
-در ویندوز ۱۱ نسخهٔ x64 فایل `Setup.exe` را از پوشهٔ استخراج‌شده اجرا کنید. پس از نصب، برنامه را از پنجرهٔ پایانی باز کنید.
+<p align="center">
+<a href="./docs/guides/fa/desktop.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/fa/toast.night.webp"><img src="./docs/assets/screenshots/fa/toast.png" width="498" alt="اعلان Windows از Clash#&lrm;"></picture></a>
+</p>
+
+«فعال‌سازی اعلان‌های سیستم» کلید اصلی است و سطح، دامنهٔ اعلان‌ها را تعیین می‌کند:
+
+| سطح | محتوای اعلان |
+| :--- | :--- |
+| **فقط بحرانی** | توقف غیرمنتظرهٔ هسته، در دسترس نبودن سرویس پروکسی شفاف، شکست تصاحب، بررسی راه‌اندازی که نیاز به اقدام دارد، و منقضی شدن اشتراک فعال یا تمام شدن حجم آن. |
+| **پیش‌فرض** | به‌علاوهٔ تغییر حالت، انتخاب پیکربندی و گره، شکست واردکردن یا به‌روزرسانی، پیام‌های محرک‌ها، و اشتراک فعالی که ظرف سه روز منقضی می‌شود یا ۹۰٪ حجمش مصرف شده است. |
+| **بیشتر** | به‌علاوهٔ واردکردن، به‌روزرسانی، صادرکردن و ذخیرهٔ موفق تنظیمات. |
+
+## تصاحب شبکه
+
+### حالت‌ها
+
+نام هر حالت در Clash#&lrm; اثر آن بر شبکه را نشان می‌دهد. برابر آن‌ها با نام‌های رایج چنین است:
+
+| Clash#&lrm; | نام رایج | رفتار |
+| :--- | :--- | :--- |
+| **غیرفعال** | خاموش | هسته متوقف و پروکسی سیستم بازگردانده می‌شود. |
+| **آماده‌به‌کار** | مستقیم | هسته در حال اجراست و ترافیک به‌طور پیش‌فرض مستقیم می‌رود. |
+| **تصاحب بر اساس قانون** | قانون | ترافیک طبق قوانین پیکربندی مسیریابی می‌شود. |
+| **تصاحب کامل** | سراسری | همهٔ ترافیک از پروکسی انتخاب‌شده عبور می‌کند. |
+
+<p align="center">
+<a href="./docs/guides/fa/network.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/mode.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/mode.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/fa/mode.night.webp"><img src="./docs/assets/guide/fa/mode.day.webp" width="100%" alt="بررسی هسته و پروکسی سیستم پس از تغییر از آماده‌به‌کار به تصاحب بر اساس قانون"></picture></a>
+</p>
+
+تصاحب از طریق پروکسی شفاف یا پروکسی سیستم ویندوز انجام می‌شود. پروکسی شفاف همان حالت TUN است؛ در یک سرویس ویندوز اجرا می‌شود، به‌طور پیش‌فرض روشن است و برنامه‌هایی را که پروکسی سیستم را نمی‌خوانند نیز در بر می‌گیرد. اگر سرویس مستقر نباشد، از پروکسی سیستم استفاده می‌شود.
+
+> [!CAUTION]
+> پروکسی شفاف مسیریابی و DNS کل رایانه را تصاحب می‌کند. Clash#&lrm; برای یک رایانه با یک کاربر تعاملی طراحی شده و ترافیک نشست‌های کاربران مختلف را از یکدیگر جدا نمی‌کند.
+
+### بازگرداندن پروکسی سیستم
+
+اگر برنامه‌ای که از پروکسی سیستم استفاده می‌کند به‌درستی بسته نشود، تنظیمات ویندوز همچنان به درگاهی محلی اشاره می‌کند که هیچ برنامه‌ای به آن گوش نمی‌دهد. نشانهٔ معمول آن، قطع بودن اینترنت پس از روشن کردن دوبارهٔ رایانه است. Clash#&lrm; پیش از تصاحب، تنظیمات اولیه را ثبت می‌کند و در این موارد آن‌ها را بازمی‌گرداند:
+
+| وضعیت | اقدام |
+| :--- | :--- |
+| خروج از Clash#&lrm; | هسته متوقف و پروکسی سیستم بازگردانده می‌شود. |
+| از کار افتادن یا بسته شدن اجباری Clash#&lrm; | یک فرایند بازیابی جداگانه بی‌درنگ تنظیمات را بازمی‌گرداند. |
+| خاموش شدن یا راه‌اندازی دوبارهٔ ویندوز، یا خروج از حساب | تنظیمات هنگام پایان نشست بازگردانده می‌شود. |
+| قطع برق و مواردی که فرصت بازگرداندن نبوده است | «بازیابی پروکسی هنگام ورود» هنگام ورود به ویندوز و بدون اجرای Clash#&lrm; پاک‌سازی می‌کند. اگر ثبت نشده باشد، پاک‌سازی در اجرای بعدی Clash#&lrm; انجام می‌شود. |
+
+تنها مقدارهایی بازگردانده می‌شوند که Clash#&lrm; نوشته و هنوز تغییر نکرده‌اند. تنظیماتی که برنامهٔ دیگری در این فاصله عوض کرده باشد حفظ می‌شود. بازگردانی هنگام خروج و خاموش شدن را می‌توان با «بازگردانی پروکسی سیستم هنگام خروج» غیرفعال کرد.
+
+### بررسی راه‌اندازی
+
+پیش از شروع پروکسی، Clash#&lrm; وجود فرایند خارجی mihomo، درگاه اشغال‌شده، پروکسی دستی ویندوز و دیگر آداپتورهای TUN یا VPN را بررسی می‌کند و برای مواردی که به‌طور ایمن قابل رسیدگی‌اند اصلاح پیشنهاد می‌دهد. آداپتورهای TUN و VPN فقط گزارش می‌شوند و غیرفعال نمی‌شوند.
+
+راهنمایی که پس از راه‌اندازی نمایش داده می‌شود، وضعیت اشتراک، سرویس پروکسی شفاف، بازیابی پروکسی هنگام ورود و تنظیمات باقی‌ماندهٔ پروکسی را خلاصه می‌کند.
+
+<p align="center">
+<a href="./docs/guides/fa/network.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/guide.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/guide.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/fa/guide.night.webp"><img src="./docs/assets/guide/fa/guide.day.webp" width="100%" alt="نتیجهٔ چهار بررسی هنگام راه‌اندازی"></picture></a>
+</p>
+
+### WSL، ترمینال‌ها و Microsoft Store
+
+این برنامه‌ها به‌طور خودکار از پروکسی سیستم ویندوز استفاده نمی‌کنند. در **تنظیمات › یکپارچگی با Windows** می‌توان برای هر کدام عیب‌یابی کرد و اصلاح را اعمال یا بازنشانی کرد:
+
+<p align="center">
+<a href="./docs/guides/fa/network.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/bridge.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/bridge.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/fa/bridge.night.webp"><img src="./docs/assets/guide/fa/bridge.day.webp" width="100%" alt="گزینه‌های تعمیر شبکه در ویندوز"></picture></a>
+</p>
+
+| مورد | اصلاح | توضیح |
+| :--- | :--- | :--- |
+| **ترمینال‌ها** | متغیرهای `HTTP_PROXY`، `HTTPS_PROXY`، `ALL_PROXY` و `NO_PROXY` را برای کاربر فعلی تنظیم می‌کند. | استثناهای موجود در `NO_PROXY` حفظ می‌شود. پس از باز کردن دوبارهٔ ترمینال اعمال می‌شود. |
+| **WSL** | همان متغیرها را تنظیم می‌کند و با `WSLENV` به WSL می‌فرستد. | از WSL 1 و از WSL 2 با شبکهٔ آینه‌ای پشتیبانی می‌کند. در صورت شناسایی NAT چیزی تغییر نمی‌کند. |
+| **Microsoft Store** | استثنای loopback اضافه می‌کند تا به پروکسی محلی دسترسی داشته باشد. | فقط برای Microsoft Store است و برنامه‌های دیگر را در بر نمی‌گیرد. |
+
+وقتی پروکسی شفاف روشن است، ترمینال‌ها و WSL به اصلاح نیاز ندارند.
+
+### سازوکارهای ویندوز که به کار رفته‌اند
+
+| سازوکار | کاربرد |
+| :--- | :--- |
+| **سرویس ویندوز** | پروکسی شفاف را اجرا و بر هسته نظارت می‌کند و آن را تا سقف معینی دوباره راه می‌اندازد. |
+| **وظایف راه‌اندازی** | «اجرا هنگام ورود» و «بازیابی پروکسی هنگام ورود» جداگانه ثبت می‌شوند و به یکدیگر وابسته نیستند. |
+| **اشیای کار (job object)** | هسته همراه با فرایند مالک خود پایان می‌یابد و در پس‌زمینه باقی نمی‌ماند. |
+| **حفاظت از داده (DPAPI)** | توکن دسترسی MCP را رمزگذاری‌شده نگه می‌دارد. |
+| **گزینه‌های کلیپ‌بورد** | پیکربندی MCP که توکن دارد، هنگام کپی در تاریخچهٔ کلیپ‌بورد و همگام‌سازی ابری ثبت نمی‌شود. |
+| **MSIX** | شناسهٔ برنامه، ورودی منوی Start و ثبت برای هر کاربر را فراهم می‌کند. |
+
+## نصب
+
+به Windows 11 x64 یا Windows Server 2025 با Desktop Experience نیاز است. نصب قبلی ‎.NET لازم نیست.
+
+1. پس از انتشار رسمی، بسته را از [GitHub Releases](https://github.com/Water-Run/ClashSharp/releases) دریافت کنید و [هش و امضا را بررسی کنید](./SECURITY.md#verifying-a-download).
+2. تمام فایل ZIP را در یک پوشهٔ محلی استخراج کنید و `Setup.exe` را با حسابی اجرا کنید که قرار است از Clash#&lrm; استفاده کند.
+3. گزینه‌های نصب را انتخاب کنید و درخواست دسترسی مدیر را تأیید کنید.
 
 <p align="center">
 <a href="./docs/guides/fa/installer.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/install.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/install.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/fa/install.night.webp"><img src="./docs/assets/guide/fa/install.day.webp" width="100%" alt="نصب و اجرای برنامه"></picture></a>
 </p>
 
-**[نصب، بررسی گواهی، به‌روزرسانی، تعمیر و حذف](./docs/guides/fa/installer.md)**
+بسته از گواهی خودامضا استفاده می‌کند؛ بنابراین ویندوز ممکن است در نخستین اجرا ناشر را ناشناس اعلام کند یا SmartScreen را نشان دهد. نصب‌کننده گواهی لازم را به مخزن Trusted People می‌افزاید و نیازی به واردکردن دستی آن نیست.
 
-## [امکانات دیگر](./docs/guides/fa/README.md)
+با اجرای دوبارهٔ `Setup.exe` می‌توان برنامه را تعمیر یا حذف کرد و با اجرای `Setup.exe` نسخهٔ جدید آن را به‌روز کرد. تنظیمات و داده‌های موجود پس از به‌روزرسانی حفظ می‌شود.
+
+<p align="center">
+<a href="./docs/guides/fa/installer.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/upgrade.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/upgrade.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/fa/upgrade.night.webp"><img src="./docs/assets/guide/fa/upgrade.day.webp" width="100%" alt="شبیه‌سازی ارتقا با نسخهٔ آزمایشی جدید"></picture></a>
+</p>
+
+> [!WARNING]
+> حذف باید از طریق `Setup.exe` انجام شود. حذف تنها از «Settings › Apps» در ویندوز، منابع سطح رایانه از جمله سرویس Mihomo را برجا می‌گذارد.
+
+## شروع کار
+
+برای استفاده از Clash#&lrm; به یک اشتراک Clash نیاز دارید.
+
+1. اشتراک را در **پروکسی‌ها › پیوندها** اضافه کنید.
+2. در **پروکسی‌ها › پیکربندی‌ها** پیکربندی واردشده را انتخاب کنید و «فعال کردن» را بزنید.
+3. در **پروکسی‌ها › گره‌ها** یک گره انتخاب کنید. پیش از آن می‌توانید تأخیر را بیازمایید.
+4. در **کنترل اصلی** حالت **تصاحب بر اساس قانون** را انتخاب کنید.
+
+<p align="center">
+<a href="./docs/guides/fa/subscriptions.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/select.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/fa/select.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/fa/select.night.webp"><img src="./docs/assets/guide/fa/select.day.webp" width="100%" alt="فعال کردن Atlas و انتخاب Singapore 01"></picture></a>
+</p>
+
+درگاه ترکیبی محلی به‌طور پیش‌فرض `10000` است و HTTP و SOCKS را با هم پوشش می‌دهد. آن را می‌توان در **تنظیمات › پروکسی** تغییر داد.
+
+## قابلیت‌های دیگر
 
 | | |
 | :--- | :--- |
-| **[حالت‌های پروکسی و بازیابی](./docs/guides/fa/network.md)** | پروکسی سیستم، TUN، تداخل‌ها، بازیابی و عیب‌یابی شبکه برای WSL، پایانه و فروشگاه مایکروسافت. |
-| **[ظاهر و زبان‌ها](./docs/guides/fa/appearance.md)** | پوسته و رنگ تأکیدی ویندوز و هشت زبان رابط کاربری. |
-| **[Agent با رضایت شما (MCP)](./docs/guides/fa/agent.md)** | مجوزهای جداگانه برای خواندن وضعیت، عیب‌یابی و کنترل توسط عامل محلی. |
-| **[محرک‌ها](./docs/guides/fa/triggers.md)** | اجرای خودکار کارها بر اساس ترافیک، زمان یا شمار اتصال‌ها. |
-| **[قابلیت‌های چین قاره‌ای](./docs/guides/fa/regions.md)** | انتخاب شیوهٔ نمایش نام منطقه‌ها، پرچم‌ها و متن. |
-| **[پشتیبان‌گیری، گزارش‌ها و آمار](./docs/guides/fa/data.md)** | انتقال تنظیمات و اشتراک‌ها و بررسی مصرف، اتصال‌ها و تطبیق قوانین. |
+| **[محرک‌ها](./docs/guides/fa/triggers.md)** | با برقرار شدن شرط‌هایی مانند ترافیک، زمان یا شمار اتصال‌ها، کارهایی مانند تغییر حالت یا فرستادن اعلان را انجام می‌دهند. |
+| **[سرور MCP](./docs/guides/fa/agent.md)** | به Agentهای محلی امکان می‌دهد وضعیت را بخوانند، عیب‌یابی کنند و پروکسی را کنترل کنند. به‌طور پیش‌فرض خاموش است، فقط به نشانی loopback گوش می‌دهد و هر مجوز جداگانه داده می‌شود. |
+| **[پشتیبان‌گیری، گزارش‌ها و آمار](./docs/guides/fa/data.md)** | تنظیمات و اشتراک‌ها را وارد و صادر می‌کند و آمار ترافیک را به تفکیک پیکربندی، گره و زمان نشان می‌دهد. |
+| **[قابلیت‌های چین قاره‌ای](./docs/guides/fa/regions.md)** | نمایش نام و پرچم مناطق را تنظیم می‌کند. فقط بر رابط کاربری اثر دارد و پیکربندی‌ها و دسترسی به شبکه را تغییر نمی‌دهد. |
 
-[پرسش‌های متداول](./docs/guides/fa/faq.md) · [ساخت از کد منبع](./docs/guides/fa/build.md) · [راهنمای کاربر](./docs/guides/fa/README.md)
+جزئیات در [راهنمای کاربر](./docs/guides/fa/README.md) و [پرسش‌های متداول](./docs/guides/fa/faq.md) و مراحل ساخت در [ساخت از کد منبع](./docs/guides/fa/build.md) آمده است.
 
 ## مجوز
 
