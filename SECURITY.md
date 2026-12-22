@@ -35,7 +35,7 @@ These boundaries are part of the design. A way to cross one of them is a vulnera
 | MCP server | Off by default. Listens only on the loopback address, requires a bearer token and rejects requests whose `Host` or `Origin` is not the loopback endpoint. Every permission is a separate switch, and tools cannot grant themselves permissions. |
 | Installer | Runs as the current user and elevates only the machine-wide steps. The elevated helper verifies the payload digests, the package identity and its own Authenticode signature before it changes the machine. |
 | Untrusted input | Subscriptions, profiles, imported data packages and remote responses are size-limited data. They must not cause code execution, file access outside the app's data, or changes to the app's controller binding or secret. |
-| Secrets | MCP tokens and controller credentials are protected with Windows data protection and must not appear in logs, notifications, exported diagnostics or clipboard history. |
+| Secrets | MCP tokens are encrypted with Windows data protection. The controller credential is stored unencrypted in the app's local settings under your Windows account, so code running as that account can read it. Neither may appear in logs, notifications, exported diagnostics or clipboard history. |
 
 The following are outside the threat model:
 

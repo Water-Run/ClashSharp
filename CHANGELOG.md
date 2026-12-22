@@ -34,7 +34,7 @@ Clash# is a native [Mihomo](https://github.com/MetaCubeX/mihomo) proxy client fo
 ### Security
 
 - The Mihomo service accepts commands only from processes of the installed Clash# package and runs the core with its own GeoData and a fixed set of safe options. Profiles cannot supply download addresses, extra listeners or credentials to the service.
-- MCP tokens and controller credentials are protected with Windows data protection. The copied MCP client configuration is excluded from clipboard history and cloud sync.
+- MCP tokens are encrypted with Windows data protection. The copied MCP client configuration is excluded from clipboard history and cloud sync.
 - The bundled mihomo core is scanned with `govulncheck` before release, NuGet dependencies are audited on every build, and the package ships a CycloneDX software bill of materials with the third-party notices.
 
 ### Known limitations
