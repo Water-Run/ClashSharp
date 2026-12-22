@@ -458,6 +458,6 @@ public sealed partial class ProfileCatalogService : IProfileCatalog, IAsyncDispo
         string ContentSha256);
 
     private readonly record struct ProfileHistoryCommit(
-        string NewHistoryPath,
+        string? NewHistoryPath,
         IReadOnlyList<string> ObsoletePaths);
 }

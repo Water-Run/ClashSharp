@@ -17,7 +17,8 @@ internal interface ITrayStatusRuntime
 internal readonly record struct TrayStatusRuntimeSnapshot(
     ClashSharpMode Mode,
     IReadOnlyList<MihomoProxyGroup> Groups,
-    string ProfileId = "");
+    string ProfileId = "",
+    string? RuleFallback = null);
 
 /// <summary>Node health contract required by <see cref="TrayStatusService"/>.</summary>
 internal interface ITrayStatusHealthStorage
@@ -77,7 +78,10 @@ public sealed partial class TrayStatusService
                     _filterText(nodeName),
                     nodeName is "DIRECT" or "REJECT" or "REJECT-DROP"
                         ? null
-                        : _healthStorage.GetNodeLatencyMilliseconds(nodeName));
+                        : _healthStorage.GetNodeLatencyMilliseconds(nodeName))
+                {
+                    IsRuleFallback = runtime.Mode == ClashSharpMode.RuleTakeover && runtime.RuleFallback is not null,
+                };
             }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -119,7 +123,16 @@ public sealed partial class TrayStatusService
             return null;
         }
 
-        MihomoProxyGroup? selected = SelectPrimaryGroup(runtime.Groups, runtime.Mode);
+        MihomoProxyGroup? selected = null;
+        if (runtime.Mode == ClashSharpMode.RuleTakeover && runtime.RuleFallback is { Length: > 0 } fallback)
+        {
+            foreach (MihomoProxyGroup group in runtime.Groups)
+            {
+                if (group.Name == fallback) { selected = group; break; }
+            }
+            if (selected is null) { return fallback; }
+        }
+        else { selected = SelectPrimaryGroup(runtime.Groups, runtime.Mode); }
         HashSet<string> visited = new(StringComparer.Ordinal);
         while (selected is MihomoProxyGroup group)
         {

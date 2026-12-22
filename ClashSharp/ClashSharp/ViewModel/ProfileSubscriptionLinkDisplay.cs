@@ -85,7 +85,9 @@ internal sealed class ProfileSubscriptionLinkDisplay(
             > 0 and <= 253402300799 => Formatter.Timestamp(DateTimeOffset.FromUnixTimeSeconds(usage.ExpireUnixSeconds.Value), includeSeconds: false),
             _ => missing,
         };
-        ScheduleDisplay = Model.IsEnabled
+        ScheduleDisplay = LanSubscription.IsTemporary(Model.Uri)
+            ? getString("LanPortal.Temporary")
+            : Model.IsEnabled
                 ? string.Format(CultureInfo.CurrentCulture, getString("Links.Schedule.Automatic.Format"), Model.UpdateIntervalHours)
                 : getString("Links.Schedule.Manual");
         UpdatedSummary = string.Format(CultureInfo.CurrentCulture, getString("Links.Updated.Format"), LastUpdatedDisplay);

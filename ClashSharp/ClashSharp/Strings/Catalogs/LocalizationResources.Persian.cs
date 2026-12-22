@@ -10,6 +10,13 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Route.Fallback.Format"] = "در صورت نبود قانون منطبق از {0} استفاده می‌شود",
+            ["Profiles.Dependency.Required"] = "پروفایل اصلی و فایل‌های YAML پراکسی یا قوانین مربوط به آن را با هم انتخاب کنید.",
+            ["Subscription.Error.RouteLoss"] = "پروفایل جدید پراکسی یا قوانین قبلی را ندارد. نسخهٔ قبلی حفظ شد. اشتراک را بررسی کنید.",
+            ["LanPortal.Found"] = "VPN شبکهٔ محلی شناسایی شد",
+            ["LanPortal.Description"] = "درگاه {0} در دسترس است. نشانی را بررسی کنید، درگاه را باز کنید و پیوند موقت را در صفحهٔ پیوندها وارد کنید.",
+            ["LanPortal.Open"] = "باز کردن درگاه",
+            ["LanPortal.Temporary"] = "این پیوند موقت فقط برای وارد کردن است. به‌روزرسانی خودکار خاموش است.",
             ["Subscription.Error.Changed"] = "اشتراک ذخیره‌شده تغییر کرده یا حذف شده است. پیش از وارد کردن دوباره، پیوند فعلی را بررسی کنید.",
             ["Subscription.Error.Encoding"] = "محتوای دریافتی از اشتراک با کدگذاری UTF-8 قابل خواندن نیست. بررسی کنید که پیوند، پیکربندی Clash / Mihomo را با کدگذاری UTF-8 ارائه دهد.",
             ["Subscription.Check.Progress"] = "در حال بررسی پیوند اشتراک…",

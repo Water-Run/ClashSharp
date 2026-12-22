@@ -13,6 +13,24 @@ namespace ClashSharp.Tests.Unit.Services;
 /// </remarks>
 public sealed class LogStorageSchemaTests
 {
+    [Fact]
+    public void LegacyNodeHealth_MigratesOnceAndRemainsUnassigned()
+    {
+        using SqliteConnection connection = OpenInMemoryConnection();
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = """
+            CREATE TABLE NodeHealthStats (NodeName TEXT PRIMARY KEY, RegionCode TEXT, LatencyMilliseconds INTEGER, UpdatedAtUnixTime INTEGER);
+            INSERT INTO NodeHealthStats VALUES ('Exit', 'HK', 42, 1710000000);
+            """;
+        command.ExecuteNonQuery();
+        LogStorageSchema.EnsureCreated(connection);
+        LogStorageSchema.EnsureCreated(connection);
+        command.CommandText = "SELECT LatencyMilliseconds FROM NodeHealthStats WHERE ProfileId = '' AND NodeName = 'Exit';";
+        Assert.Equal(42L, command.ExecuteScalar());
+        command.CommandText = "INSERT INTO NodeHealthStats VALUES ('profile', 'Exit', 'JP', 10, 1710000001);";
+        Assert.Equal(1, command.ExecuteNonQuery());
+    }
+
     /// <summary>Verifies schema creation creates every table used by log storage.</summary>
     [Fact]
     public void EnsureCreated_EmptyDatabase_CreatesExpectedTables()

@@ -33,6 +33,10 @@ public sealed record MihomoServiceIpcResponse
     /// <summary>Gets the bounded cursor-based typed mihomo runtime-log snapshot.</summary>
     public MihomoServiceIpcRuntimeLogSnapshot? RuntimeLogSnapshot { get; init; }
 
+    /// <summary>Gets the core's measured round-trip time for the requested node.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? ProxyDelayMilliseconds { get; init; }
+
     /// <summary>Returns a stable validation error code, or null for a coherent response.</summary>
     /// <returns>A nonlocalized error code or null.</returns>
     public string? Validate()
@@ -91,7 +95,9 @@ public sealed record MihomoServiceIpcResponse
             return "service.ipc.response_runtime_log_snapshot_invalid";
         }
 
+        if (ProxyDelayMilliseconds is <= 0 or > 65535) { return "service.ipc.response_delay_invalid"; }
         int controllerPayloadCount = (EffectiveConfiguration is null ? 0 : 1)
+            + (ProxyDelayMilliseconds.HasValue ? 1 : 0)
             + (ConnectionSnapshot is null ? 0 : 1)
             + (ProxyRuntimeSnapshot is null ? 0 : 1)
             + (RuntimeLogSnapshot is null ? 0 : 1);
@@ -137,6 +143,7 @@ public sealed record MihomoServiceIpcResponse
             or MihomoServiceIpcCommand.CloseConnection
             or MihomoServiceIpcCommand.CloseAllConnections
             or MihomoServiceIpcCommand.GetProxyRuntimeSnapshot
+            or MihomoServiceIpcCommand.ProbeProxyDelay
             or MihomoServiceIpcCommand.SelectProxy
             or MihomoServiceIpcCommand.GetRuntimeLogs
             or MihomoServiceIpcCommand.UpdateProvider;
@@ -203,7 +210,7 @@ public sealed record MihomoServiceIpcResponse
                 && RuntimeLogSnapshot is null
                 && Logs.Count == 0,
         };
-        if (!hasExpectedPayload)
+        if (!hasExpectedPayload || (request.Command == MihomoServiceIpcCommand.ProbeProxyDelay) != ProxyDelayMilliseconds.HasValue)
         {
             return "service.ipc.response_command_payload_invalid";
         }

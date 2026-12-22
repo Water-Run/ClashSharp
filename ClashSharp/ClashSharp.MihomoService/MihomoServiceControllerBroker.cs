@@ -7,6 +7,8 @@ namespace ClashSharp.MihomoService;
 
 internal sealed record MihomoServiceControllerBrokerPayload
 {
+    internal int? ProxyDelayMilliseconds { get; init; }
+
     internal MihomoServiceIpcEffectiveConfiguration? EffectiveConfiguration { get; init; }
 
     internal MihomoServiceIpcConnectionSnapshot? ConnectionSnapshot { get; init; }
@@ -208,6 +210,8 @@ internal sealed class MihomoServiceControllerBroker
                     request.ProxySelection!,
                     cancellationToken)
                 .ConfigureAwait(false),
+            MihomoServiceIpcCommand.ProbeProxyDelay => await ProbeDelayAsync(
+                transport, request.DelayProxyName!, request.DelayProvider, cancellationToken).ConfigureAwait(false),
             MihomoServiceIpcCommand.UpdateProvider => await UpdateProviderAsync(
                     transport,
                     request.ProviderUpdate!,
@@ -216,6 +220,23 @@ internal sealed class MihomoServiceControllerBroker
             _ => throw new MihomoControllerUpstreamException(
                 "service.controller.operation_not_supported"),
         };
+    }
+
+    private static async Task<MihomoServiceControllerBrokerPayload> ProbeDelayAsync(
+        IMihomoControllerTransport transport, string name, string? provider, CancellationToken cancellationToken)
+    {
+        EnsureRouteSegment(name, "proxy");
+        if (provider is not null) { EnsureRouteSegment(provider, "provider"); }
+        MihomoControllerHttpResponse response = await SendExpectedAsync(transport, HttpMethod.Get,
+            "/" + MihomoServiceIpcProtocol.ProxyDelayPath(name, provider), null, 1024, HttpStatusCode.OK, cancellationToken)
+            .ConfigureAwait(false);
+        using JsonDocument json = ParseStrictJson(response.Content);
+        if (!RequireObject(json.RootElement, "proxy delay").TryGetProperty("delay", out JsonElement value)
+            || value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out int ms) || ms is <= 0 or > 65535)
+        {
+            throw new InvalidDataException("Invalid proxy delay result.");
+        }
+        return new() { ProxyDelayMilliseconds = ms };
     }
 
     private static async Task<MihomoServiceControllerBrokerPayload> UpdateProviderAsync(
@@ -379,6 +400,11 @@ internal sealed class MihomoServiceControllerBroker
             Groups = groups,
             Providers = providers,
         };
+        if (snapshot.Validate() == "service.ipc.controller_aggregate_invalid" && providers.Any(provider => provider.Members is not null))
+        {
+            // A large provider must not make ordinary selector reads or startup restoration unavailable.
+            snapshot = snapshot with { Providers = providers.Select(provider => provider with { Members = null }).ToArray() };
+        }
         EnsureValid(snapshot.Validate());
         return snapshot;
     }
@@ -548,6 +574,9 @@ internal sealed class MihomoServiceControllerBroker
                 VehicleType = NormalizeText(ReadString(provider, "vehicleType")),
                 Behavior = NormalizeText(ReadString(provider, "behavior")),
                 ItemCount = ReadProviderItemCount(provider, kind),
+                Members = kind == MihomoServiceIpcProviderKind.Proxy
+                    && !ReadString(provider, "vehicleType").Equals("Compatible", StringComparison.OrdinalIgnoreCase)
+                    ? MihomoProviderMember.Read(provider) : null,
                 UpdatedAt = ReadOptionalTimestamp(provider, "updatedAt"),
             });
         }

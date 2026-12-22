@@ -10,6 +10,13 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Route.Fallback.Format"] = "未符合規則時使用 {0}",
+            ["Profiles.Dependency.Required"] = "請同時選取主設定檔和其引用的 YAML 節點或規則檔案。",
+            ["Subscription.Error.RouteLoss"] = "新設定檔缺少原有的代理或規則，已保留上一版。請檢查訂閱內容。",
+            ["LanPortal.Found"] = "偵測到區域網路 VPN",
+            ["LanPortal.Description"] = "{0} 可連線。請確認位址後開啟入口網站，取得臨時連結並在「連結」頁匯入。",
+            ["LanPortal.Open"] = "開啟入口網站",
+            ["LanPortal.Temporary"] = "臨時連結僅供匯入，已關閉自動更新。",
             ["Subscription.Error.Changed"] = "已儲存的訂閱已被修改或刪除。請確認目前的連結後重新匯入。",
             ["Subscription.Error.Encoding"] = "無法以 UTF-8 讀取訂閱傳回的內容。請確認連結提供以 UTF-8 編碼的 Clash / Mihomo 設定檔。",
             ["Subscription.Check.Progress"] = "正在檢查訂閱連結…",

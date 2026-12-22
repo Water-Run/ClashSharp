@@ -113,6 +113,21 @@ public sealed partial class ProfileCatalogService
                 updatedDocument = CloneDocument(document);
                 updatedDocument.Profiles.RemoveAll(profile => StringComparer.Ordinal.Equals(profile.Id, profileId));
                 updatedDocument.History.RemoveAll(entry => StringComparer.Ordinal.Equals(entry.ProfileId, profileId));
+                // Keep the reusable URL, but a queued refresh must not recreate a deleted profile.
+                int linkIndex = updatedDocument.Links.FindIndex(link =>
+                    StringComparer.Ordinal.Equals("subscription-" + link.Id, profileId));
+                if (linkIndex >= 0)
+                {
+                    ProfileSubscriptionLink link = updatedDocument.Links[linkIndex];
+                    updatedDocument.Links[linkIndex] = link with
+                    {
+                        IsEnabled = false,
+                        Revision = checked(link.Revision + 1),
+                        LastUpdatedAt = DateTimeOffset.MinValue,
+                        Status = "ProfileCatalog.Status.Added",
+                    };
+                    updatedDocument.SubscriptionSchedules.RemoveAll(state => state.LinkId == link.Id);
+                }
                 if (!updatedDocument.PendingCleanupProfileIds.Contains(profileId, StringComparer.Ordinal))
                 {
                     updatedDocument.PendingCleanupProfileIds.Add(profileId);

@@ -37,8 +37,14 @@ internal sealed class SubscriptionHttpTransport : IDisposable
         if (handler is HttpClientHandler http)
         {
             http.AllowAutoRedirect = false;
+            http.UseCookies = false;
+            // The catalog counts decoded bytes while streaming, including responses without Content-Length.
+            http.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli;
         }
-        return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+        HttpClient client = new(handler) { Timeout = TimeSpan.FromSeconds(30) };
+        // Subscription servers negotiate the returned document format using the client family.
+        client.DefaultRequestHeaders.UserAgent.Add(new("ClashSharp", ApplicationVersion.Current));
+        return client;
     }
 
     /// <summary>Routes each GET or HEAD redirect through system policy before considering recovery for that hop.</summary>
@@ -64,6 +70,11 @@ internal sealed class SubscriptionHttpTransport : IDisposable
     private async Task<HttpResponseMessage> SendSingleHopAsync(HttpMethod method, Uri uri, CancellationToken cancellationToken)
     {
         using HttpRequestMessage request = new(method, uri);
+        if (LanSubscription.IsTemporary(uri))
+        {
+            // This portal rejects private destinations on its own proxy. Do not forward a LAN token there.
+            return await _directClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        }
         try
         {
             return await _systemClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);

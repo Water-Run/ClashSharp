@@ -25,6 +25,7 @@ internal readonly record struct RuntimeConfigurationIntegrityObservation(
 {
     public Guid? DataGenerationId { get; init; }
     public RuntimeDnsConfiguration? Dns { get; init; }
+    public string? RuleFallback { get; init; }
 
     /// <summary>Identifies one verified configuration's statistical observations, never a desired preference.</summary>
     public string StatisticsIdentity => IsKnown && AppliedGeneration is long generation && AppliedContentHash is not null
@@ -265,10 +266,12 @@ public sealed partial class CoreConfigurationService
                 return RuntimeConfigurationIntegrityObservation.Unknown;
             }
 
+            RuntimeDnsConfiguration? dns = RuntimeDnsConfigurationReader.Read(liveText, out string? fallback);
             return new RuntimeConfigurationIntegrityObservation(true, state.AppliedPlan,
                 state.AppliedGeneration, state.AppliedContentHash)
             {
-                Dns = RuntimeDnsConfigurationReader.Read(liveText),
+                Dns = dns,
+                RuleFallback = fallback,
             };
         }
         catch (Exception exception) when (!ExceptionGraphClassifier.IsProcessFatal(exception) && exception is

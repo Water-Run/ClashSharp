@@ -25,6 +25,7 @@ public sealed class MihomoServiceIpcContractTests
         MihomoServiceIpcCommand.CloseConnection,
         MihomoServiceIpcCommand.CloseAllConnections,
         MihomoServiceIpcCommand.GetProxyRuntimeSnapshot,
+        MihomoServiceIpcCommand.ProbeProxyDelay,
         MihomoServiceIpcCommand.SelectProxy,
         MihomoServiceIpcCommand.GetRuntimeLogs,
         MihomoServiceIpcCommand.UpdateProvider,
@@ -37,6 +38,7 @@ public sealed class MihomoServiceIpcContractTests
         ("ConfigurationHash", command => GenerationCommands.Contains(command), r => r with { ConfigurationHash = Hash }, r => r with { ConfigurationHash = null }),
         ("DataGenerationId", command => GenerationCommands.Contains(command), r => r with { DataGenerationId = DataId }, r => r with { DataGenerationId = null }),
         ("ExpectedRuntime", command => BrokerCommands.Contains(command), r => r with { ExpectedRuntime = Binding() }, r => r with { ExpectedRuntime = null }),
+        ("DelayProxyName", command => command == MihomoServiceIpcCommand.ProbeProxyDelay, r => r with { DelayProxyName = "node" }, r => r with { DelayProxyName = null }),
         ("ConnectionId", command => command == MihomoServiceIpcCommand.CloseConnection, r => r with { ConnectionId = "connection-1" }, r => r with { ConnectionId = null }),
         ("ProxySelection", command => command == MihomoServiceIpcCommand.SelectProxy, r => r with { ProxySelection = new() { GroupName = "g", ProxyName = "p" } }, r => r with { ProxySelection = null }),
         ("RuntimeLogQuery", command => command == MihomoServiceIpcCommand.GetRuntimeLogs, r => r with { RuntimeLogQuery = new() { AfterSequence = 0, MaximumEntries = 10 } }, r => r with { RuntimeLogQuery = null }),
@@ -118,6 +120,7 @@ public sealed class MihomoServiceIpcContractTests
             EffectiveConfiguration = null,
             ConnectionSnapshot = null,
             ProxyRuntimeSnapshot = null,
+            ProxyDelayMilliseconds = null,
             RuntimeLogSnapshot = null,
             Logs = [],
         };
@@ -126,6 +129,7 @@ public sealed class MihomoServiceIpcContractTests
             ("effective", bare with { EffectiveConfiguration = new() { Mode = MihomoServiceIpcRoutingMode.Rule, MixedPort = 7890 } }),
             ("connections", bare with { ConnectionSnapshot = new() }),
             ("proxies", bare with { ProxyRuntimeSnapshot = new() }),
+            ("delay", bare with { ProxyDelayMilliseconds = 42 }),
             ("runtime-logs", bare with { RuntimeLogSnapshot = new() { LatestSequence = 0 } }),
             ("logs", bare with { Logs = ["line"] }),
         ];
@@ -134,6 +138,7 @@ public sealed class MihomoServiceIpcContractTests
             MihomoServiceIpcCommand.ProbeEffectiveConfiguration => "effective",
             MihomoServiceIpcCommand.GetConnections => "connections",
             MihomoServiceIpcCommand.GetProxyRuntimeSnapshot => "proxies",
+            MihomoServiceIpcCommand.ProbeProxyDelay => "delay",
             MihomoServiceIpcCommand.GetRuntimeLogs => "runtime-logs",
             MihomoServiceIpcCommand.Logs => "logs",
             _ => "none",
@@ -565,6 +570,7 @@ public sealed class MihomoServiceIpcContractTests
                 EffectiveConfiguration = new() { ControllerReady = true, Mode = MihomoServiceIpcRoutingMode.Rule, MixedPort = 7890 },
             },
             MihomoServiceIpcCommand.GetConnections => response with { ConnectionSnapshot = ConnectionSnapshot(2) },
+            MihomoServiceIpcCommand.ProbeProxyDelay => response with { ProxyDelayMilliseconds = 42 },
             MihomoServiceIpcCommand.GetProxyRuntimeSnapshot => response with
             {
                 ProxyRuntimeSnapshot = new() { Groups = [Group(1)], Providers = [Provider(1)] },

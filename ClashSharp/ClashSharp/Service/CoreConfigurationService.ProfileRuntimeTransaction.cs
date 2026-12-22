@@ -102,7 +102,7 @@ public sealed partial class CoreConfigurationService
 
         string normalizedProfileId = NormalizeProfileId(profileId);
         string normalizedText = MihomoRuntimeConfigurationBuilder.NormalizeConfigurationText(configurationText);
-        MihomoProfileShapeValidator.Validate(normalizedText);
+        ProfileRoutePolicy.EnsureProviderFiles(MihomoProfileShapeValidator.ReadValidatedRoot(normalizedText), _configurationDirectoryPath);
         string profileDirectory = GetProfileDirectoryPath(normalizedProfileId);
         string profileConfigPath = Path.Combine(profileDirectory, "config.yaml");
         string transactionId = Guid.NewGuid().ToString("N");

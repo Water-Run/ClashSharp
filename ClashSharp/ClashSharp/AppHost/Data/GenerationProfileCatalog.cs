@@ -133,6 +133,12 @@ internal sealed class GenerationProfileCatalog(DataGenerationManager generations
             "Nav.Profiles", "Profiles.Status.Imported", "Profiles.Status.ImportFailed", cancellationToken);
     }
 
+    public Task<ProfileImportResult> ImportLocalBundleAsync(IReadOnlyList<string> files, CancellationToken cancellationToken) =>
+        _notifications.ExecuteAsync(
+            () => _generations.ExecuteAsync<IProfileCatalog, ProfileImportResult>(
+                (storage, _, token) => storage.ImportLocalBundleAsync(files, token), cancellationToken),
+            "Nav.Profiles", "Profiles.Status.Imported", "Profiles.Status.ImportFailed", cancellationToken);
+
     public Task<ProfileImportResult> RollbackProfileAsync(ProfileHistoryEntry historyEntry, CancellationToken cancellationToken)
     {
         return _notifications.ExecuteAsync(

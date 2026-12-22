@@ -36,9 +36,36 @@ internal static class LogStorageSchema
         ExecuteNonQuery(connection, "CREATE TABLE IF NOT EXISTS ProfileTrafficStats (ProfileId TEXT PRIMARY KEY, UploadBytes INTEGER NOT NULL DEFAULT 0, DownloadBytes INTEGER NOT NULL DEFAULT 0, ConnectionCount INTEGER NOT NULL DEFAULT 0, UpdatedAtUnixTime INTEGER NOT NULL);");
         EnsureColumn(connection, "ProfileTrafficStats", "ConnectionCount", "INTEGER NOT NULL DEFAULT 0");
         ExecuteNonQuery(connection, "CREATE TABLE IF NOT EXISTS NodeTrafficStats (NodeName TEXT PRIMARY KEY, RegionCode TEXT NULL, UploadBytes INTEGER NOT NULL DEFAULT 0, DownloadBytes INTEGER NOT NULL DEFAULT 0, UpdatedAtUnixTime INTEGER NOT NULL);");
-        ExecuteNonQuery(connection, "CREATE TABLE IF NOT EXISTS NodeHealthStats (NodeName TEXT PRIMARY KEY, RegionCode TEXT NULL, LatencyMilliseconds INTEGER NULL, UpdatedAtUnixTime INTEGER NOT NULL);");
+        EnsureScopedNodeHealth(connection);
         ExecuteNonQuery(connection, "CREATE TABLE IF NOT EXISTS RuleHitStats (RuleName TEXT PRIMARY KEY, HitCount INTEGER NOT NULL DEFAULT 0, UpdatedAtUnixTime INTEGER NOT NULL);");
         ExecuteNonQuery(connection, "CREATE TABLE IF NOT EXISTS ObservedRuleHits (ConfigurationIdentity TEXT NOT NULL, RuleKey TEXT NOT NULL, HitCount INTEGER NOT NULL, UpdatedAtUnixTime INTEGER NOT NULL, PRIMARY KEY (ConfigurationIdentity, RuleKey));");
+    }
+
+    // Old measurements have no reliable profile identity. Preserve them for retention and
+    // export under an unassigned scope, never attribute them to the currently selected user profile.
+    private static void EnsureScopedNodeHealth(SqliteConnection connection)
+    {
+        using SqliteTransaction transaction = connection.BeginTransaction();
+        using SqliteCommand command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT count(*) FROM pragma_table_info('NodeHealthStats') WHERE name='ProfileId';";
+        bool hasProfile = (long)command.ExecuteScalar()! != 0;
+        if (!hasProfile)
+        {
+            command.CommandText = """
+                CREATE TABLE IF NOT EXISTS NodeHealthStats (
+                    NodeName TEXT PRIMARY KEY, RegionCode TEXT NULL, LatencyMilliseconds INTEGER NULL, UpdatedAtUnixTime INTEGER NOT NULL);
+                ALTER TABLE NodeHealthStats RENAME TO NodeHealthStatsLegacy;
+                CREATE TABLE NodeHealthStats (
+                    ProfileId TEXT NOT NULL DEFAULT '', NodeName TEXT NOT NULL, RegionCode TEXT NULL,
+                    LatencyMilliseconds INTEGER NULL, UpdatedAtUnixTime INTEGER NOT NULL, PRIMARY KEY (ProfileId, NodeName));
+                INSERT INTO NodeHealthStats (NodeName, RegionCode, LatencyMilliseconds, UpdatedAtUnixTime)
+                    SELECT NodeName, RegionCode, LatencyMilliseconds, UpdatedAtUnixTime FROM NodeHealthStatsLegacy;
+                DROP TABLE NodeHealthStatsLegacy;
+                """;
+            command.ExecuteNonQuery();
+        }
+        transaction.Commit();
     }
 
     /// <summary>Executes a schema non-query SQL command.</summary>

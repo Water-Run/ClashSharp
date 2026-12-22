@@ -35,6 +35,9 @@ internal sealed class ProfileManagementCatalogAdapter : IProfileManagementCatalo
         return _catalog.ImportLocalProfileAsync(filePath, cancellationToken);
     }
 
+    public Task<ProfileImportResult> ImportLocalBundleAsync(IReadOnlyList<string> files, CancellationToken cancellationToken) =>
+        _catalog.ImportLocalBundleAsync(files, cancellationToken);
+
     public Task<ProfileImportResult> ValidateProfileAsync(
         ConfigurationProfile profile,
         CancellationToken cancellationToken)

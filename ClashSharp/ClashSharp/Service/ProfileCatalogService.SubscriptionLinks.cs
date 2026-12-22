@@ -35,7 +35,7 @@ public sealed partial class ProfileCatalogService
                 Guid.NewGuid().ToString("N"),
                 string.IsNullOrWhiteSpace(name) ? parsedUri.Host : name.Trim(),
                 parsedUri.ToString(),
-                true,
+                !LanSubscription.IsTemporary(parsedUri),
                 24,
                 DateTimeOffset.MinValue,
                 GetString("ProfileCatalog.Status.Added"),
@@ -120,12 +120,14 @@ public sealed partial class ProfileCatalogService
                 UseProviderName = string.Equals(name.Trim(), existingLink.Name, StringComparison.Ordinal)
                     ? existingLink.UseProviderName : false,
                 Uri = parsedUri.ToString(),
-                IsEnabled = isEnabled,
+                IsEnabled = isEnabled && !LanSubscription.IsTemporary(parsedUri),
                 UpdateIntervalHours = updateIntervalHours,
                 Revision = checked(existingLink.Revision + 1),
                 Usage = uriChanged ? null : existingLink.Usage,
+                LastUpdatedAt = uriChanged ? DateTimeOffset.MinValue : existingLink.LastUpdatedAt,
                 Status = SubscriptionStatusText.Normalize(existingLink.Status) == "ProfileCatalog.Subscription.Downloading"
-                    ? ProfileStatusText.Canceled : existingLink.Status,
+                    ? ProfileStatusText.Canceled
+                    : uriChanged ? "ProfileCatalog.Status.Added" : existingLink.Status,
             };
             ProfileSubscriptionScheduleState schedule = GetOrCreateScheduleState(document, existingLink);
             if (uriChanged)

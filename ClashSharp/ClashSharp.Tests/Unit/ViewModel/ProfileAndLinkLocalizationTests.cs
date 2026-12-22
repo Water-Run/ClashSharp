@@ -51,7 +51,7 @@ public sealed partial class ProfileAndLinkLifecycleViewModelTests
         Assert.Equal("可用", profile.Status);
         Assert.Equal("已添加", link.Status);
         Assert.Equal("display:" + profile.Name, profileRow.NameDisplay);
-        Assert.Equal("display:" + link.Uri, linkRow.UriDisplay);
+        Assert.Equal("display:https://example.com/…", linkRow.UriDisplay);
         Assert.Equal(1, profiles.GetProfilesCallCount);
         Assert.Equal(1, links.GetLinksCallCount);
         Assert.Empty(links.DeletedIds);

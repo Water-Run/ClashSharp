@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -98,7 +99,7 @@ public sealed partial class ProfileCatalogService
             or AggregateException)
         {
             if (checkOnly) { TryRecordSubscriptionStatus(link, GetString("ProfileCatalog.Subscription.CheckFailed")); }
-            else { TryRecordSubscriptionFailure(link, GetString("ProfileCatalog.Subscription.UpdateFailed"), DateTimeOffset.Now); }
+            else { TryRecordSubscriptionFailure(link, failure is HttpRequestException { StatusCode: HttpStatusCode.Gone }, DateTimeOffset.Now); }
         }
     }
 
@@ -131,9 +132,9 @@ public sealed partial class ProfileCatalogService
             UpdateLinkStatus(document, currentLink.Id, GetString("ProfileCatalog.Subscription.Downloading"));
             SaveDocument(document);
         }
-        (string text, SubscriptionUsage? usage, string? providerName) = await ReadSubscriptionConfigurationAsync(
+        (string text, SubscriptionUsage? usage, string? providerName, int? interval) = await ReadSubscriptionConfigurationAsync(
             new Uri(currentLink.Uri), cancellationToken).ConfigureAwait(false);
-        return new(currentLink, text, usage, providerName);
+        return new(currentLink, text, usage, providerName, interval);
     }
 
     private async Task<ProfileImportResult> ImportSubscriptionLinkCoreAsync(
@@ -174,6 +175,9 @@ public sealed partial class ProfileCatalogService
                     "Active subscription cannot be updated without a recoverable source baseline.");
         }
 
+        // Apply this to network updates only. A user rollback or compensation after a failed
+        // catalog write must still be able to restore an intentionally direct baseline.
+        ProfileRoutePolicy.CheckReplacement(previousConfiguration, configurationText);
         PendingProfileHistory pendingHistory = StageProfileHistory(profileId, configurationText);
         ProfileImportResult importResult;
         try
@@ -204,7 +208,15 @@ public sealed partial class ProfileCatalogService
                 int linkIndex = document.Links.FindIndex(candidate => candidate.Id == link.Id);
                 if (linkIndex >= 0)
                 {
-                    document.Links[linkIndex] = document.Links[linkIndex] with { Name = resolvedName, UseProviderName = automaticName };
+                    ProfileSubscriptionLink existing = document.Links[linkIndex];
+                    document.Links[linkIndex] = existing with
+                    {
+                        Name = resolvedName,
+                        UseProviderName = automaticName,
+                        UpdateIntervalHours = existing is { Revision: 1, IsEnabled: true }
+                            && existing.LastUpdatedAt == DateTimeOffset.MinValue
+                            && downloaded.IntervalHours is int interval ? interval : existing.UpdateIntervalHours,
+                    };
                 }
                 ProfileHistoryCommit historyCommit = FinalizeProfileHistory(
                     document,
@@ -250,7 +262,7 @@ public sealed partial class ProfileCatalogService
     }
 
     private sealed record DownloadedSubscription(ProfileSubscriptionLink Link, string Content,
-        SubscriptionUsage? Usage, string? ProviderName);
+        SubscriptionUsage? Usage, string? ProviderName, int? IntervalHours);
 
     /// <summary>Records a canceled status without changing the last completed attempt or retry backoff.</summary>
     private void TryRecordSubscriptionCancellation(ProfileSubscriptionLink link)
@@ -276,7 +288,7 @@ public sealed partial class ProfileCatalogService
 
     private void TryRecordSubscriptionFailure(
         ProfileSubscriptionLink link,
-        string status,
+        bool gone,
         DateTimeOffset attemptedAt)
     {
         try
@@ -285,7 +297,12 @@ public sealed partial class ProfileCatalogService
             {
                 ProfileCatalogDocument document = CloneDocument(LoadDocument());
                 if (!MatchesSubscriptionSnapshot(document, link)) { return; }
-                UpdateLinkStatus(document, link.Id, status);
+                if (gone)
+                {
+                    int index = document.Links.FindIndex(link.HasSameDefinition);
+                    document.Links[index] = document.Links[index] with { IsEnabled = false };
+                }
+                UpdateLinkStatus(document, link.Id, gone ? "Subscription.Error.LinkExpired" : "ProfileCatalog.Subscription.UpdateFailed");
                 RecordSubscriptionUpdateOutcome(document, link.Id, succeeded: false, attemptedAt);
                 SaveDocument(document);
             }
@@ -311,7 +328,8 @@ public sealed partial class ProfileCatalogService
         ArgumentNullException.ThrowIfNull(request);
 
         HttpResponseMessage response = await _subscriptionTransport.SendAsync(request.Method, request.RequestUri!, cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode is not (HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented))
+        if (response.StatusCode is not (HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented or HttpStatusCode.Forbidden)
+            || LanSubscription.IsTemporary(request.RequestUri!))
         {
             return response;
         }
@@ -321,7 +339,7 @@ public sealed partial class ProfileCatalogService
     }
 
     /// <summary>Bounds response headers and streamed content by one deadline and a hard byte limit.</summary>
-    private async Task<(string ConfigurationText, SubscriptionUsage? Usage, string? ProviderName)> ReadSubscriptionConfigurationAsync(
+    private async Task<(string ConfigurationText, SubscriptionUsage? Usage, string? ProviderName, int? IntervalHours)> ReadSubscriptionConfigurationAsync(
         Uri uri, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(uri);
@@ -332,6 +350,11 @@ public sealed partial class ProfileCatalogService
         CancellationToken downloadToken = download.Token;
         using HttpResponseMessage response = await _subscriptionTransport.SendAsync(HttpMethod.Get, uri, downloadToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
+
+        if (response.Content.Headers.ContentEncoding.Any(static value => !value.Equals("identity", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidDataException("Unsupported subscription content encoding.");
+        }
 
         if (response.Content.Headers.ContentLength is long contentLength
             && contentLength > MaxSubscriptionDownloadBytes)
@@ -353,7 +376,11 @@ public sealed partial class ProfileCatalogService
             buffer.Write(chunk, 0, bytesRead);
         }
 
-        return (DecodeStrictUtf8(buffer.ToArray()), ReadSubscriptionUsage(response), SubscriptionProfileName.Read(response));
+        int? interval = response.Headers.TryGetValues("Profile-Update-Interval", out IEnumerable<string>? values)
+            && int.TryParse(string.Join(',', values).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int hours)
+            && hours is >= MinSubscriptionUpdateIntervalHours and <= MaxSubscriptionUpdateIntervalHours
+            ? hours : null;
+        return (DecodeStrictUtf8(buffer.ToArray()), ReadSubscriptionUsage(response), SubscriptionProfileName.Read(response), interval);
     }
 
     private static SubscriptionUsage? ReadSubscriptionUsage(HttpResponseMessage response)

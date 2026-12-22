@@ -134,6 +134,7 @@ public sealed class CommandProcessorContractTests
             or MihomoServiceIpcCommand.CloseConnection
             or MihomoServiceIpcCommand.CloseAllConnections
             or MihomoServiceIpcCommand.GetProxyRuntimeSnapshot
+            or MihomoServiceIpcCommand.ProbeProxyDelay
             or MihomoServiceIpcCommand.SelectProxy
             or MihomoServiceIpcCommand.GetRuntimeLogs
             or MihomoServiceIpcCommand.UpdateProvider;
@@ -205,6 +206,15 @@ public sealed class CommandProcessorContractTests
             cases.Add(("service.ipc.runtime_log_query_unexpected", valid with { RuntimeLogQuery = new() { AfterSequence = 0, MaximumEntries = 1 } }));
         }
 
+        if (command == MihomoServiceIpcCommand.ProbeProxyDelay)
+        {
+            cases.Add(("service.ipc.delay_proxy_invalid", valid with { DelayProxyName = null }));
+            cases.Add(("service.ipc.delay_proxy_invalid", valid with { DelayProxyName = ".." }));
+        }
+        else
+        {
+            cases.Add(("service.ipc.delay_proxy_unexpected", valid with { DelayProxyName = "node" }));
+        }
         if (command == MihomoServiceIpcCommand.UpdateProvider)
         {
             cases.Add(("service.ipc.provider_update_invalid", valid with { ProviderUpdate = null }));
@@ -442,6 +452,7 @@ public sealed class CommandProcessorContractTests
                 ExpectedRuntime = binding,
                 RuntimeLogQuery = new MihomoServiceIpcRuntimeLogQuery { AfterSequence = 0, MaximumEntries = 10 },
             },
+            MihomoServiceIpcCommand.ProbeProxyDelay => request with { ExpectedRuntime = binding, DelayProxyName = "Node" },
             MihomoServiceIpcCommand.UpdateProvider => request with
             {
                 ExpectedRuntime = binding,

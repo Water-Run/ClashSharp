@@ -21,7 +21,7 @@ internal static class ProxyLatencyServiceFactory
     {
         return new ProxyLatencyService(
             new ProxyLatencyStorageAdapter(RuntimeDataServices.Logs),
-            new TcpProxyLatencyProbe());
+            new TcpProxyLatencyProbe(), MihomoControllerClient.Instance, () => AppSettingsService.Instance.ActiveProfileId);
     }
 }
 

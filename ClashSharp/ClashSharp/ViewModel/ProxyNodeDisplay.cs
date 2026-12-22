@@ -20,10 +20,12 @@ internal sealed class ProxyNodeDisplay(ProxyNode model, string nameDisplay) : Ob
         {
             return getString("ProxyNodes.Latency.Direct");
         }
+        string transport = node.IsRouteLatency ? "HTTPS · " : "TCP · ";
         if (node.LatencyMilliseconds is int latency)
         {
-            return string.Format(CultureInfo.CurrentCulture, getString("Master.Status.Latency.Format"), latency);
+            return transport + string.Format(CultureInfo.CurrentCulture, getString("Master.Status.Latency.Format"), latency);
         }
+        if (node.IsRouteLatency) { return transport + getString("ProxyNodes.Latency.Failed"); }
         return getString(!node.WasLatencyTested
             ? "Master.Status.LatencyUnavailable"
             : string.IsNullOrWhiteSpace(node.ServerHost) || node.ServerPort is null

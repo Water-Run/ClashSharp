@@ -369,7 +369,10 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
     /// Cancellation semantics: Passed through to the profile catalog service.
     /// Thread / reentrancy: The caller owns file picker serialization.
     /// </remarks>
-    public async Task ImportLocalProfileAsync(string filePath, CancellationToken cancellationToken)
+    public Task ImportLocalProfileAsync(string filePath, CancellationToken cancellationToken)
+        => ImportFilesAsync(filePath, null, cancellationToken);
+
+    private async Task ImportFilesAsync(string filePath, IReadOnlyList<string>? bundle, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(filePath);
         if (IsImporting) { return; }
@@ -377,7 +380,9 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
         IsImporting = true;
         try
         {
-            ProfileImportResult result = await _profiles.ImportLocalProfileAsync(filePath, cancellationToken);
+            ProfileImportResult result = bundle is null
+                ? await _profiles.ImportLocalProfileAsync(filePath, cancellationToken)
+                : await _profiles.ImportLocalBundleAsync(bundle, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             _log.Append("Info", "Profiles", $"Local profile imported: {result.ProfileName}.", result.ConfigPath);
             await LoadAsync(cancellationToken);
@@ -386,6 +391,7 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
         }
         catch (Exception exception) when (
             exception is ArgumentException
+                or InvalidDataException
                 or FileNotFoundException
                 or IOException
                 or UnauthorizedAccessException
@@ -396,7 +402,7 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
             _log.Append("Warning", "Profiles", "Local profile import failed.", exception.Message);
-            SetFailure("Profiles.Status.ImportFailed", exception);
+            SetFailure(exception is ProfileDependencyException ? "Profiles.Dependency.Required" : "Profiles.Status.ImportFailed", exception);
         }
         finally { IsImporting = false; }
     }
@@ -717,6 +723,10 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
         object? parameter,
         CancellationToken cancellationToken)
     {
+        if (parameter is IReadOnlyList<string> { Count: > 1 } files)
+        {
+            return ImportFilesAsync(files[0], files, cancellationToken);
+        }
         if (parameter is not string filePath)
         {
             throw new ArgumentException(

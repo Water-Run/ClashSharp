@@ -330,6 +330,10 @@ public sealed record MihomoServiceIpcProvider
     /// <summary>Gets the last update time when reported.</summary>
     public DateTimeOffset? UpdatedAt { get; init; }
 
+    /// <summary>Gets the bounded member list of a proxy provider, or null when only a summary is available.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<MihomoProviderMember>? Members { get; init; }
+
     /// <summary>Returns a stable validation error code, or null for a bounded provider summary.</summary>
     /// <returns>A nonlocalized error code or null.</returns>
     public string? Validate()
@@ -338,6 +342,11 @@ public sealed record MihomoServiceIpcProvider
             || !Enum.IsDefined(Kind)
             || !MihomoServiceIpcProtocol.IsBoundedControllerText(VehicleType)
             || !MihomoServiceIpcProtocol.IsBoundedControllerText(Behavior)
+            || Members is not null && (Kind != MihomoServiceIpcProviderKind.Proxy || Members.Count != ItemCount
+                || Members.Count > MihomoServiceIpcProtocol.MaximumControllerCandidatesPerGroup
+                || Members.Any(member => member is null || !MihomoServiceIpcProtocol.IsBoundedRequiredIdentifier(member.Name)
+                    || !MihomoServiceIpcProtocol.IsBoundedRequiredIdentifier(member.Type))
+                || Members.Select(member => member.Name).Distinct(StringComparer.Ordinal).Count() != Members.Count)
             || ItemCount < 0
                 ? "service.ipc.provider_invalid"
                 : null;
@@ -408,7 +417,13 @@ public sealed record MihomoServiceIpcProxyRuntimeSnapshot
             aggregateCharacters += provider.Name.Length
                 + provider.VehicleType.Length
                 + provider.Behavior.Length;
-            if (aggregateCharacters > MihomoServiceIpcProtocol.MaximumControllerAggregateCharacters)
+            if (provider.Members is not null)
+            {
+                aggregateItems += provider.Members.Count;
+                foreach (var member in provider.Members) { aggregateCharacters += member.Name.Length + member.Type.Length; }
+            }
+            if (aggregateItems > MihomoServiceIpcProtocol.MaximumControllerAggregateItems
+                || aggregateCharacters > MihomoServiceIpcProtocol.MaximumControllerAggregateCharacters)
             {
                 return "service.ipc.controller_aggregate_invalid";
             }

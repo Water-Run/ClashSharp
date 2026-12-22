@@ -23,19 +23,22 @@ internal sealed partial class ProxySelectionService : IProxySelectionService
     private readonly Func<string, string, CancellationToken, Task> _select;
     private readonly Func<RuntimeConfigurationIntegrityObservation> _observeRuntime;
     private readonly IProfileCatalogMutationCoordinator _mutations;
+    private readonly Func<string>? _readRuntime;
 
     public ProxySelectionService(
         IProxySelectionStore store,
         Func<CancellationToken, Task<IReadOnlyList<MihomoProxyGroup>>> getGroups,
         Func<string, string, CancellationToken, Task> select,
         Func<RuntimeConfigurationIntegrityObservation> observeRuntime,
-        IProfileCatalogMutationCoordinator mutations)
+        IProfileCatalogMutationCoordinator mutations,
+        Func<string>? readRuntime = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _getGroups = getGroups ?? throw new ArgumentNullException(nameof(getGroups));
         _select = select ?? throw new ArgumentNullException(nameof(select));
         _observeRuntime = observeRuntime ?? throw new ArgumentNullException(nameof(observeRuntime));
         _mutations = mutations ?? throw new ArgumentNullException(nameof(mutations));
+        _readRuntime = readRuntime;
     }
 
     public Task SelectAsync(string groupName, string proxyName, CancellationToken cancellationToken)
@@ -158,22 +161,24 @@ internal sealed partial class ProxySelectionService : IProxySelectionService
         if (plan.Mode == ClashSharpMode.Disabled) { return; }
         IReadOnlyDictionary<string, string> saved = _store.Read(plan.ProfileId);
         IReadOnlyList<MihomoProxyGroup> groups = await _getGroups(cancellationToken).ConfigureAwait(false);
+        ProfileRoutePolicy? policy = _readRuntime is null ? null : ProfileRoutePolicy.Parse(_readRuntime());
+        Dictionary<string, MihomoProxyGroup> byName = groups.ToDictionary(group => group.Name, StringComparer.Ordinal);
         Dictionary<string, string> changed = new(StringComparer.Ordinal);
         foreach (MihomoProxyGroup group in groups)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            // mihomo's per-owner cache keys by group name, not profile. An unsaved selector
-            // must use its configured first candidate, never another profile's cached choice.
+            if (group.Type is not ("Selector" or "URLTest" or "Fallback")) { continue; }
+            // The core cache keys by group name rather than profile. Resolve defaults from
+            // the just-promoted runtime, including during rollback, never from a stale source.
             if (!saved.TryGetValue(group.Name, out string? selection)
                 || !group.Candidates.Contains(selection, StringComparer.Ordinal))
             {
-                if (!StringComparer.OrdinalIgnoreCase.Equals(group.Type, "Selector")
-                    || group.Candidates.Count == 0)
+                if (group.Type != "Selector" || group.Candidates.Count == 0)
                 {
                     continue;
                 }
 
-                selection = group.Candidates[0];
+                selection = policy?.InitialSelection(group, plan, byName, saved) ?? group.Candidates[0];
             }
 
             if (!StringComparer.Ordinal.Equals(group.CurrentSelection, selection))

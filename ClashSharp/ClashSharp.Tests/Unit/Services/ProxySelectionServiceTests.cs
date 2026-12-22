@@ -10,6 +10,43 @@ public sealed class ProxySelectionServiceTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "ClashSharp-ProxySelections", Guid.NewGuid().ToString("N"));
 
     [Fact]
+    public async Task Restore_OnlyPromotesANonDirectChoiceForImplicitGlobalWithoutAStoredSelection()
+    {
+        const string text = """
+            proxies: [{ name: Proxy B, type: http, server: 127.0.0.1, port: 8888 }]
+            rules: ['MATCH,Proxy B']
+            """;
+        FakeController controller = new();
+        ProxySelectionStore store = new(Path.Combine(_root, "selections.json"));
+        ProxySelectionService service = new(store, controller.ReadAsync, controller.SelectAsync,
+            () => new(true, Plan("profile-a")), UncoordinatedProfileCatalogMutationCoordinator.Instance, () => text);
+        await service.RestoreAsync(Plan("profile-a"), default);
+        Assert.Equal("Proxy B", controller.Selection);
+        Assert.Empty(store.Read("profile-a"));
+        store.Save("profile-a", "GLOBAL", "DIRECT");
+        await service.RestoreAsync(Plan("profile-a"), default);
+        Assert.Equal("DIRECT", controller.Selection);
+    }
+
+    [Fact]
+    public void DefaultsPreferDeclaredSelectionAndResolveNestedRoutes()
+    {
+        var policy = ProfileRoutePolicy.Parse("""
+            proxies: [{name: Exit, type: socks5, server: 127.0.0.1, port: 7890}]
+            proxy-groups:
+              - { name: Main, type: select, proxies: [DIRECT, Exit], default-selected: Exit }
+            rules: ['MATCH,Main']
+            """);
+        MihomoProxyGroup main = new("Main", "Selector", "DIRECT", ["DIRECT", "Exit"]);
+        MihomoProxyGroup global = new("GLOBAL", "Selector", "DIRECT", ["DIRECT", "REJECT", "Exit", "Main"]);
+        var groups = new Dictionary<string, MihomoProxyGroup> { ["Main"] = main, ["GLOBAL"] = global };
+        var saved = new Dictionary<string, string>();
+        Assert.Equal("Exit", policy.InitialSelection(main, Plan("profile-a"), groups, saved));
+        Assert.Equal("Main", policy.InitialSelection(global, Plan("profile-a"), groups, saved));
+        Assert.Equal("DIRECT", policy.InitialSelection(global, Plan("profile-a") with { Mode = ClashSharpMode.RuleTakeover }, groups, saved));
+    }
+
+    [Fact]
     public async Task ReadGroups_ReturnsDetachedChoicesWithoutSavingOrSelecting()
     {
         List<string> candidates = ["DIRECT", "Proxy B"];

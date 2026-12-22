@@ -10,6 +10,13 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Route.Fallback.Format"] = "Unmatched traffic uses {0}",
+            ["Profiles.Dependency.Required"] = "Select the main profile together with its referenced YAML proxy or rule files.",
+            ["Subscription.Error.RouteLoss"] = "The new profile lost its proxies or rules. The previous version was kept. Check the subscription.",
+            ["LanPortal.Found"] = "LAN VPN detected",
+            ["LanPortal.Description"] = "{0} is reachable. Verify the address, open the portal and import a temporary link on the Links page.",
+            ["LanPortal.Open"] = "Open portal",
+            ["LanPortal.Temporary"] = "This temporary link is for importing only. Automatic updates are off.",
             ["Subscription.Error.Changed"] = "The saved subscription was changed or deleted. Check the current link before importing again.",
             ["Subscription.Error.Encoding"] = "The subscription returned content that could not be read as UTF-8. Check that the link provides a UTF-8 Clash / Mihomo configuration.",
             ["Subscription.Check.Progress"] = "Checking subscription link…",

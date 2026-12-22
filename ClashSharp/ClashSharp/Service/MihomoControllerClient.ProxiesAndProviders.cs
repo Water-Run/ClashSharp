@@ -12,6 +12,24 @@ namespace ClashSharp.Service;
 
 public sealed partial class MihomoControllerClient
 {
+    /// <summary>Tests a node, never a group. The group's delay endpoint can clear manually pinned selections.</summary>
+    internal async Task<int?> ProbeDelayAsync(string name, string? provider, CancellationToken cancellationToken)
+    {
+        string path = MihomoServiceIpcProtocol.ProxyDelayPath(name, provider);
+        ControllerRoute route = await ResolveRouteAsync(cancellationToken).ConfigureAwait(false);
+        if (route.ServiceBinding is not null)
+        {
+            MihomoServiceIpcResponse response = await _serviceBroker!
+                .ProbeDelayAsync(route.ServiceBinding, name, provider, cancellationToken).ConfigureAwait(false);
+            return RequireSuccessful(response).ProxyDelayMilliseconds;
+        }
+        using JsonDocument document = await GetJsonAsync(path, cancellationToken).ConfigureAwait(false);
+        return document.RootElement.ValueKind == JsonValueKind.Object
+            && document.RootElement.TryGetProperty("delay", out JsonElement delay)
+            && delay.ValueKind == JsonValueKind.Number && delay.TryGetInt32(out int ms) && ms is > 0 and <= 65535
+            ? ms : null;
+    }
+
     /// <summary>Reads selectable runtime proxy groups from mihomo.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>Selectable proxy groups.</returns>

@@ -10,6 +10,13 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Route.Fallback.Format"] = "규칙 미일치 시 {0} 사용",
+            ["Profiles.Dependency.Required"] = "기본 프로필과 참조하는 YAML 프록시 또는 규칙 파일을 함께 선택하세요.",
+            ["Subscription.Error.RouteLoss"] = "새 프로필에 프록시 또는 규칙이 없어 이전 버전을 유지했습니다. 구독을 확인하세요.",
+            ["LanPortal.Found"] = "로컬 네트워크 VPN 감지됨",
+            ["LanPortal.Description"] = "{0}에 연결할 수 있습니다. 주소를 확인하고 포털에서 임시 링크를 받아 링크 페이지에서 가져오세요.",
+            ["LanPortal.Open"] = "포털 열기",
+            ["LanPortal.Temporary"] = "임시 링크는 가져오기 전용입니다. 자동 업데이트가 꺼져 있습니다.",
             ["Subscription.Error.Changed"] = "저장된 구독이 변경되었거나 삭제되었습니다. 현재 링크를 확인한 후 다시 가져오세요.",
             ["Subscription.Error.Encoding"] = "구독 응답을 UTF-8로 읽을 수 없습니다. 링크에서 UTF-8로 인코딩된 Clash / Mihomo 설정을 제공하는지 확인하세요.",
             ["Subscription.Check.Progress"] = "구독 링크 확인 중…",

@@ -118,6 +118,7 @@ internal sealed class MihomoServiceCommandProcessor
                 or MihomoServiceIpcCommand.CloseConnection
                 or MihomoServiceIpcCommand.CloseAllConnections
                 or MihomoServiceIpcCommand.GetProxyRuntimeSnapshot
+                or MihomoServiceIpcCommand.ProbeProxyDelay
                 or MihomoServiceIpcCommand.SelectProxy
                 or MihomoServiceIpcCommand.GetRuntimeLogs
                 or MihomoServiceIpcCommand.UpdateProvider => FromBroker(
@@ -205,6 +206,7 @@ internal sealed class MihomoServiceCommandProcessor
             EffectiveConfiguration = result.Payload.EffectiveConfiguration,
             ConnectionSnapshot = result.Payload.ConnectionSnapshot,
             ProxyRuntimeSnapshot = result.Payload.ProxyRuntimeSnapshot,
+            ProxyDelayMilliseconds = result.Payload.ProxyDelayMilliseconds,
             RuntimeLogSnapshot = result.Payload.RuntimeLogSnapshot,
         };
     }

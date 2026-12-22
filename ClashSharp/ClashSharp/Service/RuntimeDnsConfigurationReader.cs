@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using ClashSharp.Model;
+using ClashSharp.Model.Rules;
 using YamlDotNet.RepresentationModel;
 
 namespace ClashSharp.Service;
@@ -9,11 +10,30 @@ namespace ClashSharp.Service;
 /// <summary>Projects DNS configuration without querying resolvers or exposing URL credentials.</summary>
 internal static class RuntimeDnsConfigurationReader
 {
-    public static RuntimeDnsConfiguration? Read(string configurationText)
+    public static RuntimeDnsConfiguration? Read(string configurationText) => Read(configurationText, out _);
+
+    // Project the fallback from the same authenticated bytes as DNS. A rule-mode
+    // selection is a default for unmatched traffic, not the route for every site.
+    internal static RuntimeDnsConfiguration? Read(string configurationText, out string? ruleFallback)
     {
+        ruleFallback = null;
         try
         {
             YamlMappingNode root = MihomoYamlSemanticValidator.LoadUniqueRootMappingNode(configurationText, nameof(configurationText));
+            ruleFallback = "DIRECT";
+            if (root.Children.TryGetValue("rules", out YamlNode? source) && source is YamlSequenceNode rules)
+            {
+                foreach (YamlNode item in rules.Children)
+                {
+                    if (item is YamlScalarNode { Value: string value }
+                        && value.TrimStart().StartsWith("MATCH", StringComparison.Ordinal)
+                        && MihomoRuleSyntax.TryParse(value, out ParsedMihomoRule parsed) && parsed.Type == "MATCH")
+                    {
+                        ruleFallback = parsed.Action;
+                        break;
+                    }
+                }
+            }
             if (!root.Children.TryGetValue(new YamlScalarNode("dns"), out YamlNode? node))
             {
                 return new(false, "redir-host", string.Empty, false, false, default, [], default, [], [], 0);

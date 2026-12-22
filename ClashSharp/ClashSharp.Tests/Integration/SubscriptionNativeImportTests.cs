@@ -97,6 +97,47 @@ public sealed class SubscriptionNativeImportTests
         }
     }
 
+    [Fact]
+    public async Task LocalBundle_RequiresExplicitFilesAndKeepsInlineMembersAcrossRestart()
+    {
+        using ScratchDirectory scratch = new("bundle-import");
+        string bin = Path.Combine(AppContext.BaseDirectory, "Binaries");
+        var configuration = new CoreConfigurationService(scratch.Combine("mihomo"), new Settings(),
+            new FixedControllerCredentialProvider(), new Metrics(),
+            new CoreConfigurationValidator(Path.Combine(bin, "mihomo.exe"), Path.Combine(bin, "GeoData")), static key => key);
+        var file = scratch.Combine("team.yaml");
+        var nodes = scratch.Combine("nodes.yaml");
+        await File.WriteAllTextAsync(file, """
+            proxy-providers:
+              office: {type: file, path: ./nodes.yaml}
+            proxy-groups:
+              - {name: Main, type: select, use: [office]}
+            rules:
+              - MATCH,Main
+            """);
+        await File.WriteAllTextAsync(nodes, """
+            proxies:
+              - {name: Node A, type: http, server: 127.0.0.1, port: 11111}
+              - {name: Node B, type: http, server: 127.0.0.1, port: 22222}
+            """);
+        ProfileCatalogService Open() => new(scratch.Combine("catalog.json"), scratch.Combine("history"),
+            new CatalogSettingsFake(), new NativeCore(configuration), new CatalogRuntimeFake(new CatalogSourceStore()),
+            new CatalogLogFake(), static key => key, UncoordinatedProfileCatalogMutationCoordinator.Instance);
+        ProfileImportResult result;
+        await using (var catalog = Open())
+        {
+            await Assert.ThrowsAsync<ProfileDependencyException>(() => catalog.ImportLocalProfileAsync(file, default));
+            result = await catalog.ImportLocalBundleAsync([nodes, file], default);
+            Assert.Equal(2, result.NodeCount);
+            Assert.Equal("team", result.ProfileName);
+            Assert.DoesNotContain("nodes.yaml", await File.ReadAllTextAsync(result.ConfigPath), StringComparison.Ordinal);
+        }
+        File.Delete(nodes);
+        await using var reopened = Open();
+        Assert.Equal(2, Assert.Single(reopened.GetProfileHistory(result.ProfileId)).NodeCount);
+        Assert.Equal(2, (await configuration.ValidateImportedProfileAsync(result.ProfileId, default)).NodeCount);
+    }
+
     private static MixedPortReservation ReserveMixedPort()
     {
         for (int attempt = 1; ; attempt++)

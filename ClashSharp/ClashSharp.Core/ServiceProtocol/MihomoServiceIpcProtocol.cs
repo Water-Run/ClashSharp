@@ -79,6 +79,20 @@ public static class MihomoServiceIpcProtocol
         return PipePrefix + Convert.ToHexString(hash.AsSpan(0, 16)).ToLowerInvariant();
     }
 
+    /// <summary>Builds one node probe with a fixed endpoint. Callers cannot supply a target URL to the service.</summary>
+    public static string ProxyDelayPath(string name, string? provider = null)
+    {
+        if (!IsBoundedRequiredIdentifier(name) || name is "." or ".."
+            || provider is not null && (!IsBoundedRequiredIdentifier(provider) || provider is "." or ".."))
+        {
+            throw new ArgumentException("Invalid proxy name.", nameof(name));
+        }
+        string path = provider is null
+            ? $"proxies/{Uri.EscapeDataString(name)}/delay"
+            : $"providers/proxies/{Uri.EscapeDataString(provider)}/{Uri.EscapeDataString(name)}/healthcheck";
+        return path + "?timeout=3000&expected=204&url=https%3A%2F%2Fwww.gstatic.com%2Fgenerate_204";
+    }
+
     /// <summary>Returns whether a token or content hash is canonical lowercase SHA-256 text.</summary>
     /// <param name="value">Candidate text.</param>
     /// <returns>True for exactly 64 lowercase hexadecimal characters.</returns>
@@ -149,6 +163,9 @@ public enum MihomoServiceIpcCommand
 
     /// <summary>Requests an update of one named proxy or rule provider.</summary>
     UpdateProvider = 13,
+
+    /// <summary>Measures a single named proxy against the fixed connectivity check.</summary>
+    ProbeProxyDelay = 14,
 }
 
 /// <summary>Classifies the service-owned mihomo child lifecycle.</summary>

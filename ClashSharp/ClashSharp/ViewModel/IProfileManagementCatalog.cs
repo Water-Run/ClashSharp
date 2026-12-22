@@ -16,6 +16,9 @@ internal interface IProfileManagementCatalog
         string filePath,
         CancellationToken cancellationToken);
 
+    Task<ProfileImportResult> ImportLocalBundleAsync(IReadOnlyList<string> files, CancellationToken cancellationToken) =>
+        throw new ProfileDependencyException();
+
     Task<ProfileImportResult> ValidateProfileAsync(
         ConfigurationProfile profile,
         CancellationToken cancellationToken);

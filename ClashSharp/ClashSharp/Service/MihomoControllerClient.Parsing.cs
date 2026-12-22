@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using ClashSharp.Model;
+using ClashSharp.ServiceProtocol;
 
 namespace ClashSharp.Service;
 
@@ -32,7 +33,12 @@ public sealed partial class MihomoControllerClient
                 GetString(providerElement, "vehicleType"),
                 GetString(providerElement, "behavior"),
                 ParseProviderItemCount(providerElement, kind),
-                ParseUpdatedAt(providerElement)));
+                ParseUpdatedAt(providerElement))
+            {
+                Members = kind == MihomoProviderKind.Proxy
+                    && !string.Equals(GetString(providerElement, "vehicleType"), "Compatible", StringComparison.OrdinalIgnoreCase)
+                    ? MihomoProviderMember.Read(providerElement) : null,
+            });
         }
 
         return resources;

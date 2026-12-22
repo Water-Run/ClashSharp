@@ -1,5 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using ClashSharp.Model;
@@ -20,7 +24,7 @@ internal interface IProxyLatencyProbe
     Task<int?> ProbeAsync(string host, int port, TimeSpan timeout, CancellationToken cancellationToken);
 }
 
-/// <summary>Measures proxy node TCP reachability and records node health statistics.</summary>
+/// <summary>Probes actual routes when a controller is active and unique TCP endpoints when it is idle.</summary>
 /// <remarks>
 /// Invariants: Probes never mutate proxy configuration or Windows proxy settings.
 /// Thread safety: Completed batches are published atomically for concurrent readers.
@@ -34,24 +38,34 @@ public sealed partial class ProxyLatencyService
     private readonly IProxyLatencyStorage _storage;
 
     private readonly IProxyLatencyProbe _probe;
+    private readonly MihomoControllerClient? _controller;
+    private readonly Func<string> _getProfileId;
 
-    private IReadOnlyDictionary<(string Name, string Protocol, string Host, int? Port), ProxyNode> _latestMeasurements =
-        new Dictionary<(string, string, string, int?), ProxyNode>();
+    private IReadOnlyDictionary<MeasurementKey, ProxyNode> _latestMeasurements = new Dictionary<MeasurementKey, ProxyNode>();
+
+    private readonly record struct MeasurementKey(string Profile, string? Provider, string Name, string Protocol, string Host, int? Port)
+    {
+        internal static MeasurementKey For(string profile, ProxyNode node) =>
+            new(profile, node.ProviderName, node.Name, node.Protocol, node.ServerHost, node.ServerPort);
+    }
 
     /// <summary>Applies the last completed batch only when the node name and endpoint still match.</summary>
     public ProxyNode ApplyLastMeasurement(ProxyNode node)
     {
         return Volatile.Read(ref _latestMeasurements).TryGetValue(
-            (node.Name, node.Protocol, node.ServerHost, node.ServerPort), out ProxyNode measured)
-            ? node with { LatencyMilliseconds = measured.LatencyMilliseconds, WasLatencyTested = true }
+            MeasurementKey.For(_getProfileId(), node), out ProxyNode measured)
+            ? node with { LatencyMilliseconds = measured.LatencyMilliseconds, WasLatencyTested = true, IsRouteLatency = measured.IsRouteLatency }
             : node;
     }
 
     /// <summary>Initializes the latency service.</summary>
-    internal ProxyLatencyService(IProxyLatencyStorage storage, IProxyLatencyProbe probe)
+    internal ProxyLatencyService(IProxyLatencyStorage storage, IProxyLatencyProbe probe,
+        MihomoControllerClient? controller = null, Func<string>? getProfileId = null)
     {
         _storage = storage ?? throw new ArgumentNullException(nameof(storage));
         _probe = probe ?? throw new ArgumentNullException(nameof(probe));
+        _controller = controller;
+        _getProfileId = getProfileId ?? (static () => string.Empty);
     }
 
     /// <summary>Tests all provided nodes and records health rows for each node.</summary>
@@ -63,21 +77,59 @@ public sealed partial class ProxyLatencyService
     {
         ArgumentNullException.ThrowIfNull(nodes);
 
-        List<ProxyNode> testedNodes = new(nodes.Count);
-        Dictionary<(string, string, string, int?), ProxyNode> measurements = new();
-        foreach (ProxyNode node in nodes)
+        cancellationToken.ThrowIfCancellationRequested();
+        string profile = _getProfileId();
+        bool route = _controller is not null && await _controller.IsRuntimeActiveAsync(cancellationToken).ConfigureAwait(false);
+        ProxyNode[] results = [.. nodes];
+        // For a LAN gateway each username can select a different upstream. Only a TCP
+        // reachability check can share a result across distinct names on the same endpoint.
+        var batches = Enumerable.Range(0, results.Length).GroupBy(i =>
+        {
+            ProxyNode node = results[i];
+            return (Name: route || node.ServerPort is null ? node.Name : string.Empty, Provider: route ? node.ProviderName : null, node.ServerHost, node.ServerPort,
+                Direct: string.Equals(node.Protocol, "DIRECT", StringComparison.OrdinalIgnoreCase));
+        });
+        ParallelOptions options = new() { MaxDegreeOfParallelism = 6, CancellationToken = cancellationToken };
+        await Parallel.ForEachAsync(batches, options, async (batch, token) =>
+        {
+            ProxyNode first = results[batch.First()];
+            bool viaNode = route && !batch.Key.Direct && !first.Protocol.StartsWith("PROVIDER/", StringComparison.Ordinal);
+            int? latency = viaNode
+                ? await TestRouteAsync(first, token).ConfigureAwait(false)
+                : await TestNodeAsync(first, token).ConfigureAwait(false);
+            foreach (int index in batch)
+            {
+                results[index] = results[index] with
+                {
+                    LatencyMilliseconds = latency,
+                    WasLatencyTested = true,
+                    IsRouteLatency = viaNode,
+                };
+            }
+        }).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        Dictionary<MeasurementKey, ProxyNode> measurements = new();
+        foreach (ProxyNode node in results)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            int? latency = await TestNodeAsync(node, cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            ProxyNode testedNode = node with { LatencyMilliseconds = latency, WasLatencyTested = true };
-            testedNodes.Add(testedNode);
-            _storage.UpsertNodeHealth(testedNode.Name, testedNode.Region.RegionCode, latency);
-            measurements[(node.Name, node.Protocol, node.ServerHost, node.ServerPort)] = testedNode;
+            if (profile != _getProfileId()) { throw new InvalidOperationException("Profile changed during measurement."); }
+            string identity = node.ProviderName is null ? node.Name : $"{node.ProviderName} / {node.Name}";
+            _storage.UpsertNodeHealth(identity, node.Region.RegionCode, node.LatencyMilliseconds);
+            measurements[MeasurementKey.For(profile, node)] = node;
         }
 
         Volatile.Write(ref _latestMeasurements, measurements);
-        return testedNodes;
+        return results;
+    }
+
+    private async Task<int?> TestRouteAsync(ProxyNode node, CancellationToken token)
+    {
+        try { return await _controller!.ProbeDelayAsync(node.Name, node.ProviderName, token).ConfigureAwait(false); }
+        catch (Exception failure) when (!token.IsCancellationRequested && failure is HttpRequestException
+            or IOException or InvalidDataException or InvalidOperationException or JsonException or OperationCanceledException or ArgumentException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Tests one proxy node TCP endpoint.</summary>

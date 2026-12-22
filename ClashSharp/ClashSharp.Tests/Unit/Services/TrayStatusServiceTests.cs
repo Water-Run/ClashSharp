@@ -7,6 +7,22 @@ namespace ClashSharp.Tests.Unit.Services;
 public sealed class TrayStatusServiceTests
 {
     [Theory]
+    [InlineData("rules: ['MATCH,Main']", "Exit")]
+    [InlineData("rules: ['DOMAIN,example.com,Main']", "DIRECT")]
+    [InlineData("rules: ['MATCH,REJECT']", "REJECT")]
+    public async Task RuleFallback_ComesFromTheVerifiedConfigurationNotTheFirstGroup(string text, string expected)
+    {
+        _ = RuntimeDnsConfigurationReader.Read(text, out string? fallback);
+        var state = ActiveRuntime(ClashSharpMode.RuleTakeover) with { RuleFallback = fallback };
+        TrayStatusRuntimeAdapter runtime = new(_ => Task.FromResult<IReadOnlyList<MihomoProxyGroup>>(
+            [new("AAA", "Selector", "DIRECT", ["DIRECT"]), new("Main", "Selector", "Exit", ["Exit"])]), () => state);
+        TrayStatusService service = new(runtime, new FakeHealthStorage(), static name => name);
+        var snapshot = await service.GetSnapshotAsync(default);
+        Assert.True(snapshot.IsRuleFallback);
+        Assert.Equal(expected, snapshot.CurrentNodeName);
+    }
+
+    [Theory]
     [InlineData(ProfileCatalogIds.BuiltInDirect, "DIRECT")]
     [InlineData("custom-profile", "")]
     [InlineData("", "")]

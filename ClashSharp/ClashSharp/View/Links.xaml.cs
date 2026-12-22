@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using ClashSharp.Model;
 using ClashSharp.Presentation.Composition;
 using ClashSharp.Presentation.Dialogs;
 using ClashSharp.Presentation.Lifecycle;
@@ -189,6 +190,15 @@ public sealed partial class Links : Page
                 OnContent = _getString("Master.Status.On"),
                 OffContent = _getString("Master.Status.Off"),
             };
+            void RefreshSchedule()
+            {
+                bool temporary = LanSubscription.IsTemporary(uriBox.Text.Trim());
+                if (temporary) { enabledSwitch.IsOn = false; }
+                enabledSwitch.IsEnabled = !temporary;
+                intervalBox.IsEnabled = !temporary;
+            }
+            uriBox.TextChanged += (_, _) => RefreshSchedule();
+            RefreshSchedule();
             StackPanel content = new() { Spacing = 12 };
             content.Children.Add(nameBox);
             content.Children.Add(uriBox);

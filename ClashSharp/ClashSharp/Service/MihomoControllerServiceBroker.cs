@@ -12,6 +12,9 @@ internal interface IMihomoControllerServiceBroker
     /// <summary>Returns the last conclusive owner observation without process I/O.</summary>
     MihomoServiceStatus GetLatestStatus();
 
+    Task<MihomoServiceIpcResponse> ProbeDelayAsync(MihomoServiceIpcControllerBinding expectedRuntime,
+        string name, string? provider, CancellationToken cancellationToken) => throw new NotSupportedException();
+
     /// <summary>Observes both SCM state and the authenticated service-child snapshot.</summary>
     Task<MihomoServiceStatus> GetStatusAsync(CancellationToken cancellationToken);
 
@@ -42,6 +45,10 @@ internal sealed class MihomoControllerServiceBroker(MihomoServiceManager service
     {
         return _serviceManager.GetLatestStatus();
     }
+
+    public Task<MihomoServiceIpcResponse> ProbeDelayAsync(MihomoServiceIpcControllerBinding expectedRuntime,
+        string name, string? provider, CancellationToken cancellationToken) =>
+        _serviceManager.ProbeDelayIpcAsync(expectedRuntime, name, provider, cancellationToken);
 
     public Task<MihomoServiceStatus> GetStatusAsync(CancellationToken cancellationToken)
     {

@@ -71,6 +71,7 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
 
     /// <summary>Raw proxy node state retained for latency commands.</summary>
     private IReadOnlyList<ProxyNode> _proxyNodeModels = [];
+    private IReadOnlyList<ProxyNode> _catalogNodes = [];
 
     /// <summary>Backing field for <see cref="ProxyNodes"/>.</summary>
     private IReadOnlyList<ProxyNodeDisplay> _proxyNodes = [];
@@ -314,6 +315,7 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
     {
         cancellationToken.ThrowIfCancellationRequested();
         _proxyNodeModels = [];
+        _catalogNodes = [];
         ProxyNodes = [];
         ProxyGroups = [];
         _providerResources.Clear();
@@ -328,7 +330,11 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
     {
         return ViewModelLoadExecutor.ExecuteAsync(
             _catalog.GetNodes,
-            ApplyProxyNodes,
+            nodes =>
+            {
+                _catalogNodes = nodes;
+                ApplyProxyNodes(nodes);
+            },
             _errorSink,
             "proxies-refresh-nodes",
             cancellationToken);
@@ -372,6 +378,7 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
             cancellationToken.ThrowIfCancellationRequested();
             if (!isActive)
             {
+                RestoreCatalogNodes();
                 ProxyGroups = [];
                 _providerResources.Clear();
                 SetRuntimeStatus("ProxyNodes.Status.RuntimeStopped");
@@ -389,6 +396,7 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
             && !ExceptionGraphClassifier.IsProcessFatal(exception)
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
+            RestoreCatalogNodes();
             ProxyGroups = [];
             _providerResources.Clear();
             SetRuntimeStatus("ProxyNodes.Status.RuntimeUnavailable");
@@ -516,6 +524,15 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
         }
     }
 
+    private void RestoreCatalogNodes()
+    {
+        if (_catalogNodes.Any(node => node.Protocol.StartsWith("PROVIDER/", StringComparison.Ordinal))
+            && _proxyNodeModels.Any(node => node.ProviderName is not null))
+        {
+            ApplyProxyNodes(_catalogNodes);
+        }
+    }
+
     private async Task LoadRuntimeAsync(CancellationToken cancellationToken)
     {
         IReadOnlyList<MihomoProxyGroup> groups =
@@ -525,6 +542,32 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
         cancellationToken.ThrowIfCancellationRequested();
         ProxyGroups = MapProxyGroups(groups);
         ApplyProviderResources(MapProviderResources(providers));
+        if (_catalogNodes.Any(node => node.Protocol.StartsWith("PROVIDER/", StringComparison.Ordinal)))
+        {
+            ApplyProxyNodes(ExpandProviderMembers(_catalogNodes, providers));
+        }
+    }
+
+    internal static IReadOnlyList<ProxyNode> ExpandProviderMembers(
+        IReadOnlyList<ProxyNode> nodes, IReadOnlyList<MihomoProviderResource> providers)
+    {
+        List<ProxyNode> expanded = [];
+        foreach (ProxyNode node in nodes)
+        {
+            if (node.Protocol.StartsWith("PROVIDER/", StringComparison.Ordinal)
+                && providers.FirstOrDefault(p => p.Kind == MihomoProviderKind.Proxy && p.Name == node.Name).Members is { Count: > 0 } members)
+            {
+                foreach (var member in members)
+                {
+                    expanded.Add(new ProxyNode(member.Name, member.Type.ToUpperInvariant(), node.Region, null)
+                    {
+                        ProviderName = node.Name,
+                    });
+                }
+            }
+            else { expanded.Add(node); }
+        }
+        return expanded;
     }
 
     /// <summary>Selects a proxy from a command parameter tuple.</summary>

@@ -16,6 +16,7 @@ internal static class SubscriptionStatusText
         "ProfileCatalog.Status.Added", ProfileStatusText.Canceled,
         "ProfileCatalog.Subscription.CheckFailed", "ProfileCatalog.Subscription.Downloading",
         "ProfileCatalog.Subscription.Updated", "ProfileCatalog.Subscription.UpdateFailed",
+        "Subscription.Error.LinkExpired",
     ];
     private static readonly FrozenDictionary<string, string> KnownStatuses = BuildKnownStatuses();
     private static readonly (string Prefix, string Suffix)[] LegacyCheckFormats = BuildCheckFormats();

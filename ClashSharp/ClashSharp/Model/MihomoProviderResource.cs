@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using ClashSharp.ServiceProtocol;
 
 namespace ClashSharp.Model;
 
@@ -15,4 +17,7 @@ public readonly record struct MihomoProviderResource(
     string VehicleType,
     string Behavior,
     int ItemCount,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt)
+{
+    internal IReadOnlyList<MihomoProviderMember>? Members { get; init; }
+}

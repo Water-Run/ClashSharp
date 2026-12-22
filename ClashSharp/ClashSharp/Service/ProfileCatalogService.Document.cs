@@ -307,8 +307,13 @@ public sealed partial class ProfileCatalogService
             state is null
             || string.IsNullOrWhiteSpace(state.LinkId)
             || !document.Links.Exists(link => StringComparer.Ordinal.Equals(link.Id, state.LinkId)));
-        foreach (ProfileSubscriptionLink link in document.Links)
+        for (int index = 0; index < document.Links.Count; index++)
         {
+            ProfileSubscriptionLink link = document.Links[index];
+            if (link.IsEnabled && LanSubscription.IsTemporary(link.Uri))
+            {
+                document.Links[index] = link = link with { IsEnabled = false };
+            }
             _ = GetOrCreateScheduleState(document, link);
         }
         RemoveObsoletePreviewProfiles(document.Profiles);

@@ -8,6 +8,48 @@ namespace ClashSharp.Tests.Unit.MihomoService;
 
 public sealed class MihomoServiceControllerBrokerTests
 {
+    [Fact]
+    public async Task ProviderDelay_IsBoundToASingleProviderAndRejectsDotSegments()
+    {
+        await using MihomoChildSupervisorTestContext context = new([new FakeMihomoChildProcess("delay", 509)]);
+        string hash = context.WriteConfiguration("mixed-port: 7890\n");
+        Assert.True((await context.Supervisor.StartAsync(75, hash, default)).Succeeded);
+        const string path = "/providers/proxies/Work%20VPN/Alpha/healthcheck?timeout=3000&expected=204&url=https%3A%2F%2Fwww.gstatic.com%2Fgenerate_204";
+        RecordingTransportFactory transport = new(
+            [new Step(HttpMethod.Get, path, new MihomoControllerHttpResponse(HttpStatusCode.OK, "{\"delay\":39}"u8.ToArray()))]);
+        MihomoServiceIpcRequest request = BrokerRequest(context.Supervisor.GetSnapshot(), MihomoServiceIpcCommand.ProbeProxyDelay)
+            with
+        { DelayProxyName = "Alpha", DelayProvider = "Work VPN" };
+        Assert.NotNull((request with { DelayProvider = ".." }).Validate());
+        Assert.NotNull((request with { Command = MihomoServiceIpcCommand.GetConnections, DelayProxyName = null }).Validate());
+        var result = await CreateBroker(context, transport).ExecuteAsync(request, default);
+        Assert.True(result.Succeeded);
+        Assert.Equal(39, result.Payload?.ProxyDelayMilliseconds);
+        Assert.Equal([(HttpMethod.Get, path)], transport.RequestShapes);
+    }
+
+    [Theory]
+    [InlineData("{\"delay\":28}", true)]
+    [InlineData("{\"delay\":0}", false)]
+    [InlineData("{\"delay\":-1}", false)]
+    [InlineData("{\"delay\":99,\"delay\":20}", false)]
+    public async Task ProbeDelay_OnlyPermitsTheFixedHealthTargetAndBoundedProjection(string payload, bool valid)
+    {
+        await using MihomoChildSupervisorTestContext context = new([new FakeMihomoChildProcess("delay", 510)]);
+        string hash = context.WriteConfiguration("mixed-port: 7890\n");
+        Assert.True((await context.Supervisor.StartAsync(76, hash, default)).Succeeded);
+        const string path = "/proxies/A%20B/delay?timeout=3000&expected=204&url=https%3A%2F%2Fwww.gstatic.com%2Fgenerate_204";
+        RecordingTransportFactory transport = new(
+            [new Step(HttpMethod.Get, path, new MihomoControllerHttpResponse(HttpStatusCode.OK, Encoding.UTF8.GetBytes(payload)))]);
+        MihomoServiceIpcRequest request = BrokerRequest(context.Supervisor.GetSnapshot(), MihomoServiceIpcCommand.ProbeProxyDelay)
+            with
+        { DelayProxyName = "A B" };
+        var result = await CreateBroker(context, transport).ExecuteAsync(request, default);
+        Assert.Equal(valid, result.Succeeded);
+        Assert.Equal(valid ? 28 : (int?)null, result.Payload?.ProxyDelayMilliseconds);
+        Assert.Equal([(HttpMethod.Get, path)], transport.RequestShapes);
+    }
+
     [Theory]
     [InlineData(2048, true)]
     [InlineData(2049, false)]

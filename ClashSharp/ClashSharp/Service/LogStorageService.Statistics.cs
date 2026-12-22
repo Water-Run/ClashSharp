@@ -209,14 +209,15 @@ public sealed partial class LogStorageService
                 connection,
                 null,
                 """
-                INSERT INTO NodeHealthStats (NodeName, RegionCode, LatencyMilliseconds, UpdatedAtUnixTime)
-                VALUES ($nodeName, $regionCode, $latency, $updatedAt)
-                ON CONFLICT(NodeName) DO UPDATE SET
+                INSERT INTO NodeHealthStats (ProfileId, NodeName, RegionCode, LatencyMilliseconds, UpdatedAtUnixTime)
+                VALUES ($profileId, $nodeName, $regionCode, $latency, $updatedAt)
+                ON CONFLICT(ProfileId, NodeName) DO UPDATE SET
                     RegionCode = excluded.RegionCode,
                     LatencyMilliseconds = excluded.LatencyMilliseconds,
                     UpdatedAtUnixTime = excluded.UpdatedAtUnixTime;
                 """,
-                ("$nodeName", nodeName),
+                ("$profileId", GetActiveProfileId()),
+                ("$nodeName", nodeName.Trim()),
                 ("$regionCode", regionCode),
                 ("$latency", latencyMilliseconds.HasValue ? latencyMilliseconds.Value : DBNull.Value),
                 ("$updatedAt", updatedAt));
@@ -258,9 +259,10 @@ public sealed partial class LogStorageService
             command.CommandText = """
                 SELECT LatencyMilliseconds
                 FROM NodeHealthStats
-                WHERE NodeName = $nodeName
+                WHERE ProfileId = $profileId AND NodeName = $nodeName
                 LIMIT 1;
                 """;
+            command.Parameters.AddWithValue("$profileId", GetActiveProfileId());
             command.Parameters.AddWithValue("$nodeName", nodeName.Trim());
             object? result = command.ExecuteScalar();
             return result is null or DBNull ? null : Convert.ToInt32(result, CultureInfo.InvariantCulture);

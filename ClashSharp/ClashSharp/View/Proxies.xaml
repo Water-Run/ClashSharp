@@ -66,6 +66,7 @@
                                             ToolTipService.ToolTip="{Binding CurrentSelectionDisplay}"
                                             HorizontalAlignment="Stretch"
                                             ItemsSource="{Binding Candidates}"
+                                            IsEnabled="{Binding CanSelect}"
                                             SelectedItem="{Binding CurrentSelection, Mode=OneWay}"
                                             SelectionChanged="ProxyGroupSelectionChanged" />
                                     </Grid>

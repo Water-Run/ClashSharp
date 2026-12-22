@@ -423,6 +423,21 @@ public sealed partial class LogStorageServiceTests
         Assert.Equal(300, windowBytes);
     }
 
+    [Fact]
+    public async Task NodeHealth_IsIsolatedWhenTwoProfilesShareANodeName()
+    {
+        using TempDatabase database = new();
+        string active = "first";
+        await using LogStorageService storage = new(database.Path, () => active);
+        storage.UpsertNodeHealth("Shared", "HK", 48);
+        active = "second";
+        Assert.Null(storage.GetNodeLatencyMilliseconds("Shared"));
+        storage.UpsertNodeHealth("Shared", "JP", 168);
+        Assert.Equal(168, storage.GetNodeLatencyMilliseconds("Shared"));
+        active = "first";
+        Assert.Equal(48, storage.GetNodeLatencyMilliseconds("Shared"));
+    }
+
     /// <summary>Verifies node health latency can be read by node name for tray status display.</summary>
     [Fact]
     public void GetNodeLatencyMilliseconds_ReturnsStoredLatency()

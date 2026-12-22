@@ -1,11 +1,84 @@
 using ClashSharp.Model;
 using ClashSharp.Service;
+using ClashSharp.Tests.Unit.AppServices;
+using ClashSharp.ViewModel;
 
 namespace ClashSharp.Tests.Unit.Services;
 
 /// <summary>Unit tests for proxy latency measurement orchestration.</summary>
 public sealed class ProxyLatencyServiceTests
 {
+    [Fact]
+    public async Task RuntimeProviderMembersAreScopedAndMeasuredWithoutSendingTheSubscriptionUrl()
+    {
+        await using LoopbackHttpServer server = new((c, _) => c.Request.Url!.AbsolutePath == "/providers/proxies"
+            ? Reply.TextAsync(c, 200, """
+                {"providers":{"Office A":{"name":"Office A","vehicleType":"HTTP","proxies":[
+                    {"name":"Alpha","type":"Shadowsocks"},{"name":"Beta","type":"Hysteria2"}]}}}
+                """, "application/json")
+            : Reply.TextAsync(c, 200, "{\"delay\":56}", "application/json"));
+        using HttpClient client = new(new HttpClientHandler { UseProxy = false });
+        var controller = new MihomoControllerClient(client, new Uri(server.Url()));
+        var providers = await controller.GetProxyProvidersAsync(default);
+        var group = CreateNode("Office A", "PROVIDER/HTTP", "source.example", null);
+        var nodes = ProxiesViewModel.ExpandProviderMembers([group], providers);
+        Assert.Equal(["Alpha", "Beta"], nodes.Select(n => n.Name));
+        Assert.Equal("HYSTERIA2", nodes[1].Protocol);
+        Assert.All(nodes, node => Assert.Equal("Office A", node.ProviderName));
+        var service = new ProxyLatencyService(new FakeProxyLatencyStorage(), new FakeProxyLatencyProbe(), controller);
+        var measured = await service.TestNodesAsync(nodes, default);
+        Assert.All(measured, node => Assert.Equal(56, node.LatencyMilliseconds));
+        Assert.Equal(3, server.Requests.Count);
+        Assert.All(server.Requests.Skip(1), request =>
+        {
+            Assert.StartsWith("/providers/proxies/Office%20A/", request.PathAndQuery, StringComparison.Ordinal);
+            Assert.Contains("/healthcheck?", request.PathAndQuery, StringComparison.Ordinal);
+            Assert.DoesNotContain("source.example", request.PathAndQuery, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task InactiveCore_ProbesSharedGatewayOnceButPreservesEveryRow()
+    {
+        var storage = new FakeProxyLatencyStorage();
+        var probe = new FakeProxyLatencyProbe { LatencyMilliseconds = 5 };
+        string profile = "first";
+        var service = new ProxyLatencyService(storage, probe, getProfileId: () => profile);
+        ProxyNode[] nodes = [.. Enumerable.Range(0, 166).Select(i => CreateNode($"Route {i}", "SOCKS5", "10.1.2.3", 8888))];
+        var measured = await service.TestNodesAsync(nodes, default);
+        Assert.Single(probe.Requests);
+        Assert.Equal(nodes.Select(n => n.Name), measured.Select(n => n.Name));
+        Assert.Equal(166, storage.Entries.Count);
+        Assert.True(service.ApplyLastMeasurement(nodes[0]).WasLatencyTested);
+        profile = "second";
+        Assert.False(service.ApplyLastMeasurement(nodes[0]).WasLatencyTested);
+    }
+
+    [Fact]
+    public async Task ActiveCore_ProbesDistinctNodesWithoutMutatingPinsOrUsingTcp()
+    {
+        await using LoopbackHttpServer server = new((c, _) => Reply.TextAsync(c, 200, "{\"delay\":32}", "application/json"));
+        using HttpClient client = new(new HttpClientHandler { UseProxy = false });
+        var probe = new FakeProxyLatencyProbe();
+        var service = new ProxyLatencyService(new FakeProxyLatencyStorage(), probe,
+            new MihomoControllerClient(client, new Uri(server.Url())));
+        var measured = await service.TestNodesAsync(
+            [CreateNode("A", "HYSTERIA2", "10.1.2.3", 443), CreateNode("B", "HYSTERIA2", "10.1.2.3", 443)], default);
+        Assert.Empty(probe.Requests);
+        Assert.Equal(2, server.Requests.Count);
+        Assert.All(server.Requests, req =>
+        {
+            Assert.Equal("GET", req.Method);
+            Assert.StartsWith("/proxies/", req.PathAndQuery, StringComparison.Ordinal);
+            Assert.Contains("/delay?", req.PathAndQuery, StringComparison.Ordinal);
+        });
+        Assert.All(measured, row =>
+        {
+            Assert.True(row.IsRouteLatency);
+            Assert.Equal(32, row.LatencyMilliseconds);
+        });
+    }
+
     /// <summary>Verifies DIRECT nodes are treated as zero-latency and do not require a TCP probe.</summary>
     [Fact]
     public async Task TestNodesAsync_WhenDirectNode_RecordsZeroLatencyWithoutProbe()

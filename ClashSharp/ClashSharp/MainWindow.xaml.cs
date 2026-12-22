@@ -133,6 +133,7 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
     internal CancellationToken WindowLifetime => _windowLifetime.Token;
     private Task? _mihomoServiceStatusMonitorTask;
     private Task? _installationPinsTask;
+    private Task? _lanPortalMonitor;
     private bool _startupDialogsComplete;
     private int _trayRefreshQueued;
 
@@ -206,6 +207,12 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
         NavView.IsEnabled = true;
         NavView.SelectedItem = NavMasterControlItem;
         _runtime.Navigation.Navigate(ShellRoute.MasterControl);
+        var shellDispatcher = DispatcherQueue;
+        _lanPortalMonitor = runtime.MonitorLanPortalAsync(portal =>
+            shellDispatcher.TryEnqueue(() =>
+            {
+                if (ReferenceEquals(_runtime, runtime)) { runtime.ViewModel.ReportLanPortal(portal); }
+            }), _windowLifetime.Token);
         _nativeCapabilities.TryCreateWindowMessageFeature(
             CreateTrayService,
             out _trayService);
@@ -639,6 +646,16 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
             try
             {
                 _ = StartupShellSetupPolicy.TryRun(_windowLifetime.Cancel);
+                if (_lanPortalMonitor is not null)
+                {
+                    try { await _lanPortalMonitor; }
+                    catch (OperationCanceledException) when (_windowLifetime.IsCancellationRequested) { }
+                    catch (Exception exception) when (StartupCompletionFailurePolicy.IsRecoverable(exception))
+                    {
+                        Debug.WriteLine($"Clash# LAN portal check ended ({exception.GetType().Name}).");
+                    }
+                    _lanPortalMonitor = null;
+                }
                 if (installationPinsTask is not null)
                 {
                     try { await installationPinsTask; }

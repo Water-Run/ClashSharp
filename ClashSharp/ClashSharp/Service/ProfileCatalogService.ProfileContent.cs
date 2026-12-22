@@ -31,7 +31,8 @@ public sealed partial class ProfileCatalogService
 
     private async Task<ProfileImportResult> ImportLocalProfileCoordinatedAsync(
         string filePath,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? bundledContent = null)
     {
         ArgumentNullException.ThrowIfNull(filePath);
 
@@ -45,7 +46,7 @@ public sealed partial class ProfileCatalogService
             throw new FileNotFoundException("Profile file was not found.", filePath);
         }
 
-        string configurationText = await ReadBoundedUtf8FileAsync(
+        string configurationText = bundledContent ?? await ReadBoundedUtf8FileAsync(
             filePath,
             cancellationToken).ConfigureAwait(false);
         string profileName = Path.GetFileNameWithoutExtension(filePath);

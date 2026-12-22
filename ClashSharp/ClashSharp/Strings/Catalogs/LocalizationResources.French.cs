@@ -10,6 +10,13 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Route.Fallback.Format"] = "Sans règle applicable, via {0}",
+            ["Profiles.Dependency.Required"] = "Sélectionnez le profil principal et les fichiers YAML de proxys ou de règles auxquels il fait référence.",
+            ["Subscription.Error.RouteLoss"] = "Il manque des proxys ou des règles. La version précédente a été conservée. Vérifiez l’abonnement.",
+            ["LanPortal.Found"] = "VPN détecté sur le réseau local",
+            ["LanPortal.Description"] = "{0} est accessible. Vérifiez l’adresse, ouvrez le portail et importez un lien temporaire dans Liens.",
+            ["LanPortal.Open"] = "Ouvrir le portail",
+            ["LanPortal.Temporary"] = "Ce lien temporaire sert uniquement à l’importation. Les mises à jour automatiques sont désactivées.",
             ["Subscription.Error.Changed"] = "L’abonnement enregistré a été modifié ou supprimé. Vérifiez le lien actuel avant de relancer l’importation.",
             ["Subscription.Error.Encoding"] = "Le contenu de l’abonnement est illisible en UTF-8. Vérifiez que le lien fournit une configuration Clash / Mihomo encodée en UTF-8.",
             ["Subscription.Check.Progress"] = "Vérification du lien d’abonnement…",

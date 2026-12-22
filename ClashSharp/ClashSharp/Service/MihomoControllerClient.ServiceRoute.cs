@@ -200,7 +200,8 @@ public sealed partial class MihomoControllerClient
                 provider.VehicleType,
                 provider.Behavior,
                 provider.ItemCount,
-                provider.UpdatedAt));
+                provider.UpdatedAt)
+            { Members = provider.Members });
         }
 
         return result;

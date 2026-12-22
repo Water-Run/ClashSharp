@@ -49,7 +49,9 @@ internal sealed class ModelDisplayMapper : IModelDisplayMapper
         return new ProfileSubscriptionLinkDisplay(
             link,
             MapText(link.Name),
-            MapText(link.Uri),
+            MapText(Uri.TryCreate(link.Uri, UriKind.Absolute, out Uri? address) && address.Scheme is "http" or "https"
+                ? address.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped) + "/…"
+                : "…"),
             MapText(link.Status))
         {
             Formatter = _formatter,
@@ -60,7 +62,8 @@ internal sealed class ModelDisplayMapper : IModelDisplayMapper
 
     public ProxyNodeDisplay Map(ProxyNode node)
     {
-        return new ProxyNodeDisplay(node, MapText(node.Name));
+        return new ProxyNodeDisplay(node, MapText(node.ProviderName is { Length: > 0 } source
+            ? $"{node.Name} · {source}" : node.Name));
     }
 
     public MihomoProxyGroupDisplay Map(MihomoProxyGroup group)

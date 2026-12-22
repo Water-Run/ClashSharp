@@ -10,6 +10,13 @@ internal static partial class LocalizationResources
     {
         return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
+            ["Route.Fallback.Format"] = "Без совпадений через {0}",
+            ["Profiles.Dependency.Required"] = "Выберите основной профиль вместе с файлами YAML для его прокси или правил.",
+            ["Subscription.Error.RouteLoss"] = "В новом профиле отсутствуют прокси или правила. Сохранена предыдущая версия. Проверьте подписку.",
+            ["LanPortal.Found"] = "Обнаружен VPN в локальной сети",
+            ["LanPortal.Description"] = "Узел {0} доступен. Проверьте адрес, откройте портал и импортируйте временную ссылку в разделе «Ссылки».",
+            ["LanPortal.Open"] = "Открыть портал",
+            ["LanPortal.Temporary"] = "Временная ссылка предназначена только для импорта. Автообновление отключено.",
             ["Subscription.Error.Changed"] = "Сохранённая подписка изменена или удалена. Проверьте текущую ссылку перед повторным импортом.",
             ["Subscription.Error.Encoding"] = "Не удалось прочитать содержимое подписки в кодировке UTF-8. Убедитесь, что по ссылке доступна конфигурация Clash / Mihomo в кодировке UTF-8.",
             ["Subscription.Check.Progress"] = "Проверка ссылки подписки…",

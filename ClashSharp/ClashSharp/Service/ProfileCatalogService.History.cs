@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -214,6 +215,14 @@ public sealed partial class ProfileCatalogService
             throw new InvalidOperationException("Imported profile identifier does not match the staged profile history.");
         }
 
+        if (applyOutcome != ProfileHistoryApplyOutcome.RollbackApplied
+            && pendingHistory.ProfileId.StartsWith("subscription-", StringComparison.Ordinal)
+            && HasIdenticalSubscriptionHistory(document, pendingHistory))
+        {
+            DeletePendingHistory(pendingHistory);
+            return new ProfileHistoryCommit(null, []);
+        }
+
         string historyPath = GetProfileHistoryPath(pendingHistory.ProfileId, pendingHistory.VersionId);
         try
         {
@@ -246,6 +255,27 @@ public sealed partial class ProfileCatalogService
             applyOutcome));
         IReadOnlyList<string> obsoletePaths = PruneProfileHistory(document, pendingHistory.ProfileId);
         return new ProfileHistoryCommit(historyPath, obsoletePaths);
+    }
+
+    // Never suppress a fresh recovery copy if the last version has disappeared or been damaged.
+    private bool HasIdenticalSubscriptionHistory(ProfileCatalogDocument document, PendingProfileHistory pending)
+    {
+        ProfileHistoryEntry previous = document.History.LastOrDefault(entry => entry.ProfileId == pending.ProfileId);
+        if (previous.ContentSha256 != pending.ContentSha256)
+        {
+            return false;
+        }
+
+        try
+        {
+            using FileStream stream = File.OpenRead(GetProfileHistoryPath(previous.ProfileId, previous.VersionId));
+            return stream.Length <= MaxProfileConfigurationBytes
+                && Convert.ToHexStringLower(SHA256.HashData(stream)) == pending.ContentSha256;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Retains only the newest bounded set of versions for one profile.</summary>
@@ -309,6 +339,7 @@ public sealed partial class ProfileCatalogService
 
     private void RollbackProfileHistoryCommit(ProfileHistoryCommit commit)
     {
+        if (commit.NewHistoryPath is null) { return; }
         try
         {
             File.Delete(commit.NewHistoryPath);

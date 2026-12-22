@@ -209,17 +209,18 @@ public sealed class MihomoProfileImportCompatibilityTests
     }
 
     [Fact]
-    public void DnsListener_RemainsUsableForSystemProxyAndGetsAnActionableTunPreflight()
+    public void DnsListener_RemainsUsableForSystemProxyAndIsOmittedFromManagedTunCopy()
     {
         const string source = "proxies: []\nrules: ['MATCH,DIRECT']\ndns: {enable: true, listen: '127.0.0.1:1053'}\n";
         string ordinary = MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(
             source, 7890, ClashSharpMode.RuleTakeover, false, new string('a', 64));
         Assert.Contains("127.0.0.1:1053", ordinary, StringComparison.Ordinal);
-        StableRuntimeDiagnosticException error = Assert.Throws<StableRuntimeDiagnosticException>(() =>
-            MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(
-                source, 7890, ClashSharpMode.RuleTakeover, true, new string('a', 64)));
-        Assert.Equal(RuntimeFailureDiagnostics.TunDnsListenerUnsupported, error.DiagnosticCode);
-        Assert.Equal("RuntimeFailure.TunDnsListener", RuntimeFailureDiagnostics.Describe(error.DiagnosticCode).MessageResourceKey);
+        string managed = MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(
+            source, 7890, ClashSharpMode.RuleTakeover, true, new string('a', 64));
+        Assert.DoesNotContain("listen:", managed, StringComparison.Ordinal);
+        Assert.DoesNotContain("1053", managed, StringComparison.Ordinal);
+        Assert.Contains("dns-hijack:", managed, StringComparison.Ordinal);
+        Assert.Contains("127.0.0.1:1053", source, StringComparison.Ordinal);
     }
     [Theory]
     [InlineData("proxies: []\n")]

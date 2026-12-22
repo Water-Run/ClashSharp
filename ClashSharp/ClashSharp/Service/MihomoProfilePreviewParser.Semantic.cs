@@ -10,7 +10,12 @@ internal static partial class MihomoProfilePreviewParser
 {
     private static bool TryReadSemanticRoot(string text, out YamlMappingNode root)
     {
-        try { root = MihomoYamlSemanticValidator.LoadUniqueRootMappingNode(text, nameof(text)); return true; }
+        try
+        {
+            root = MihomoYamlSemanticValidator.LoadUniqueRootMappingNode(text, nameof(text));
+            MihomoRuntimeConfigurationBuilder.ExpandMergeKeys(root, nameof(text));
+            return true;
+        }
         catch (ArgumentException) { root = null!; return false; }
     }
 
@@ -21,7 +26,7 @@ internal static partial class MihomoProfilePreviewParser
     private static IReadOnlyList<ProxyNode> ParseSemanticNodes(YamlMappingNode root, Func<string, RegionMetadata> resolveRegion)
     {
         List<ProxyNode> nodes = [];
-        if (root.Children.TryGetValue(new YamlScalarNode("proxies"), out var source) && source is YamlSequenceNode proxies)
+        void AppendNodes(YamlSequenceNode proxies, string? providerName = null)
         {
             foreach (var child in proxies.Children)
             {
@@ -32,8 +37,13 @@ internal static partial class MihomoProfilePreviewParser
                 string region = InferRegionCode(name);
                 if (region == "UN") { region = InferRegionCode(host); }
                 nodes.Add(new(name, protocol.Length == 0 ? "UNKNOWN" : protocol.ToUpperInvariant(), resolveRegion(region),
-                    null, host, TryParsePort(Scalar(fields, "port"))));
+                    null, host, TryParsePort(Scalar(fields, "port")))
+                { ProviderName = providerName });
             }
+        }
+        if (root.Children.TryGetValue("proxies", out YamlNode? source) && source is YamlSequenceNode proxies)
+        {
+            AppendNodes(proxies);
         }
         if (root.Children.TryGetValue(new YamlScalarNode("proxy-providers"), out var providerSource) && providerSource is YamlMappingNode providers)
         {
@@ -41,6 +51,12 @@ internal static partial class MihomoProfilePreviewParser
             {
                 if (key is not YamlScalarNode { Value: { Length: > 0 } name } || value is not YamlMappingNode fields) { continue; }
                 string protocol = Scalar(fields, "type");
+                if (protocol == "inline" && fields.Children.TryGetValue("payload", out YamlNode? payload)
+                    && payload is YamlSequenceNode inline)
+                {
+                    AppendNodes(inline, name);
+                    continue;
+                }
                 string host = TryGetHostFromUri(Scalar(fields, "url"));
                 string region = InferRegionCode(name);
                 if (region == "UN") { region = InferRegionCode(host); }

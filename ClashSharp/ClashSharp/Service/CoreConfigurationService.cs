@@ -272,7 +272,8 @@ public sealed partial class CoreConfigurationService
 
         string normalizedProfileId = NormalizeProfileId(profileId);
         string normalizedText = MihomoRuntimeConfigurationBuilder.NormalizeConfigurationText(configurationText);
-        MihomoProfileShapeValidator.Validate(normalizedText);
+        ProfileRoutePolicy.EnsureProviderFiles(MihomoProfileShapeValidator.ReadValidatedRoot(normalizedText),
+            normalizedProfileId.StartsWith("local-", StringComparison.Ordinal) ? null : _configurationDirectoryPath);
 
         string profileDirectory = GetProfileDirectoryPath(normalizedProfileId);
         string profileConfigPath = Path.Combine(profileDirectory, "config.yaml");
@@ -503,6 +504,7 @@ public sealed partial class CoreConfigurationService
         }
 
         string profileText = _readAllText(profileConfigPath);
+        ProfileRoutePolicy.EnsureProviderFiles(MihomoProfileShapeValidator.ReadValidatedRoot(profileText), _configurationDirectoryPath);
         return MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(
             profileText,
             mixedPort,

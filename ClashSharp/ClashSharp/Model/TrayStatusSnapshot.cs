@@ -10,4 +10,7 @@ public readonly record struct TrayStatusSnapshot(string CurrentNodeName, int? La
 
     /// <summary>Gets whether the snapshot contains a current node name.</summary>
     public bool HasCurrentNode => !string.IsNullOrWhiteSpace(CurrentNodeName);
+
+    /// <summary>Whether the node is the fallback for unmatched traffic, rather than a global selection.</summary>
+    public bool IsRuleFallback { get; init; }
 }

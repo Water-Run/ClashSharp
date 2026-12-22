@@ -170,12 +170,13 @@ public sealed class SubscriptionTransportContractTests
 
         // The failure is observable to the scheduler: the link backs off instead of being retried immediately.
         ProfileSubscriptionLink after = harness.Service.GetSubscriptionLinks().Single();
-        Assert.Equal("ProfileCatalog.Subscription.UpdateFailed", after.Status);
+        Assert.Equal(name == "status-410" ? "Subscription.Error.LinkExpired" : "ProfileCatalog.Subscription.UpdateFailed", after.Status);
         Assert.Equal(link.Revision, after.Revision);
         Assert.Equal(DateTimeOffset.MinValue, after.LastUpdatedAt);
         DateTimeOffset now = DateTimeOffset.Now;
         Assert.DoesNotContain(harness.Service.GetDueSubscriptionLinks(now.AddMinutes(1)), due => due.Id == link.Id);
-        Assert.Contains(harness.Service.GetDueSubscriptionLinks(now.AddMinutes(5).AddSeconds(30)), due => due.Id == link.Id);
+        Assert.Equal(name != "status-410", after.IsEnabled);
+        Assert.Equal(name != "status-410", harness.Service.GetDueSubscriptionLinks(now.AddMinutes(5).AddSeconds(30)).Any(due => due.Id == link.Id));
 
         // A later healthy answer from the same link recovers completely.
         server.Handler = static (c, _) => Reply.TextAsync(c, 200, ValidProfile);
@@ -291,7 +292,7 @@ public sealed class SubscriptionTransportContractTests
     [Fact]
     public async Task Check_FallsBackToGetWhenHeadIsUnsupportedAndNeverImports()
     {
-        foreach (int unsupported in new[] { 405, 501 })
+        foreach (int unsupported in new[] { 403, 405, 501 })
         {
             await using CatalogHarness harness = new();
             await using LoopbackHttpServer server = new((c, _) => c.Request.HttpMethod == "HEAD"
@@ -371,7 +372,8 @@ public sealed class SubscriptionTransportContractTests
 
         Assert.Equal(1, maxConcurrent);
         Assert.Equal(2, server.Requests.Count);
-        Assert.Equal(2, harness.Service.GetProfileHistory("subscription-" + link.Id).Count);
+        // The two requests are serialized. Identical content retains a single recovery version.
+        Assert.Single(harness.Service.GetProfileHistory("subscription-" + link.Id));
     }
 
     [Fact]

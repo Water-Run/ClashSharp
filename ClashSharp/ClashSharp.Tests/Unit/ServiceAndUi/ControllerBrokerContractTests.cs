@@ -439,6 +439,7 @@ public sealed class ControllerBrokerContractTests
     [Fact]
     public async Task EveryBrokerCommand_UsesOnlyItsFixedRoutesWithBoundedResponseLimits()
     {
+        const string delayPath = "/proxies/Node/delay?timeout=3000&expected=204&url=https%3A%2F%2Fwww.gstatic.com%2Fgenerate_204";
         await using Rig rig = await StartRigAsync();
         rig.Transport.Handler = call => call.Path switch
         {
@@ -446,6 +447,7 @@ public sealed class ControllerBrokerContractTests
             "/proxies" => ScriptedControllerTransportFactory.Json(
                 "{\"proxies\":{\"g\":{\"name\":\"g\",\"type\":\"Selector\",\"now\":\"a\",\"all\":[\"a\"]}}}"),
             "/providers/proxies" or "/providers/rules" => ScriptedControllerTransportFactory.Json("{\"providers\":{}}"),
+            delayPath => ScriptedControllerTransportFactory.Json("{\"delay\":12}"),
             _ => new MihomoControllerHttpResponse(HttpStatusCode.NoContent, ReadOnlyMemory<byte>.Empty),
         };
         Dictionary<MihomoServiceIpcCommand, string[]> allowedRoutes = new()
@@ -457,6 +459,7 @@ public sealed class ControllerBrokerContractTests
             [MihomoServiceIpcCommand.CloseAllConnections] = ["DELETE /connections"],
             [MihomoServiceIpcCommand.GetProxyRuntimeSnapshot] = ["GET /proxies", "GET /providers/proxies", "GET /providers/rules"],
             [MihomoServiceIpcCommand.SelectProxy] = ["GET /proxies", "PUT /proxies/g"],
+            [MihomoServiceIpcCommand.ProbeProxyDelay] = ["GET " + delayPath],
             [MihomoServiceIpcCommand.UpdateProvider] = ["PUT /providers/proxies/provider"],
         };
 

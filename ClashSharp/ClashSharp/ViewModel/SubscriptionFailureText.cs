@@ -28,6 +28,8 @@ internal static class SubscriptionFailureText
         }
         string messageKey = exception switch
         {
+            SubscriptionRouteLossException => "Subscription.Error.RouteLoss",
+            ProfileDependencyException => "Profiles.Dependency.Required",
             InvalidDataException { InnerException: DecoderFallbackException } => "Subscription.Error.Encoding",
             SubscriptionProxyUnavailableException => "Subscription.Error.LocalProxy",
             OperationCanceledException => "Profiles.Import.TimedOut",

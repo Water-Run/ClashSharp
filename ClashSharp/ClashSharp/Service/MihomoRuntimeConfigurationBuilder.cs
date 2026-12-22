@@ -212,7 +212,7 @@ internal static class MihomoRuntimeConfigurationBuilder
     /// list win over later ones, and a source's own merges are resolved first. Root merge keys stay rejected by the
     /// root reader, and a quoted <c>"&lt;&lt;"</c> is an ordinary key in go-yaml, so neither is resolved here.
     /// </remarks>
-    private static void ExpandMergeKeys(YamlMappingNode root, string parameterName)
+    internal static void ExpandMergeKeys(YamlMappingNode root, string parameterName)
     {
         HashSet<YamlNode> expanded = new(ReferenceEqualityComparer.Instance);
         foreach (YamlNode value in root.Children.Values)
@@ -490,11 +490,10 @@ internal static class MihomoRuntimeConfigurationBuilder
             throw new ArgumentException("Transparent proxy DNS configuration must be a mapping.");
         }
 
-        if (TryGetScalarKeyValue(dns, "listen", out _))
-        {
-            throw new StableRuntimeDiagnosticException(RuntimeFailureDiagnostics.TunDnsListenerUnsupported,
-                "The selected configuration declares a DNS listener that the transparent proxy service cannot host.");
-        }
+        // TUN owns DNS interception. A subscription's separate DNS socket belongs only to
+        // the ordinary client. The service still independently rejects any listener it receives.
+        dns.Children.Remove(PlainScalar("listen"));
+        dns.Children.Remove(PlainScalar("listen-routing-mark"));
 
         if (!TryGetScalarKeyValue(dns, "enable", out _))
         {

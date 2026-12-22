@@ -22,7 +22,9 @@ internal static class MihomoProfileShapeValidator
     /// <param name="configurationText">Configuration text. Must not be null.</param>
     /// <exception cref="ArgumentNullException"><paramref name="configurationText"/> is null.</exception>
     /// <exception cref="ArgumentException">The configuration does not look like a mihomo profile.</exception>
-    public static void Validate(string configurationText)
+    public static void Validate(string configurationText) => _ = ReadValidatedRoot(configurationText);
+
+    internal static YamlMappingNode ReadValidatedRoot(string configurationText)
     {
         ArgumentNullException.ThrowIfNull(configurationText);
 
@@ -31,6 +33,7 @@ internal static class MihomoProfileShapeValidator
         {
             throw new ArgumentException("Expected a Clash/Mihomo configuration mapping.", nameof(configurationText));
         }
+        return root;
     }
 
 }

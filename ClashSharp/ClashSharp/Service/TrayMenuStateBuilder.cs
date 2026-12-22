@@ -260,7 +260,7 @@ public static class TrayMenuStateBuilder
         Func<string, string> getString)
     {
         string nodeLabel = status.HasCurrentNode
-            ? string.Format(CultureInfo.CurrentCulture, getString("Tray.Status.Node.Format"), status.CurrentNodeName)
+            ? string.Format(CultureInfo.CurrentCulture, getString(status.IsRuleFallback ? "Route.Fallback.Format" : "Tray.Status.Node.Format"), status.CurrentNodeName)
             : getString("Tray.Status.NodeUnavailable");
         string latencyLabel = status.LatencyMilliseconds is int latencyMilliseconds
             ? string.Format(CultureInfo.CurrentCulture, getString("Tray.Status.Latency.Format"), latencyMilliseconds)

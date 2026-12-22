@@ -15,6 +15,8 @@ internal sealed class MihomoProxyGroupDisplay(
     public string CurrentSelectionDisplay { get; } = currentSelectionDisplay;
     public string Type => Model.Type;
 
+    public bool CanSelect => Model.Type is "Selector" or "URLTest" or "Fallback";
+
     public string TypeDisplay { get => _typeDisplay; internal set => SetProperty(ref _typeDisplay, value); }
 
     public string CurrentSelection => Model.CurrentSelection;

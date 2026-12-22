@@ -20,4 +20,11 @@ public readonly record struct ProxyNode(
     int? LatencyMilliseconds,
     string ServerHost = "",
     int? ServerPort = null,
-    bool WasLatencyTested = false);
+    bool WasLatencyTested = false)
+{
+    /// <summary>Whether the measurement used the node to request an HTTPS target through Mihomo.</summary>
+    public bool IsRouteLatency { get; init; }
+
+    /// <summary>Returns the controller provider identity for a provider-scoped node.</summary>
+    public string? ProviderName { get; init; }
+}

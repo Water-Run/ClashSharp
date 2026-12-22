@@ -14,7 +14,7 @@ internal sealed class ProxyGroupSelectionSession(ProxiesViewModel viewModel, Pag
     public async Task SelectAsync(MihomoProxyGroupDisplay row, string proxyName)
     {
         // A refreshed row gets its own initial binding, even if requests from the old row are still queued.
-        if (!viewModel.ProxyGroups.Contains(row) || !row.Candidates.Contains(proxyName, StringComparer.Ordinal))
+        if (!row.CanSelect || !viewModel.ProxyGroups.Contains(row) || !row.Candidates.Contains(proxyName, StringComparer.Ordinal))
         {
             return;
         }

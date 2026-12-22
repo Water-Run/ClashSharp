@@ -129,6 +129,14 @@ public sealed record MihomoServiceIpcRequest
     /// <summary>Gets the typed provider update requested from the active runtime.</summary>
     public MihomoServiceIpcProviderUpdate? ProviderUpdate { get; init; }
 
+    /// <summary>Gets the proxy name for an individual, non-mutating delay test.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? DelayProxyName { get; init; }
+
+    /// <summary>Gets the provider scope of a node that is not a top-level proxy.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? DelayProvider { get; init; }
+
     /// <summary>Returns a stable validation error code, or null for a structurally valid request.</summary>
     /// <returns>A nonlocalized error code or null.</returns>
     public string? Validate()
@@ -174,6 +182,7 @@ public sealed record MihomoServiceIpcRequest
             or MihomoServiceIpcCommand.CloseConnection
             or MihomoServiceIpcCommand.CloseAllConnections
             or MihomoServiceIpcCommand.GetProxyRuntimeSnapshot
+            or MihomoServiceIpcCommand.ProbeProxyDelay
             or MihomoServiceIpcCommand.SelectProxy
             or MihomoServiceIpcCommand.GetRuntimeLogs
             or MihomoServiceIpcCommand.UpdateProvider;
@@ -187,6 +196,16 @@ public sealed record MihomoServiceIpcRequest
         {
             return "service.ipc.expected_runtime_unexpected";
         }
+
+        if (Command == MihomoServiceIpcCommand.ProbeProxyDelay)
+        {
+            if (!MihomoServiceIpcProtocol.IsBoundedRequiredIdentifier(DelayProxyName) || DelayProxyName is "." or ".."
+                || DelayProvider is not null && (!MihomoServiceIpcProtocol.IsBoundedRequiredIdentifier(DelayProvider) || DelayProvider is "." or ".."))
+            {
+                return "service.ipc.delay_proxy_invalid";
+            }
+        }
+        else if (DelayProxyName is not null || DelayProvider is not null) { return "service.ipc.delay_proxy_unexpected"; }
 
         if (Command == MihomoServiceIpcCommand.CloseConnection)
         {

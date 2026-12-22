@@ -128,6 +128,7 @@ internal sealed class MainWindowComposition
         private readonly InstallationPinningService _installationPins = new();
         private readonly NotificationService? _notifications;
         private readonly WindowsProxyService _windowsProxy;
+        private readonly IProfileCatalog? _profiles;
         private TrayNetworkObservation? _trayNetworkObservation;
         private int _trayNetworkRevision;
         private string? _networkApplicationIdentity;
@@ -151,7 +152,8 @@ internal sealed class MainWindowComposition
             ShellNavigationService navigation,
             IWindowPlacementStore windowPlacementStore,
             WindowsProxyService windowsProxy,
-            NotificationService? notifications = null)
+            NotificationService? notifications = null,
+            IProfileCatalog? profiles = null)
         {
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
             _localization = localization ?? throw new ArgumentNullException(nameof(localization));
@@ -169,6 +171,7 @@ internal sealed class MainWindowComposition
             _windowPlacementStore = windowPlacementStore ?? throw new ArgumentNullException(nameof(windowPlacementStore));
             _windowsProxy = windowsProxy ?? throw new ArgumentNullException(nameof(windowsProxy));
             _notifications = notifications;
+            _profiles = profiles;
             _startupGuide = startupGuideComposition.Create(errorSink, tag =>
             {
                 if (ShellRouteCatalog.TryParse(tag, out ShellRoute route)) { _navigation.Navigate(route); }
@@ -187,6 +190,12 @@ internal sealed class MainWindowComposition
 
         /// <summary>Bindable shell state and navigation resolution.</summary>
         public MainWindowViewModel ViewModel { get; }
+        internal Task MonitorLanPortalAsync(Action<Uri?> publish, CancellationToken token)
+        {
+            if (_profiles is null) { return Task.CompletedTask; }
+            return Task.Run(() => LanPortalDiscovery.MonitorAsync(_profiles, publish, token), token);
+        }
+
         public async Task CompleteInstallationPinsAsync(Microsoft.UI.Xaml.Window owner, CancellationToken cancellationToken)
         {
             InstallationPinningStatus result = await _installationPins.CompleteAsync(owner, cancellationToken);

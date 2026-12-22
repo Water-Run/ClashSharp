@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using ClashSharp.Model;
@@ -116,12 +117,12 @@ public sealed partial class Profiles : Page
                 return;
             }
 
-            StorageFile? file = await picker.PickSingleFileAsync();
+            IReadOnlyList<StorageFile> files = await picker.PickMultipleFilesAsync();
             cancellationToken.ThrowIfCancellationRequested();
-            if (file is not null)
+            if (files.Count > 0)
             {
                 await _viewModel.ImportProfileCommand.ExecuteObservedAsync(
-                    file.Path,
+                    files.Count == 1 ? files[0].Path : files.Select(file => file.Path).ToArray(),
                     cancellationToken);
             }
         });
@@ -151,12 +152,13 @@ public sealed partial class Profiles : Page
         {
             IReadOnlyList<IStorageItem> items = await e.DataView.GetStorageItemsAsync();
             token.ThrowIfCancellationRequested();
-            if (items.Count == 1 && items[0] is StorageFile file
+            if (items.Count is > 0 and <= 64 && items.All(item => item is StorageFile file
                 && (file.FileType.Equals(".yaml", StringComparison.OrdinalIgnoreCase)
                     || file.FileType.Equals(".yml", StringComparison.OrdinalIgnoreCase)
-                    || file.FileType.Equals(".txt", StringComparison.OrdinalIgnoreCase)))
+                    || file.FileType.Equals(".txt", StringComparison.OrdinalIgnoreCase))))
             {
-                await _viewModel.ImportProfileCommand.ExecuteObservedAsync(file.Path, token);
+                await _viewModel.ImportProfileCommand.ExecuteObservedAsync(
+                    items.Count == 1 ? items[0].Path : items.Select(item => item.Path).ToArray(), token);
             }
             else { _viewModel.ReportInvalidDroppedFile(); }
         });

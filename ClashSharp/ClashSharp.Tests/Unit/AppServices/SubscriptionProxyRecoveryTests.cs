@@ -19,6 +19,7 @@ public sealed class SubscriptionProxyRecoveryTests
         HttpRequestException refused = new("fixture", new SocketException((int)SocketError.ConnectionRefused));
         using Handler system = new((request, _) =>
         {
+            Assert.Equal("ClashSharp/" + ApplicationVersion.Current, request.Headers.UserAgent.ToString());
             if (request.RequestUri == original)
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = target } });
@@ -28,6 +29,7 @@ public sealed class SubscriptionProxyRecoveryTests
         });
         using Handler direct = new((request, _) =>
         {
+            Assert.Equal("ClashSharp/" + ApplicationVersion.Current, request.Headers.UserAgent.ToString());
             Assert.Equal(target, request.RequestUri);
             Assert.Equal(HttpMethod.Head, request.Method);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));

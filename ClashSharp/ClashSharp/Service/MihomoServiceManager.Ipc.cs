@@ -129,6 +129,24 @@ public sealed partial class MihomoServiceManager
         return SendIpcRequestAsync(request, cancellationToken);
     }
 
+    internal Task<MihomoServiceIpcResponse> ProbeDelayIpcAsync(
+        MihomoServiceIpcControllerBinding expectedRuntime, string name, string? provider, CancellationToken cancellationToken)
+    {
+        ThrowIfServiceNotProvisioned();
+        MihomoServiceIpcRequest request = new()
+        {
+            ProtocolVersion = MihomoServiceIpcProtocol.CurrentVersion,
+            RequestId = Guid.NewGuid(),
+            AuthenticationToken = IpcEndpoint.AuthenticationToken,
+            Command = MihomoServiceIpcCommand.ProbeProxyDelay,
+            ExpectedRuntime = expectedRuntime,
+            DelayProxyName = name,
+            DelayProvider = provider,
+        };
+        if (request.Validate() is not null) { throw new ArgumentException("Invalid proxy delay request.", nameof(name)); }
+        return SendIpcRequestAsync(request, cancellationToken);
+    }
+
     /// <summary>Sends the only provider mutation capability exposed by the service broker.</summary>
     internal Task<MihomoServiceIpcResponse> UpdateProviderIpcAsync(
         MihomoServiceIpcControllerBinding expectedRuntime,

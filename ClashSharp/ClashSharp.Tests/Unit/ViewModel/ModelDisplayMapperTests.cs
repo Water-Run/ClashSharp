@@ -12,8 +12,8 @@ public sealed class ModelDisplayMapperTests
     [InlineData("HTTP", null, true, "host", 443, "ProxyNodes.Latency.Failed")]
     [InlineData("HTTP", null, true, "", null, "ProxyNodes.Latency.NoEndpoint")]
     [InlineData("DIRECT", 0, true, "", null, "ProxyNodes.Latency.Direct")]
-    [InlineData("HTTP", 0, true, "host", 443, "0 ms")]
-    [InlineData("HTTP", 42, true, "host", 443, "42 ms")]
+    [InlineData("HTTP", 0, true, "host", 443, "TCP · 0 ms")]
+    [InlineData("HTTP", 42, true, "host", 443, "TCP · 42 ms")]
     public void LatencyDisplay_DistinguishesResultsAndIncludesUnits(
         string protocol, int? latency, bool tested, string host, int? port, string expected)
     {
@@ -93,7 +93,7 @@ public sealed class ModelDisplayMapperTests
 
         Assert.Equal(link, linkDisplay.Model);
         Assert.Equal("display:link-name", linkDisplay.NameDisplay);
-        Assert.Equal("display:https://example.com/subscription", linkDisplay.UriDisplay);
+        Assert.Equal("display:https://example.com/…", linkDisplay.UriDisplay);
         Assert.Equal("display:link-status", linkDisplay.StatusDisplay);
 
         Assert.Equal(node, nodeDisplay.Model);

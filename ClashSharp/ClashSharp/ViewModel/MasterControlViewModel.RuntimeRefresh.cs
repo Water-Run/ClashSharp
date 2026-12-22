@@ -42,6 +42,10 @@ internal sealed partial class MasterControlViewModel
 
         if (string.IsNullOrWhiteSpace(snapshot.CurrentNodeName))
         { SetLocalizedMessage(nameof(CurrentNodeText), "Master.Status.CurrentNodeUnavailable"); }
+        else if (snapshot.IsRuleFallback)
+        {
+            SetLocalizedMessage(nameof(CurrentNodeText), "Route.Fallback.Format", snapshot.CurrentNodeName);
+        }
         else
         {
             _localizedMessages.Remove(nameof(CurrentNodeText));
