@@ -35,9 +35,24 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hans/installer.night.webp"><img src="../../assets/screenshots/zh-Hans/installer.png" width="100%" alt="首次安装"></picture>
 </p>
 
+## 安装器做了什么
+
+| 组成 | 位置与范围 |
+| :--- | :--- |
+| **Clash# 应用** | 以 MSIX 包安装给当前 Windows 账户，由 Windows 管理。 |
+| **Mihomo 服务** | 安装到整台计算机，供透明代理使用。可在安装选项中取消，此时只能以系统代理方式接管。 |
+| **软件包证书** | 放入“受信任的人”。不会写入受信任的根证书颁发机构。 |
+| **快捷方式与启动项** | 桌面快捷方式、登录时启动与登录时代理恢复，均为可选项。 |
+
+服务在同一时间只供一个 Windows 账户使用。计算机上另有账户安装过 Clash# 时，可在安装器中把服务切换到当前账户。原账户的应用与配置会保留，但不能继续使用该服务。
+
 </details>
 
 ## 独立的安装管理器
+
+安装、修复与卸载都会记录进度。断电或强行关闭后，用同一个安装器重新打开，它会先核对当前状态，再提供“继续”。在此之前，Clash# 不会启动内核与透明代理。
+
+安装器不会降级。本机版本比安装包新时，只能卸载，或改用同版本及更新的安装包修复。
 
 安装后保留完整的安装目录。应用退出后，再次运行 `Setup.exe` 可以修复或卸载。更新时运行新版本目录中的安装器。操作中断后，用原安装器重新打开，按提示继续。
 
@@ -55,6 +70,8 @@
 
 **卸载前**，在 **设置 › 数据** 导出要保留的内容，再从托盘选择“安全退出”。卸载时默认移除安装器添加且不再使用的证书。需要保留时，关闭“卸载时移除 Clash# 安装的证书”。保留后 Windows 会继续信任该证书，重新安装时按已有证书处理。
 
+在 **设置 › Windows 集成** 中应用过的 WSL、终端与 Microsoft Store 修正也应先行还原。无法确认已还原时，安装器会停止卸载，避免留下指向已不存在的代理的环境变量。
+
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hans/maintenance.night.webp"><img src="../../assets/screenshots/zh-Hans/maintenance.png" width="100%" alt="已安装状态与证书清理选项"></picture>
 </p>
@@ -67,6 +84,10 @@
 
 > [!WARNING]
 > 卸载应通过 `Setup.exe` 进行。仅在 Windows 的“设置 › 应用”中移除时，Mihomo 服务等机器级资源不会同步清理。
+
+了解更多有关核对下载来源与证书指纹的内容，参阅 [安全说明](../../../SECURITY.md#verifying-a-download)。
+
+了解更多有关首次启动之后如何添加订阅的内容，参阅 [订阅、配置与节点](./subscriptions.md)。
 
 ---
 

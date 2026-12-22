@@ -38,6 +38,34 @@ A failed proxy change is kept and reported instead of being claimed as applied. 
 </details>
 
 <details>
+<summary><b>Region names or flags differ from my profile</b></summary>
+<br />
+
+**Settings › Mainland China features** adjusts the names and flags of some regions in the interface to mainland China conventions. Flag replacement and text completion are on by default if the Windows country or region was mainland China during installation, and off elsewhere. The feature affects only the display. It does not change profiles, logs, search, copied text or exported data, and you can change it in the same place.
+</details>
+
+<details>
+<summary><b>A program set to 127.0.0.1:10000 cannot connect</b></summary>
+<br />
+
+Look at the tray icon first. Purple means that transparent proxy is running and the local mixed port is not listening. Set the program back to a direct connection. Gray means Disabled or Standby, so check on Master Control whether the core is running. If the icon is green and the program still cannot connect, check whether the port under **Settings › Proxy** has been changed.
+</details>
+
+<details>
+<summary><b>Latency looks fine, but web pages do not open</b></summary>
+<br />
+
+A latency test only confirms that the node's server can be reached. It does not visit websites through the proxy. The server can be reachable while the account has expired, the data has run out or the exit is restricted. Check site by site with the connection test on Master Control, then compare with another node.
+</details>
+
+<details>
+<summary><b>Other devices on the local network cannot use this proxy</b></summary>
+<br />
+
+This is a deliberate limit. Clash# always listens on `127.0.0.1`, and `allow-lan` in a profile has no effect. To provide a proxy for several devices, set one up on a router or similar device.
+</details>
+
+<details>
 <summary><b>Backup and updates</b></summary>
 <br />
 
@@ -46,7 +74,13 @@ A failed proxy change is kept and reported instead of being claimed as applied. 
 **About** shows the app version, build and core version. It checks GitHub Releases for stable versions. To update, download and run the new installer.
 </details>
 
-[Proxy modes and recovery](./network.md) · [Mainland China features](./regions.md) · [Backups, logs and statistics](./data.md) · [Installation, updates and removal](./installer.md)
+To learn more about takeover methods and recovery, see [Proxy modes and recovery](./network.md).
+
+To learn more about subscription updates and failures, see [Subscriptions, profiles and nodes](./subscriptions.md).
+
+To learn more about installing, repairing and uninstalling, see [Installation, updates and removal](./installer.md).
+
+If the problem remains, report it in [GitHub Issues](https://github.com/Water-Run/ClashSharp/issues). Include the support code shown in the app, but not your subscription link or token.
 
 ---
 

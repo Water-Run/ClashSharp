@@ -32,11 +32,23 @@
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hant/traysettings.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hant/traysettings.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hant/traysettings.night.webp"><img src="../../assets/guide/zh-Hant/traysettings.day.webp" width="100%" alt="編輯工作列托盤的項目和順序"></picture>
 </p>
 
+系統匣功能表有六項功能：狀態、模式切換、頁面跳轉、透明代理、設定與安全結束，預設全部顯示。在「顯示的功能」中取消勾選即可隱藏，至少保留一項。在選項上按右鍵，或按 <kbd>Shift</kbd>+<kbd>F10</kbd>，可以調整順序。
+
 按視窗右上角的關閉按鈕，預設會收起視窗，核心繼續執行。展開工作列的隱藏圖示，按兩下 Clash# 即可回到主控。要停止執行，請選擇「安全結束」。
 
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hant/return.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hant/return.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hant/return.night.webp"><img src="../../assets/guide/zh-Hant/return.day.webp" width="100%" alt="關閉主視窗，再從通知區域按兩下還原"></picture>
 </p>
+
+關閉按鈕的行為由 **設定 › 工作列托盤** 中的「關閉時行為」決定：
+
+| 選項 | 行為 |
+| :--- | :--- |
+| **最小化** | 預設。只收起視窗，代理照常執行。 |
+| **關閉程式(進行確認)** | 詢問後結束。 |
+| **關閉程式(不確認)** | 立即結束，不再詢問。 |
+
+系統代理隨應用程式結束而失效。無論選擇哪一項，結束時都會先停止核心並還原系統代理，除非你關閉了「結束時還原系統代理」。
 
 ## 通知
 
@@ -55,6 +67,10 @@ Clash# 告訴你發生了什麼變化、與哪個項目有關、接下來該做�
 | **詳細** | 以上全部，加上匯入、更新、匯出與設定儲存成功。 |
 
 訂閱提醒每個階段只發一次，續費或流量重置後重新開始。失敗通知帶有與頁面相同的原因和支援代碼，不必開啟視窗也能知道原因。被動檢查、已取消的操作與取樣不會產生通知。
+
+Clash# 位於前景時，重要結果直接顯示在視窗中，不再重複傳送 Windows 通知。因此同一操作有時有通知，有時沒有，取決於當時視窗是否可見。
+
+收不到任何通知時，依序檢查三處：Clash# 的「啟用系統通知」、Windows **設定 › 系統 › 通知** 中 Clash# 的開關，以及 Windows 的「請勿打擾」與專注。後兩處由 Windows 掌管，Clash# 不會繞過。
 
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hant/notify.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hant/notify.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hant/notify.night.webp"><img src="../../assets/guide/zh-Hant/notify.day.webp" width="100%" alt="選擇通知層級並展開通知內容"></picture>
@@ -78,11 +94,15 @@ Clash# 告訴你發生了什麼變化、與哪個項目有關、接下來該做�
 | **通知區域** | 托盤圖示以顏色表示目前狀態，選單提供常用操作。 |
 | **開機啟動** | 登入時啟動使用 Windows 自己的啟動註冊；另有獨立的登入清理項，可不等應用啟動就還原代理。 |
 | **服務** | 透明代理執行在由服務控制管理器管理的 Windows 服務中，對核心進行監督並在失敗時自動重啟。 |
-| **認證資訊保護** | Agent 令牌與控制器認證資訊由 Windows 資料保護機制保護。 |
+| **憑證保護** | Agent 的存取權杖使用 Windows 資料保護（DPAPI）加密儲存，僅目前的 Windows 帳戶可以解密。 |
 | **處理程序生命週期** | 子處理程序放入工作物件，應用程式停止後不會遺留核心處理程序。 |
 | **Windows 代理設定** | 接管系統代理，並原樣還原被它替換的內容。 |
 | **MSIX 打包** | 提供應用程式識別、開始功能表項目與目前使用者的安裝註冊。 |
 | **介面語言** | 八種介面語言即時切換，含從右到左佈局的波斯語。 |
+
+深入了解系統代理、透明代理與復原過程，請參閱 [接管模式與網路復原](./network.md)。
+
+深入了解如何依條件自動傳送通知，請參閱 [觸發器](./triggers.md)。
 
 ---
 

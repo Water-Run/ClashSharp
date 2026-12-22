@@ -18,7 +18,11 @@ dotnet test    ClashSharp/ClashSharp.Tests/ClashSharp.Tests.csproj -c Release -p
 
 </div>
 
+گزینهٔ `--locked-mode` می‌خواهد وابستگی‌ها دقیقاً با فایل‌های قفل مخزن یکسان باشند. هر تفاوتی خطا می‌دهد و چیزی خودبه‌خود به‌روز نمی‌شود. این پروژه فقط برای x64 است؛ هنگام ساخت و آزمون `-p:Platform=x64` را وارد کنید.
+
 مراحل ساخت بستهٔ نصب در [Installer/README.md](../../../ClashSharp/Installer/README.md) (به زبان چینی) شرح داده شده است.
+
+نصب‌کنندهٔ مخصوص توسعه با `ClashSharp/Installer/build.ps1 -Development` ساخته می‌شود. این فرمان یک گواهی امضای توسعه در مخزن گواهی کاربر فعلی می‌سازد؛ بهتر است آن را در CI یا روی رایانه‌ای جدا اجرا کنید. خروجی با `Development-Unsigned` مشخص شده، فقط برای آزمون است و نباید به‌عنوان نسخهٔ رسمی منتشر شود.
 
 <details>
 <summary><b>ساختار مخزن</b></summary>
@@ -37,6 +41,10 @@ dotnet test    ClashSharp/ClashSharp.Tests/ClashSharp.Tests.csproj -c Release -p
 </details>
 
 قراردادهای کدنویسی در [CodingStyle.md](../../../CodingStyle.md) آمده است.
+
+برای آگاهی بیشتر دربارهٔ مشارکت و ارسال تغییرات، [CONTRIBUTING.md](../../../CONTRIBUTING.md) را ببینید.
+
+برای آگاهی بیشتر دربارهٔ روند انتشار، [راهنمای انتشار](../release.md) (چینی) را ببینید.
 
 ---
 

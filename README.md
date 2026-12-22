@@ -55,6 +55,8 @@ The accent color comes from Windows or from a color picker. Selection marks, swi
 
 There are eight interface languages, and switching takes effect immediately. In Persian, the pages, dialogs and tray menu are laid out right to left.
 
+To learn more about themes, languages and units, see [Appearance and languages](./docs/guides/en/appearance.md).
+
 ### Tiles
 
 Tiles on Master Control show information, run an action or act as a switch. 12 of the 74 tiles are shown by default. Examples are live rates, the current node, subscription usage, system proxy status and DNS mode.
@@ -76,6 +78,8 @@ Click a switch tile to toggle it. Clicking *Transparent proxy*, for example, fil
 <p align="center">
 <a href="./docs/guides/en/tiles.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/en/add.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/en/add.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/en/add.night.webp"><img src="./docs/assets/guide/en/add.day.webp" width="100%" alt="Select DNS mode in the tile editor and save it to the dashboard."></picture></a>
 </p>
+
+To learn more about tiles and layout templates, see [Dashboard tiles](./docs/guides/en/tiles.md).
 
 ### Notification area
 
@@ -112,6 +116,8 @@ Notifications are sent through Windows and follow its notification permission an
 | **Critical only** | The core stops unexpectedly, the transparent proxy service is unavailable, a takeover fails, a startup check needs action, or the active subscription has expired or run out of data. |
 | **Default** | Also mode changes, profile and node selection, failed imports or updates, trigger messages, and an active subscription that expires within three days or has used 90% of its data. |
 | **More** | Also successful imports, updates, exports and saved settings. |
+
+To learn more about the tray and notification levels, see [Notifications and the system tray](./docs/guides/en/desktop.md).
 
 ## Network takeover
 
@@ -174,6 +180,8 @@ These programs do not automatically use the Windows system proxy. **Settings ›
 
 Terminals and WSL need no repair while the transparent proxy is on.
 
+To learn more about the system proxy, transparent proxy and recovery, see [Proxy modes and recovery](./docs/guides/en/network.md).
+
 ### Windows mechanisms in use
 
 | Mechanism | Purpose |
@@ -208,6 +216,8 @@ Run `Setup.exe` again to repair or uninstall. Run the `Setup.exe` of a newer ver
 > [!WARNING]
 > Uninstall through `Setup.exe`. Removing the app only from Windows *Settings › Apps* leaves machine-level resources such as the Mihomo service behind.
 
+To learn more about installing, updating and uninstalling, see [Installation, updates and removal](./docs/guides/en/installer.md).
+
 ## Getting started
 
 Clash# requires a Clash subscription.
@@ -223,6 +233,8 @@ Clash# requires a Clash subscription.
 
 The local mixed port defaults to `10000` and serves both HTTP and SOCKS. It can be changed under **Settings › Proxy**.
 
+To learn more about subscriptions, strategy groups and automatic updates, see [Subscriptions, profiles and nodes](./docs/guides/en/subscriptions.md).
+
 ## Other features
 
 | | |
@@ -232,7 +244,7 @@ The local mixed port defaults to `10000` and serves both HTTP and SOCKS. It can 
 | **[Backup, logs and statistics](./docs/guides/en/data.md)** | Import and export settings and subscriptions, and view traffic by profile, node and time. |
 | **[Mainland China features](./docs/guides/en/regions.md)** | Adjust how region names and flags are displayed. This affects the interface only, not profiles or network access. |
 
-See the [user guide](./docs/guides/en/README.md) and [FAQ](./docs/guides/en/faq.md) for details, and [Building from source](./docs/guides/en/build.md) for build steps.
+To learn more about each feature, see the [user guide](./docs/guides/en/README.md). For common problems, see the [FAQ](./docs/guides/en/faq.md). To learn more about building Clash#, see [Building from source](./docs/guides/en/build.md).
 
 ## License
 

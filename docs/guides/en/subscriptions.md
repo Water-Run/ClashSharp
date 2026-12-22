@@ -27,6 +27,20 @@ Set `Atlas` as the active profile, then choose `Singapore 01` in a manual group 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/en/nodes.night.webp"><img src="../../assets/screenshots/en/nodes.png" width="49%" alt="Nodes"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/en/rules.night.webp"><img src="../../assets/screenshots/en/rules.png" width="49%" alt="Rules"></picture>
 </p>
 
+## Strategy groups
+
+Rules decide which strategy group handles a connection, and the group decides which node is used. Rules are matched from top to bottom and matching stops at the first hit, so their order matters as much as their content.
+
+| Type | Who picks the node |
+| :--- | :--- |
+| **Manual selection** | You do. The choice is saved separately for each profile and survives a restart. |
+| **Auto latency test** | The core tests the nodes regularly and uses the one with the lowest latency. |
+| **Failover** | The first available node in the list is used. |
+| **Load balancing** | Connections are spread over several nodes. |
+| **Proxy chain** | Traffic passes through the nodes in the group one after another. |
+
+A latency test measures how long a TCP connection to the node's server takes, waiting up to 3 seconds for each node. It shows only whether the server can be reached. It does not show how fast websites open, let alone the bandwidth. To check whether a website is reachable, use the connection test on Master Control.
+
 ## Retry a failed download
 
 The local server returns HTTP 503 on the first request for `Atlas`. Once it recovers, select **Retry import** on the same entry. The profile appears under Profiles after the download passes validation.
@@ -35,11 +49,35 @@ The local server returns HTTP 503 on the first request for `Atlas`. Once it reco
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/en/import.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/en/import.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/en/import.night.webp"><img src="../../assets/guide/en/import.day.webp" width="100%" alt="Retrying the same subscription after HTTP 503"></picture>
 </p>
 
+The Links page shows why a download failed. Common cases:
+
+| Message | What to do |
+| :--- | :--- |
+| The server denied access | Check the link, the authorization and the expiry date. |
+| The link has expired or does not exist | Get a new link from your provider. |
+| Too many requests | Try again later. A shorter update interval only makes this worse. |
+| The content could not be read as UTF-8 | The link probably returns a web page or another format instead of a Clash / Mihomo profile. |
+| A secure connection could not be established | Check the system clock first. Certificates fail validation when the time is wrong. |
+
+Subscriptions are downloaded through the Windows system proxy first. If the system proxy points to this computer and refuses the connection, Clash# retries directly, so subscriptions can still be updated while the core is stopped. A single subscription can be up to 4 MB.
+
+## Automatic updates and version history
+
+Automatic updates and the update interval are set separately for each subscription. The interval can be 1 to 8760 hours. While the app is running, it checks every 15 minutes whether a subscription is due. After a failed update, it retries after 5 minutes and doubles the wait each time, up to 6 hours.
+
+A new profile is downloaded first and then validated. It replaces the old one only after everything passes, so a failure along the way does not affect the profile in use. Up to 20 versions are kept for each profile. Open the profile history on the Profiles page, compare the node and rule counts, and restore the one you need.
+
+If you do not have a subscription link, import a file, or drag a YAML file onto the Profiles page.
+
+## Moving from another client
+
 When switching from another client, keep a copy of your profiles and subscriptions. Once you have verified the imported profile, exit the previous client and check the port, system proxy and TUN status again. Two clients taking over traffic at once can conflict.
+
+## Everyday use
 
 On each launch, Clash# shows a startup guide summarizing the checks for subscription, transparent proxy service, startup restore and stale proxy settings. It can be turned off under **Settings › Startup**.
 
-The local mixed port defaults to `10000` and serves both HTTP and SOCKS. Programs that do not read the system proxy can use `127.0.0.1:10000` directly. The port can be changed under **Settings › Proxy**.
+The local mixed port defaults to `10000`, serves both HTTP and SOCKS, and can be changed under **Settings › Proxy**. In Standby, or when takeover runs through the system proxy, programs that do not read the system proxy can use `127.0.0.1:10000` directly. The port does not listen while transparent proxy is running, and programs need no setup at all.
 
 Closing the main window minimizes Clash# to the tray by default, and it keeps running. *Safe exit* in the tray menu is the intended way to quit; on exit, the core stops and the system proxy is restored by default.
 
@@ -63,6 +101,10 @@ With tray colors enabled, open Status to check what the icon means.
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/en/connections.night.webp"><img src="../../assets/screenshots/en/connections.png" width="49%" alt="Connections"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/en/about.night.webp"><img src="../../assets/screenshots/en/about.png" width="49%" alt="App information and versions"></picture>
 </p>
+
+To learn more about modes, the system proxy and transparent proxy, see [Proxy modes and recovery](./network.md).
+
+To learn more about traffic, connection and rule-hit records, see [Backups, logs and statistics](./data.md).
 
 ---
 

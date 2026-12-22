@@ -78,6 +78,19 @@
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/ko/preset.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/ko/preset.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/ko/preset.night.webp"><img src="../../assets/guide/ko/preset.day.webp" width="100%" alt="타일 21개가 있는 기술 템플릿 적용"></picture>
 </p>
 
+여섯 가지 기본 제공 템플릿은 다음과 같다.
+
+| 템플릿 | 타일 | 중점 |
+| :--- | :--- | :--- |
+| **기본** | 12 | 실시간 트래픽, 현재 노드, 구독, 인계 상태. |
+| **확장** | 24 | 기본에 누적 트래픽, 공인 IP, 코어 상태, 노드 수와 규칙 수를 더한다. |
+| **간단히** | 6 | 노드, 지연 시간, 프로필, 업로드·다운로드 속도, 구독 사용량. |
+| **기술** | 21 | 코어, 서비스, 프록시 주소와 DNS 타일 6개. 문제를 찾을 때 적합하다. |
+| **일반** | 12 | 연결 상태, 누적 트래픽, 구독, 앱 업데이트. |
+| **모든 타일** | 74 | 전부 표시한다. |
+
+템플릿은 최대 16개까지 저장할 수 있으며, 이름은 1자에서 40자까지이다.
+
 기본 배치에 하나만 더할 수도 있다. `DNS`를 검색해 DNS 모드를 선택하면 개수가 12에서 13으로 바뀐다. **템플릿으로 저장**으로 이 조합에 `Work` 같은 이름을 붙인다. 메인 컨트롤에 적용하려면 편집기 아래의 **저장**을 누른다.
 
 <p align="center">
@@ -98,6 +111,10 @@
 </p>
 
 </details>
+
+트래픽, 연결, 통계 집계 방식에 관한 자세한 내용은 [백업, 로그 및 통계](./data.md)를 참고한다.
+
+모드와 투명 프록시에 관한 자세한 내용은 [프록시 모드와 네트워크 복구](./network.md)를 참고한다.
 
 ---
 

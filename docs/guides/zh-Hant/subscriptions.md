@@ -27,6 +27,20 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hant/nodes.night.webp"><img src="../../assets/screenshots/zh-Hant/nodes.png" width="49%" alt="節點"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hant/rules.night.webp"><img src="../../assets/screenshots/zh-Hant/rules.png" width="49%" alt="規則"></picture>
 </p>
 
+## 策略群組
+
+規則決定一條連線交給哪個策略群組，策略群組決定使用哪個節點。規則由上而下比對，命中第一條後不再繼續，因此順序與內容同樣重要。
+
+| 類型 | 節點由誰決定 |
+| :--- | :--- |
+| **手動選擇** | 由你指定。選擇依設定檔分別儲存，重新啟動後仍然有效。 |
+| **自動測速** | 核心定期測試，使用延遲最低的節點。 |
+| **故障切換** | 依順序使用第一個可用的節點。 |
+| **負載平衡** | 把連線分配到多個節點。 |
+| **鏈式代理** | 流量依序經過組內的各個節點。 |
+
+延遲測試測量的是到節點伺服器的 TCP 連線耗時，單一節點最多等待 3 秒。它只說明伺服器能否連通，不代表開啟網站的速度，更不代表頻寬。需要確認網站能否存取時，使用主控上的「連線測試」。
+
 ## 連結下載失敗時
 
 第一次要求示範訂閱 `Atlas` 時，本機伺服器回傳 HTTP 503。伺服器恢復後，直接在原有項目按 **重試匯入**。下載並驗證成功後，就能在「設定檔」找到它。
@@ -35,11 +49,35 @@
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hant/import.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hant/import.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hant/import.night.webp"><img src="../../assets/guide/zh-Hant/import.day.webp" width="100%" alt="本機訂閱第一次回傳 503，重試匯入成功"></picture>
 </p>
 
+「連結」頁會說明失敗原因。常見的幾種：
+
+| 提示 | 處理 |
+| :--- | :--- |
+| 訂閱伺服器拒絕存取 | 核對連結、授權與訂閱有效期限。 |
+| 訂閱連結已失效或不存在 | 向訂閱提供者取得新連結。 |
+| 訂閱請求過於頻繁 | 稍後再試。縮短更新間隔只會讓情況更糟。 |
+| 無法以 UTF-8 讀取 | 連結傳回的多半不是 Clash／Mihomo 設定檔，而是網頁或其他格式。 |
+| 無法建立安全連線 | 先檢查系統時間。時間錯誤會使憑證驗證失敗。 |
+
+下載訂閱時先使用 Windows 系統代理。若系統代理指向本機且拒絕連線，則改為直連重試，所以核心未執行時仍可更新訂閱。單一訂閱的上限為 4 MB。
+
+## 自動更新與歷史版本
+
+每個訂閱單獨設定「自動更新」與「更新間隔」，間隔可為 1 到 8760 小時。應用程式執行期間，每 15 分鐘檢查一次有無到期的訂閱。更新失敗後，從 5 分鐘開始重試，每次間隔加倍，最長 6 小時。
+
+新設定檔先下載，再驗證，全部通過後才取代舊設定檔。中途失敗時，正在使用的設定檔不受影響。每個設定檔最多保留 20 個歷史版本，可在「設定檔」頁開啟設定檔歷史，依節點數與規則數辨認後還原。
+
+沒有訂閱連結時，可從檔案匯入，或把 YAML 檔案直接拖入「設定檔」頁。
+
+## 從其他用戶端移轉
+
 從其他用戶端移轉時，先保留原有設定檔與訂閱。確認新設定檔可用後，結束原用戶端，再次檢查連接埠、系統代理與 TUN 狀態。兩套用戶端同時接管網路可能造成衝突。
+
+## 日常使用
 
 Clash# 每次啟動時顯示啟動導引，彙總訂閱、透明代理服務、啟動還原與代理殘留的檢查結果。該提示可在 **設定 › 啟動時** 中關閉。
 
-本地混合埠預設為 `10000`，HTTP 與 SOCKS 共用。不讀取系統代理的程式可直接使用 `127.0.0.1:10000`。埠可在 **設定 › 代理** 中修改。
+本機混合連接埠預設為 `10000`，HTTP 與 SOCKS 共用，可在 **設定 › 代理** 中修改。核心處於待命，或以系統代理方式接管時，不讀取系統代理的程式可直接使用 `127.0.0.1:10000`。透明代理執行時該連接埠不監聽，程式無須任何設定。
 
 關閉主視窗時，Clash# 預設最小化到托盤並繼續執行。結束應使用托盤選單中的「安全結束」；結束時預設停止核心並還原系統代理。
 
@@ -63,6 +101,10 @@ Clash# 每次啟動時顯示啟動導引，彙總訂閱、透明代理服務、�
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hant/connections.night.webp"><img src="../../assets/screenshots/zh-Hant/connections.png" width="49%" alt="連線"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hant/about.night.webp"><img src="../../assets/screenshots/zh-Hant/about.png" width="49%" alt="應用程式資訊與版本"></picture>
 </p>
+
+深入了解模式、系統代理與透明代理，請參閱 [接管模式與網路復原](./network.md)。
+
+深入了解流量、連線與規則命中記錄，請參閱 [備份、記錄與統計](./data.md)。
 
 ---
 

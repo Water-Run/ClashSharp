@@ -12,7 +12,11 @@ dotnet build   ClashSharp/ClashSharp.slnx -c Release -p:Platform=x64 --no-restor
 dotnet test    ClashSharp/ClashSharp.Tests/ClashSharp.Tests.csproj -c Release -p:Platform=x64 --no-build
 ```
 
+`--locked-mode`는 종속성이 저장소의 잠금 파일과 정확히 일치할 것을 요구한다. 다르면 오류를 내며 스스로 업데이트하지 않는다. 솔루션은 x64만 대상으로 하므로 빌드와 테스트에 모두 `-p:Platform=x64`를 지정한다.
+
 설치 패키지 빌드 절차는 [Installer/README.md](../../../ClashSharp/Installer/README.md)(중국어)에 있다.
+
+개발용 설치 패키지는 `ClashSharp/Installer/build.ps1 -Development`로 만든다. 현재 사용자의 인증서 저장소에 개발용 서명 인증서를 만들기 때문에 CI나 격리된 빌드 컴퓨터에서 실행하는 것이 좋다. 결과물에는 `Development-Unsigned`가 표시되며, 테스트용이므로 정식 버전으로 배포해서는 안 된다.
 
 <details>
 <summary><b>저장소 구성</b></summary>
@@ -31,6 +35,10 @@ dotnet test    ClashSharp/ClashSharp.Tests/ClashSharp.Tests.csproj -c Release -p
 </details>
 
 코딩 규칙은 [CodingStyle.md](../../../CodingStyle.md)에 있다.
+
+개발에 참여하고 변경 사항을 제출하는 방법에 관한 자세한 내용은 [CONTRIBUTING.md](../../../CONTRIBUTING.md)를 참고한다.
+
+정식 릴리스 절차에 관한 자세한 내용은 [릴리스 절차](../release.md)(중국어)를 참고한다.
 
 ---
 

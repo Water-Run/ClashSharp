@@ -35,9 +35,24 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hant/installer.night.webp"><img src="../../assets/screenshots/zh-Hant/installer.png" width="100%" alt="首次安裝"></picture>
 </p>
 
+## 安裝程式做了什麼
+
+| 組成 | 位置與範圍 |
+| :--- | :--- |
+| **Clash# 應用程式** | 以 MSIX 套件安裝給目前的 Windows 帳戶，由 Windows 管理。 |
+| **Mihomo 服務** | 安裝到整臺電腦，供透明代理使用。可在安裝選項中取消，此時只能以系統代理方式接管。 |
+| **套件憑證** | 放入「受信任的人」。不會寫入受信任的根憑證授權單位。 |
+| **捷徑與啟動項目** | 桌面捷徑、登入時啟動與登入時還原代理，均為可選項。 |
+
+服務在同一時間只供一個 Windows 帳戶使用。電腦上另有帳戶安裝過 Clash# 時，可在安裝程式中把服務切換到目前的帳戶。原帳戶的應用程式與設定檔會保留，但不能繼續使用該服務。
+
 </details>
 
 ## 獨立的安裝管理器
+
+安裝、修復與解除安裝都會記錄進度。斷電或強制關機後，用同一個安裝程式重新開啟，它會先核對目前狀態，再提供「繼續」。在此之前，Clash# 不會啟動核心與透明代理。
+
+安裝程式不會降級。本機版本比安裝套件新時，只能解除安裝，或改用同版本及更新的安裝套件修復。
 
 請保留完整的解壓縮目錄。結束應用程式後，再次執行 `Setup.exe` 即可修復或解除安裝。更新時請執行新版目錄內的安裝程式。如果操作中斷，請重新執行原安裝程式並依提示繼續。
 
@@ -55,6 +70,8 @@
 
 **解除安裝前**，請先在 **設定 › 資料** 匯出要保留的內容，並從系統匣安全結束。預設會移除安裝程式加入且不再使用的憑證。若關閉「解除安裝時移除 Clash# 安裝的憑證」，Windows 會繼續信任這些憑證，重新安裝時視為既有憑證。
 
+在 **設定 › Windows 整合** 中套用過的 WSL、終端機與 Microsoft Store 修正也應先行還原。無法確認已還原時，安裝程式會停止解除安裝，避免留下指向已不存在的代理的環境變數。
+
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hant/maintenance.night.webp"><img src="../../assets/screenshots/zh-Hant/maintenance.png" width="100%" alt="維護與憑證移除選項"></picture>
 </p>
@@ -67,6 +84,10 @@
 
 > [!WARNING]
 > 解除安裝應透過 `Setup.exe` 進行。僅在 Windows 的「設定 › 應用程式」中移除時，Mihomo 服務等電腦層級資源不會同步清理。
+
+深入了解如何核對下載來源與憑證指紋，請參閱 [安全說明](../../../SECURITY.md#verifying-a-download)。
+
+深入了解首次啟動之後如何新增訂閱，請參閱 [訂閱、設定檔與節點](./subscriptions.md)。
 
 ---
 

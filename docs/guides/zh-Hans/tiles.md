@@ -34,7 +34,7 @@
 
 ## 从读数进入详情
 
-单击“订阅用量”，可以查看已用流量、总额和余量，再从详情进入“链接”。 例如，速率和本次运行流量通往“统计数据”，活动连接通往“连接”，DNS 模式通往“配置”。
+单击“订阅用量”，可以查看已用流量、总额和余量，再从详情进入“链接”。各磁贴通往对应的页面，例如，速率和本次运行流量通往“统计数据”，活动连接通往“连接”，DNS 模式通往“配置”。
 
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hans/detail.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hans/detail.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hans/detail.night.webp"><img src="../../assets/guide/zh-Hans/detail.day.webp" width="100%" alt="从订阅用量详情打开链接页"></picture>
@@ -78,6 +78,19 @@
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hans/preset.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hans/preset.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hans/preset.night.webp"><img src="../../assets/guide/zh-Hans/preset.day.webp" width="100%" alt="切换到含 21 块磁贴的技术向模板"></picture>
 </p>
 
+六种内置模板的取舍如下：
+
+| 模板 | 磁贴 | 侧重 |
+| :--- | :--- | :--- |
+| **缺省** | 12 | 实时流量、当前节点、订阅与接管状态。 |
+| **较多** | 24 | 在缺省之上增加累计流量、公网 IP、内核状态、节点与规则数量。 |
+| **极简** | 6 | 节点、延迟、配置、上下行速率与订阅用量。 |
+| **技术向** | 21 | 内核、服务、代理地址与六块 DNS 磁贴。适合排查问题。 |
+| **广泛大众** | 12 | 连接状态、累计流量、订阅与应用更新。 |
+| **全部磁贴** | 74 | 全部显示。 |
+
+模板最多保存 16 个，名称为 1 到 40 个字符。
+
 也可以只加一项。回到缺省布局，搜索 `DNS`，勾选“DNS 模式”，计数随即从 12 变成 13。“保存为模板”可以给这组选择取名，例如 `Work`。要把当前选择用到主控，再点编辑器底部的“保存”。
 
 <p align="center">
@@ -100,6 +113,10 @@
 </p>
 
 </details>
+
+了解更多有关流量、连接与统计口径的内容，参阅 [备份、日志与统计](./data.md)。
+
+了解更多有关模式与透明代理的内容，参阅 [接管模式与网络恢复](./network.md)。
 
 ---
 

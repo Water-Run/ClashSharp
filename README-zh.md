@@ -55,6 +55,8 @@ Clash# 是 Windows 原生的。这不止是技术上使用 C#、.NET 10 与 WinU
 
 界面语言共八种，切换后立即生效。波斯语的页面、对话框与托盘菜单为从右到左布局。
 
+了解更多有关主题、语言与单位的内容，参阅 [外观与语言](./docs/guides/zh-Hans/appearance.md)。
+
 ### 磁贴
 
 主控的磁贴分为信息、操作与开关三类。默认显示 12 块，共 74 块可选，譬如实时速率、当前节点、订阅用量、系统代理状态与 DNS 模式。
@@ -76,6 +78,8 @@ Clash# 是 Windows 原生的。这不止是技术上使用 C#、.NET 10 与 WinU
 <p align="center">
 <a href="./docs/guides/zh-Hans/tiles.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/zh-Hans/add.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/zh-Hans/add.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/zh-Hans/add.night.webp"><img src="./docs/assets/guide/zh-Hans/add.day.webp" width="100%" alt="在“编辑磁贴”中勾选 DNS 模式，保存后它就出现在主控。"></picture></a>
 </p>
+
+了解更多有关磁贴与布局模板的内容，参阅 [主控磁贴](./docs/guides/zh-Hans/tiles.md)。
 
 ### 通知区域
 
@@ -112,6 +116,8 @@ Clash# 是 Windows 原生的。这不止是技术上使用 C#、.NET 10 与 WinU
 | **仅重要** | 内核意外停止、透明代理服务不可用、接管失败、启动检查需要处理，以及当前订阅到期或流量用尽。 |
 | **默认** | 另包括模式变化、配置与节点选择、导入或更新失败、触发器消息，以及当前订阅三天内到期或流量已用 90%。 |
 | **详细** | 另包括导入、更新、导出与保存设置成功。 |
+
+了解更多有关托盘与通知级别的内容，参阅 [通知与系统托盘](./docs/guides/zh-Hans/desktop.md)。
 
 ## 网络接管
 
@@ -174,6 +180,8 @@ Clash# 的模式以其对网络的作用命名，与常见名称的对应如下�
 
 透明代理开启时，终端与 WSL 无需修正。
 
+了解更多有关系统代理、透明代理与恢复过程的内容，参阅 [接管模式与网络恢复](./docs/guides/zh-Hans/network.md)。
+
 ### 使用的 Windows 机制
 
 | 机制 | 用途 |
@@ -208,6 +216,8 @@ Clash# 的模式以其对网络的作用命名，与常见名称的对应如下�
 > [!WARNING]
 > 卸载应通过 `Setup.exe` 进行。仅在 Windows 的“设置 › 应用”中移除时，Mihomo 服务等机器级资源会遗留。
 
+了解更多有关安装、更新与卸载的内容，参阅 [安装、更新与卸载](./docs/guides/zh-Hans/installer.md)。
+
 ## 快速上手
 
 使用 Clash# 需要一个 Clash 订阅。
@@ -223,6 +233,8 @@ Clash# 的模式以其对网络的作用命名，与常见名称的对应如下�
 
 本地混合端口默认为 `10000`，HTTP 与 SOCKS 共用，可在 **设置 › 代理** 中修改。
 
+了解更多有关订阅、策略组与自动更新的内容，参阅 [订阅、配置与节点](./docs/guides/zh-Hans/subscriptions.md)。
+
 ## 其他功能
 
 | | |
@@ -232,7 +244,7 @@ Clash# 的模式以其对网络的作用命名，与常见名称的对应如下�
 | **[备份、日志与统计](./docs/guides/zh-Hans/data.md)** | 导入与导出设置和订阅，按配置、节点与时间查看流量统计。 |
 | **[中国大陆特色功能](./docs/guides/zh-Hans/regions.md)** | 调整地区名称与旗帜的显示。仅作用于界面，不修改配置，也不影响网络访问。 |
 
-详细说明见[使用指南](./docs/guides/zh-Hans/README.md)与[常见问题](./docs/guides/zh-Hans/faq.md)，编译步骤见[从源码构建](./docs/guides/zh-Hans/build.md)。
+了解更多有关各项功能的内容，参阅 [使用指南](./docs/guides/zh-Hans/README.md)。遇到问题时，参阅 [常见问题](./docs/guides/zh-Hans/faq.md)。了解更多有关编译的内容，参阅 [从源码构建](./docs/guides/zh-Hans/build.md)。
 
 ## 许可
 

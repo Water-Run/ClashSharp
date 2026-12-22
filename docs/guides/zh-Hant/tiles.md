@@ -78,6 +78,19 @@
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hant/preset.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hant/preset.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hant/preset.night.webp"><img src="../../assets/guide/zh-Hant/preset.day.webp" width="100%" alt="套用包含 21 塊磁貼的技術向範本"></picture>
 </p>
 
+六種內建範本的取捨如下：
+
+| 範本 | 磁貼 | 側重 |
+| :--- | :--- | :--- |
+| **預設** | 12 | 即時流量、目前節點、訂閱與接管狀態。 |
+| **較多** | 24 | 在預設之上增加累計流量、公網 IP、核心狀態、節點與規則數量。 |
+| **精簡** | 6 | 節點、延遲、設定檔、上下行速率與訂閱用量。 |
+| **技術向** | 21 | 核心、服務、代理位址與六塊 DNS 磁貼。適合排查問題。 |
+| **一般使用** | 12 | 連線狀態、累計流量、訂閱與應用程式更新。 |
+| **所有磁貼** | 74 | 全部顯示。 |
+
+範本最多儲存 16 個，名稱為 1 到 40 個字元。
+
 也可以只新增一項。回到預設版面配置，搜尋 `DNS`，勾選「DNS 模式」，計數便會從 12 變成 13。「儲存為範本」可為這組選擇命名，例如 `Work`。要套用到主控，再按編輯器下方的「儲存」。
 
 <p align="center">
@@ -100,6 +113,10 @@
 </p>
 
 </details>
+
+深入了解流量、連線與統計方式，請參閱 [備份、記錄與統計](./data.md)。
+
+深入了解模式與透明代理，請參閱 [接管模式與網路復原](./network.md)。
 
 ---
 

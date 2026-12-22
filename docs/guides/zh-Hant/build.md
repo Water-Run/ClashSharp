@@ -12,7 +12,11 @@ dotnet build   ClashSharp/ClashSharp.slnx -c Release -p:Platform=x64 --no-restor
 dotnet test    ClashSharp/ClashSharp.Tests/ClashSharp.Tests.csproj -c Release -p:Platform=x64 --no-build
 ```
 
+`--locked-mode` 要求相依套件與儲存庫中的鎖定檔完全一致，有出入即報錯，不會自行更新。方案只面向 x64，建置與測試都要帶上 `-p:Platform=x64`。
+
 安裝包的構建說明見 [Installer/README.md](../../../ClashSharp/Installer/README.md)。
+
+開發用的安裝套件由 `ClashSharp/Installer/build.ps1 -Development` 產生。它會在目前使用者的憑證存放區中建立開發簽署憑證，建議在 CI 或隔離的建置機上執行。產物標有 `Development-Unsigned`，僅供測試，不能當作正式版本散布。
 
 <details>
 <summary><b>倉庫結構</b></summary>
@@ -31,6 +35,10 @@ dotnet test    ClashSharp/ClashSharp.Tests/ClashSharp.Tests.csproj -c Release -p
 </details>
 
 編碼約定見 [CodingStyle.md](../../../CodingStyle.md)。
+
+深入了解如何參與開發與提交變更，請參閱 [CONTRIBUTING.md](../../../CONTRIBUTING.md)。
+
+深入了解正式發布流程，請參閱 [正式發布流程](../release.md)（簡體中文）。
 
 ---
 

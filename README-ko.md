@@ -55,6 +55,8 @@ Clash#는 Windows 네이티브 앱이다. C#, .NET 10, WinUI 3로 개발하고 F
 
 인터페이스 언어는 여덟 가지이며 바꾸면 바로 적용된다. 페르시아어에서는 페이지, 대화 상자, 트레이 메뉴가 오른쪽에서 왼쪽으로 배치된다.
 
+테마, 언어, 단위에 관한 자세한 내용은 [모양과 언어](./docs/guides/ko/appearance.md)를 참고한다.
+
 ### 타일
 
 메인 컨트롤의 타일은 정보, 동작, 스위치의 세 종류이다. 74개 가운데 12개가 기본으로 표시되며, 실시간 속도, 현재 노드, 구독 사용량, 시스템 프록시 상태, DNS 모드 등이 있다.
@@ -76,6 +78,8 @@ Clash#는 Windows 네이티브 앱이다. C#, .NET 10, WinUI 3로 개발하고 F
 <p align="center">
 <a href="./docs/guides/ko/tiles.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/ko/add.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/ko/add.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/ko/add.night.webp"><img src="./docs/assets/guide/ko/add.day.webp" width="100%" alt="타일 편집에서 DNS 모드를 선택하고 저장하면 메인 컨트롤에 추가된다."></picture></a>
 </p>
+
+타일과 배치 템플릿에 관한 자세한 내용은 [메인 컨트롤 타일](./docs/guides/ko/tiles.md)을 참고한다.
 
 ### 알림 영역
 
@@ -112,6 +116,8 @@ Clash#는 Windows 네이티브 앱이다. C#, .NET 10, WinUI 3로 개발하고 F
 | **중대한 문제만** | 코어의 예기치 않은 중지, 투명 프록시 서비스 사용 불가, 인계 실패, 조치가 필요한 시작 점검, 현재 구독의 만료 또는 데이터 소진. |
 | **기본** | 추가로 모드 변경, 프로필과 노드 선택, 가져오기·업데이트 실패, 트리거 메시지, 3일 안에 만료되거나 데이터를 90% 사용한 현재 구독. |
 | **더 많이** | 추가로 가져오기·업데이트·내보내기·설정 저장 성공. |
+
+트레이와 알림 단계에 관한 자세한 내용은 [알림과 시스템 트레이](./docs/guides/ko/desktop.md)를 참고한다.
 
 ## 네트워크 인계
 
@@ -174,6 +180,8 @@ Clash#가 기록한 값이 그대로 남아 있는 항목만 복원한다. 그�
 
 투명 프록시가 켜져 있으면 터미널과 WSL은 보정할 필요가 없다.
 
+시스템 프록시, 투명 프록시, 복구 과정에 관한 자세한 내용은 [프록시 모드와 네트워크 복구](./docs/guides/ko/network.md)를 참고한다.
+
 ### 사용하는 Windows 메커니즘
 
 | 메커니즘 | 용도 |
@@ -208,6 +216,8 @@ Windows 11 x64 또는 데스크톱 환경이 포함된 Windows Server 2025가 �
 > [!WARNING]
 > 제거는 `Setup.exe`로 해야 한다. Windows의 ‘설정 › 앱’에서만 제거하면 Mihomo 서비스 등 컴퓨터 수준의 리소스가 남는다.
 
+설치, 업데이트, 제거에 관한 자세한 내용은 [설치, 업데이트 및 제거](./docs/guides/ko/installer.md)를 참고한다.
+
 ## 시작하기
 
 Clash#를 사용하려면 Clash 구독이 필요하다.
@@ -223,6 +233,8 @@ Clash#를 사용하려면 Clash 구독이 필요하다.
 
 로컬 혼합 포트의 기본값은 `10000`이며 HTTP와 SOCKS가 함께 사용한다. **설정 › 프록시**에서 바꿀 수 있다.
 
+구독, 정책 그룹, 자동 업데이트에 관한 자세한 내용은 [구독, 프로필 및 노드](./docs/guides/ko/subscriptions.md)를 참고한다.
+
 ## 기타 기능
 
 | | |
@@ -232,7 +244,7 @@ Clash#를 사용하려면 Clash 구독이 필요하다.
 | **[백업, 로그, 통계](./docs/guides/ko/data.md)** | 설정과 구독을 가져오고 내보내며, 프로필, 노드, 시간별 트래픽 통계를 확인한다. |
 | **[중국 본토 특화 기능](./docs/guides/ko/regions.md)** | 지역 이름과 깃발의 표시를 조정한다. 인터페이스에만 적용되며 프로필과 네트워크 접근에는 영향을 주지 않는다. |
 
-자세한 설명은 [사용 안내서](./docs/guides/ko/README.md)와 [자주 묻는 질문](./docs/guides/ko/faq.md)에, 빌드 절차는 [소스에서 빌드](./docs/guides/ko/build.md)에 있다.
+각 기능에 관한 자세한 내용은 [사용 안내서](./docs/guides/ko/README.md)를, 문제가 생겼을 때는 [자주 묻는 질문](./docs/guides/ko/faq.md)을, 빌드에 관한 자세한 내용은 [소스에서 빌드](./docs/guides/ko/build.md)를 참고한다.
 
 ## 라이선스
 

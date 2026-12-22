@@ -12,7 +12,9 @@ Optional display conventions for people who use Clash# in mainland China, found 
 | **Flag replacement and text completion only** | Region names also follow the convention, for example "China Hong Kong", "China Macau" and "China Taiwan". |
 | **Flag replacement, text completion, and keyword filtering** | A short list of sensitive Chinese terms is also masked in displayed text. |
 
-The default is flag replacement and text completion, and **Disabled** turns everything off. A separate switch, *Mask marked URLs in displayed text*, also masks addresses on a built-in list; it is off by default.
+The default is decided during installation. Setup reads the country or region set in Windows: for mainland China it chooses **Flag replacement and text completion only**, and elsewhere **Disabled**. It is also Disabled if you choose not to follow the Windows regional settings in the installation options. You can change it here at any time.
+
+A separate switch, *Mask marked URLs in displayed text*, also masks addresses on a built-in list. It is off by default. Masked addresses can still be visited normally.
 
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/en/region.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/en/region.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/en/region.night.webp"><img src="../../assets/guide/en/region.day.webp" width="100%" alt="Choosing how region names and flags appear"></picture>
@@ -21,6 +23,21 @@ The default is flag replacement and text completion, and **Disabled** turns ever
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/en/settings-china.night.webp"><img src="../../assets/screenshots/en/settings-china.png" width="100%" alt="Mainland China feature settings"></picture>
 </p>
+
+## Display and data
+
+These features work on the text about to be displayed, not on the stored data. This has several results:
+
+- Search matches the original text. Even when the interface shows "China Hong Kong", you can find a node by the name used in the profile.
+- Copying and exporting give you the original text, ready for use in other clients.
+- Logs keep the original text, so troubleshooting is not affected.
+- When you turn the features off, the interface returns to what it was. There is no data to restore.
+
+If a node name or flag differs from what your provider supplies, check this setting before suspecting the subscription.
+
+To learn more about interface languages and themes, see [Appearance and languages](./appearance.md).
+
+To learn more about mismatched region names and similar questions, see the [FAQ](./faq.md).
 
 ---
 

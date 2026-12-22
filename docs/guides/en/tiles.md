@@ -78,6 +78,19 @@ Choose **Technical** and save. The dashboard now has 21 tiles. Scroll to see the
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/en/preset.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/en/preset.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/en/preset.night.webp"><img src="../../assets/guide/en/preset.day.webp" width="100%" alt="Applying the 21-tile Technical preset"></picture>
 </p>
 
+The six built-in templates compare as follows:
+
+| Template | Tiles | Focus |
+| :--- | :--- | :--- |
+| **Default** | 12 | Live traffic, current node, subscription and takeover state. |
+| **Extended** | 24 | Adds total traffic, public IP, core status, and node and rule counts to the default. |
+| **Minimal** | 6 | Node, latency, profile, upload and download rates, and subscription usage. |
+| **Technical** | 21 | Core, service, proxy address and six DNS tiles. Suited to troubleshooting. |
+| **General** | 12 | Connection state, total traffic, subscription and app updates. |
+| **All tiles** | 74 | Everything. |
+
+You can save up to 16 templates, with names of 1 to 40 characters.
+
 To add one tile to the default layout, search for `DNS` and select DNS mode. The count changes from 12 to 13. Use **Save as template** to name this selection, here `Work`. To apply the selection to the dashboard, click **Save** at the bottom of the editor.
 
 <p align="center">
@@ -100,6 +113,10 @@ This view joins consecutive sections of the layout. Rates, memory use and traffi
 </p>
 
 </details>
+
+To learn more about traffic, connections and how statistics are counted, see [Backups, logs and statistics](./data.md).
+
+To learn more about modes and transparent proxy, see [Proxy modes and recovery](./network.md).
 
 ---
 

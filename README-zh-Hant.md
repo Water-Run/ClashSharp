@@ -55,6 +55,8 @@ Clash# 是 Windows 原生的。這不止是技術上使用 C#、.NET 10 與 WinU
 
 介面語言共八種，切換後立即生效。波斯語的頁面、對話方塊與系統匣選單為由右至左佈局。
 
+深入了解佈景主題、語言與單位，請參閱 [外觀與語言](./docs/guides/zh-Hant/appearance.md)。
+
 ### 磁貼
 
 主控的磁貼分為資訊、操作與開關三類。預設顯示 12 塊，共 74 塊可選，譬如即時速率、目前節點、訂閱用量、系統代理狀態與 DNS 模式。
@@ -76,6 +78,8 @@ Clash# 是 Windows 原生的。這不止是技術上使用 C#、.NET 10 與 WinU
 <p align="center">
 <a href="./docs/guides/zh-Hant/tiles.md"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/zh-Hant/add.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/guide/zh-Hant/add.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/guide/zh-Hant/add.night.webp"><img src="./docs/assets/guide/zh-Hant/add.day.webp" width="100%" alt="在「編輯磁貼」勾選 DNS 模式，儲存後就會出現在主控。"></picture></a>
 </p>
+
+深入了解磁貼與版面配置範本，請參閱 [主控磁貼](./docs/guides/zh-Hant/tiles.md)。
 
 ### 通知區域
 
@@ -112,6 +116,8 @@ Clash# 是 Windows 原生的。這不止是技術上使用 C#、.NET 10 與 WinU
 | **僅重要** | 核心意外停止、透明代理服務無法使用、接管失敗、啟動檢查需要處理，以及目前訂閱到期或流量用盡。 |
 | **預設** | 另包括模式變更、設定檔與節點選擇、匯入或更新失敗、觸發器訊息，以及目前訂閱三天內到期或流量已用 90%。 |
 | **詳細** | 另包括匯入、更新、匯出與儲存設定成功。 |
+
+深入了解系統匣與通知級別，請參閱 [通知與系統匣](./docs/guides/zh-Hant/desktop.md)。
 
 ## 網路接管
 
@@ -174,6 +180,8 @@ Clash# 的模式以其對網路的作用命名，與常見名稱的對應如下�
 
 透明代理開啟時，終端機與 WSL 無須修正。
 
+深入了解系統代理、透明代理與復原過程，請參閱 [接管模式與網路復原](./docs/guides/zh-Hant/network.md)。
+
 ### 使用的 Windows 機制
 
 | 機制 | 用途 |
@@ -208,6 +216,8 @@ Clash# 的模式以其對網路的作用命名，與常見名稱的對應如下�
 > [!WARNING]
 > 解除安裝應透過 `Setup.exe` 進行。僅在 Windows 的「設定 › 應用程式」中移除時，Mihomo 服務等電腦層級資源會遺留。
 
+深入了解安裝、更新與解除安裝，請參閱 [安裝、更新與解除安裝](./docs/guides/zh-Hant/installer.md)。
+
 ## 快速上手
 
 使用 Clash# 需要一個 Clash 訂閱。
@@ -223,6 +233,8 @@ Clash# 的模式以其對網路的作用命名，與常見名稱的對應如下�
 
 本機混合連接埠預設為 `10000`，HTTP 與 SOCKS 共用，可在 **設定 › 代理** 中修改。
 
+深入了解訂閱、策略群組與自動更新，請參閱 [訂閱、設定檔與節點](./docs/guides/zh-Hant/subscriptions.md)。
+
 ## 其他功能
 
 | | |
@@ -232,7 +244,7 @@ Clash# 的模式以其對網路的作用命名，與常見名稱的對應如下�
 | **[備份、日誌與統計](./docs/guides/zh-Hant/data.md)** | 匯入與匯出設定和訂閱，按設定檔、節點與時間查看流量統計。 |
 | **[中國大陸特色功能](./docs/guides/zh-Hant/regions.md)** | 調整地區名稱與旗幟的顯示。僅作用於介面，不修改設定檔，也不影響網路存取。 |
 
-詳細說明見[使用指南](./docs/guides/zh-Hant/README.md)與[常見問題](./docs/guides/zh-Hant/faq.md)，編譯步驟見[從原始碼構建](./docs/guides/zh-Hant/build.md)。
+深入了解各項功能，請參閱 [使用指南](./docs/guides/zh-Hant/README.md)。遇到問題時，請參閱 [常見問題](./docs/guides/zh-Hant/faq.md)。深入了解編譯方式，請參閱 [從原始碼構建](./docs/guides/zh-Hant/build.md)。
 
 ## 許可
 

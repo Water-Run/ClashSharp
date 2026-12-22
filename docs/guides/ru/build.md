@@ -12,7 +12,11 @@ dotnet build   ClashSharp/ClashSharp.slnx -c Release -p:Platform=x64 --no-restor
 dotnet test    ClashSharp/ClashSharp.Tests/ClashSharp.Tests.csproj -c Release -p:Platform=x64 --no-build
 ```
 
+Ключ `--locked-mode` требует, чтобы зависимости точно совпадали с файлами блокировки в репозитории. Любое расхождение вызывает ошибку, и ничего не обновляется само. Решение рассчитано только на x64, поэтому при сборке и тестировании указывайте `-p:Platform=x64`.
+
 Сборка пакета установщика описана в [Installer/README.md](../../../ClashSharp/Installer/README.md) (на китайском языке).
+
+Установщик для разработки создаёт команда `ClashSharp/Installer/build.ps1 -Development`. Она создаёт сертификат подписи для разработки в хранилище текущего пользователя, поэтому запускайте её в CI или на изолированном компьютере. Результат помечен как `Development-Unsigned`. Он предназначен только для тестирования, и распространять его как выпуск нельзя.
 
 <details>
 <summary><b>Структура репозитория</b></summary>
@@ -31,6 +35,10 @@ dotnet test    ClashSharp/ClashSharp.Tests/ClashSharp.Tests.csproj -c Release -p
 </details>
 
 Соглашения о коде описаны в [CodingStyle.md](../../../CodingStyle.md).
+
+Подробнее об участии в разработке и отправке изменений см. в [CONTRIBUTING.md](../../../CONTRIBUTING.md).
+
+Подробнее о подготовке выпуска см. в [описании процесса](../release.md) (на китайском языке).
 
 ---
 

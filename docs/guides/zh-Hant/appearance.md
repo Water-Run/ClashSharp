@@ -18,12 +18,34 @@
 
 ## 八種語言
 
+深淺色與主題色分別設定，互不影響。選擇跟隨系統時，Clash# 隨 Windows 中的變更一同變化。
+
 介面文字即時切換語言，色彩名稱等少數由 Windows 提供的文字在下次啟動後跟隨；波斯語會把頁面、對話方塊和系統匣選單鏡像為由右至左。
 
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/zh-Hans/master-dark.png"><img src="../../assets/screenshots/zh-Hans/master.png" width="24%" alt="简体中文"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/zh-Hant/master-dark.png"><img src="../../assets/screenshots/zh-Hant/master.png" width="24%" alt="繁體中文"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/en/master-dark.png"><img src="../../assets/screenshots/en/master.png" width="24%" alt="English"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/ru/master-dark.png"><img src="../../assets/screenshots/ru/master.png" width="24%" alt="Русский"></picture><br>
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/fr/master.night.webp"><img src="../../assets/screenshots/fr/master.png" width="24%" alt="Français"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/de/master.night.webp"><img src="../../assets/screenshots/de/master.png" width="24%" alt="Deutsch"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/fa/master-dark.png"><img src="../../assets/screenshots/fa/master.png" width="24%" alt="فارسی"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/ko/master-dark.png"><img src="../../assets/screenshots/ko/master.png" width="24%" alt="한국어"></picture>
 </p>
+
+首次啟動時依 Windows 的顯示語言選擇，之後可在 **設定 › 基礎** 中指定。八種語言為简体中文、繁體中文、English、Русский、Français、Deutsch、فارسی 與 한국어。
+
+## 單位與格式
+
+同一個數字，換一種單位就是另一個數字。**設定 › 單位與格式** 決定用哪一種顯示：
+
+| 設定 | 可選項 |
+| :--- | :--- |
+| **容量單位** | KB · 1024 進制（預設）、KB · 1000 進制、KiB · 1024 進制 |
+| **速率單位** | 位元組/秒（B/s，預設）、位元/秒（bit/s） |
+| **時間格式** | 跟隨系統（預設）、12 小時制、24 小時制 |
+
+訂閱服務商、電信業者與 Windows 使用的進制不一定相同。核對用量時若總有百分之幾的出入，先對照容量單位。寬頻標示的速率通常以位元計，是位元組數的 8 倍。
+
+這些設定只改變顯示，不改變已記錄的資料。日期、數字與時區遵循 Windows 的地區設定。
+
+深入了解磁貼版面配置，請參閱 [主控磁貼](./tiles.md)。
+
+深入了解地區名稱與旗幟的顯示，請參閱 [中國大陸特色功能](./regions.md)。
 
 ---
 

@@ -27,6 +27,20 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hans/nodes.night.webp"><img src="../../assets/screenshots/zh-Hans/nodes.png" width="49%" alt="节点"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hans/rules.night.webp"><img src="../../assets/screenshots/zh-Hans/rules.png" width="49%" alt="规则"></picture>
 </p>
 
+## 策略组
+
+规则决定一条连接交给哪个策略组，策略组决定使用哪个节点。规则自上而下匹配，命中第一条后不再继续，因此顺序与内容同样重要。
+
+| 类型 | 节点由谁决定 |
+| :--- | :--- |
+| **手动选择** | 由你指定。选择按配置分别保存，重启后仍然有效。 |
+| **自动测速** | 内核定期测试，使用延迟最低的节点。 |
+| **故障切换** | 按顺序使用第一个可用的节点。 |
+| **负载均衡** | 把连接分配到多个节点。 |
+| **链式代理** | 流量依次经过组内的各个节点。 |
+
+延迟测试测量的是到节点服务器的 TCP 连接耗时，单个节点最多等待 3 秒。它只说明服务器能否连通，不代表打开网站的速度，更不代表带宽。需要确认网站能否访问时，使用主控上的“连接测试”。
+
 ## 链接下载失败时
 
 演示订阅 `Atlas` 第一次请求收到 HTTP 503。等本地服务器恢复后，直接在原条目上点 **重试导入**。下载并校验成功后，在“配置”中就能找到它。
@@ -35,11 +49,35 @@
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hans/import.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hans/import.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hans/import.night.webp"><img src="../../assets/guide/zh-Hans/import.day.webp" width="100%" alt="本地订阅首次返回 503，重试导入成功"></picture>
 </p>
 
+“链接”页会给出失败原因。常见的几种：
+
+| 提示 | 处理 |
+| :--- | :--- |
+| 订阅服务器拒绝访问 | 核对链接、授权与订阅有效期。 |
+| 订阅链接已失效或不存在 | 从订阅提供方获取新链接。 |
+| 订阅请求过于频繁 | 稍后再试。缩短更新间隔只会让情况更糟。 |
+| 无法按 UTF-8 读取 | 链接返回的多半不是 Clash／Mihomo 配置，而是网页或其他格式。 |
+| 无法建立安全连接 | 先检查系统时间。时间错误会使证书校验失败。 |
+
+下载订阅时先使用 Windows 系统代理。若系统代理指向本机且拒绝连接，则改为直连重试，所以内核未运行时仍可更新订阅。单个订阅的上限为 4 MB。
+
+## 自动更新与历史版本
+
+每个订阅单独设置“自动更新”与“更新间隔”，间隔可为 1 到 8760 小时。应用运行期间，每 15 分钟检查一次有无到期的订阅。更新失败后，从 5 分钟开始重试，每次间隔加倍，最长 6 小时。
+
+新配置先下载，再校验，全部通过后才替换旧配置。中途失败时，正在使用的配置不受影响。每个配置最多保留 20 个历史版本，可在“配置”页打开配置历史，按节点数与规则数辨认后恢复。
+
+没有订阅链接时，可从文件导入，或把 YAML 文件直接拖入“配置”页。
+
+## 从其他客户端迁移
+
 从其他客户端迁移时，先保留原配置和订阅。确认新配置可用后，再退出原客户端并重新检查端口、系统代理和 TUN 状态。两套客户端同时接管网络可能引起冲突。
+
+## 日常使用
 
 Clash# 每次启动时显示启动提示，汇总订阅、透明代理服务、启动还原与代理残留的检查结果。该提示可在 **设置 › 启动时** 中关闭。
 
-本地混合端口默认为 `10000`，HTTP 与 SOCKS 共用。不读取系统代理的程序可直接使用 `127.0.0.1:10000`。端口可在 **设置 › 代理** 中修改。
+本地混合端口默认为 `10000`，HTTP 与 SOCKS 共用，可在 **设置 › 代理** 中修改。内核处于待命，或以系统代理方式接管时，不读取系统代理的程序可直接使用 `127.0.0.1:10000`。透明代理运行时该端口不监听，程序无需任何设置。
 
 关闭主窗口时，Clash# 默认最小化到托盘并继续运行。退出应使用托盘菜单中的“安全退出”；退出时默认停止内核并还原系统代理。
 
@@ -63,6 +101,10 @@ Clash# 每次启动时显示启动提示，汇总订阅、透明代理服务、�
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hans/connections.night.webp"><img src="../../assets/screenshots/zh-Hans/connections.png" width="49%" alt="连接"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hans/about.night.webp"><img src="../../assets/screenshots/zh-Hans/about.png" width="49%" alt="应用信息与版本"></picture>
 </p>
+
+了解更多有关模式、系统代理与透明代理的内容，参阅 [接管模式与网络恢复](./network.md)。
+
+了解更多有关流量、连接与规则命中记录的内容，参阅 [备份、日志与统计](./data.md)。
 
 ---
 

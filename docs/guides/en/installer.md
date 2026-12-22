@@ -35,9 +35,24 @@ Run Setup from the extracted folder. Review the options, install, then launch Cl
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/en/installer.night.webp"><img src="../../assets/screenshots/en/installer.png" width="100%" alt="First installation"></picture>
 </p>
 
+## What Setup installs
+
+| Component | Location and scope |
+| :--- | :--- |
+| **Clash# app** | An MSIX package installed for the current Windows account and managed by Windows. |
+| **Mihomo service** | Installed for the entire computer and used by transparent proxy. You can leave it out in the installation options, in which case takeover works only through the system proxy. |
+| **Package certificate** | Added to Trusted People. Nothing is written to Trusted Root Certification Authorities. |
+| **Shortcuts and startup items** | The desktop shortcut, launch at sign-in and proxy recovery at sign-in are all optional. |
+
+The service works for one Windows account at a time. If another account on the computer has installed Clash#, you can switch the service to the current account in Setup. The other account keeps its app and profiles but can no longer use the service.
+
 </details>
 
 ## A standalone installer manager
+
+Installation, repair and removal all record their progress. After a power failure or a forced shutdown, open the same Setup again. It checks the current state first and then offers to continue. Until that is done, Clash# does not start the core or transparent proxy.
+
+Setup does not downgrade. If the installed version is newer than the package, you can only uninstall it, or repair it with a package of the same or a later version.
 
 Keep the extracted folder. After exiting Clash#, reopen `Setup.exe` to repair or uninstall it. To update, run Setup from the new version’s folder. If an operation is interrupted, reopen the same installer and follow the recovery prompt.
 
@@ -55,6 +70,8 @@ Keep the extracted folder. After exiting Clash#, reopen `Setup.exe` to repair or
 
 **Before uninstalling**, export any data you want to keep under **Settings › Data**, then choose **Safe exit** from the tray menu. By default, Setup removes certificates it added when no longer needed. To keep them, turn off **Remove certificates installed by Clash# on uninstall**. Windows continues to trust the retained certificates. A later installation treats them as pre-existing.
 
+Also revert any WSL, terminal and Microsoft Store repairs you applied under **Settings › Windows integration**. If Setup cannot confirm that they have been reverted, it stops the removal, so that no environment variables are left pointing to a proxy that no longer exists.
+
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/en/maintenance.night.webp"><img src="../../assets/screenshots/en/maintenance.png" width="100%" alt="Maintenance and certificate removal options"></picture>
 </p>
@@ -67,6 +84,10 @@ The recording turns certificate removal off, then on again before uninstalling. 
 
 > [!WARNING]
 > Uninstallation should go through `Setup.exe`. Removing the app only from Windows *Settings › Apps* leaves machine-level resources such as the Mihomo service in place.
+
+To learn more about checking the download source and the certificate thumbprint, see the [security notes](../../../SECURITY.md#verifying-a-download).
+
+To learn more about adding a subscription after the first launch, see [Subscriptions, profiles and nodes](./subscriptions.md).
 
 ---
 

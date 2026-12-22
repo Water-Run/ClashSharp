@@ -12,7 +12,11 @@ dotnet build   ClashSharp/ClashSharp.slnx -c Release -p:Platform=x64 --no-restor
 dotnet test    ClashSharp/ClashSharp.Tests/ClashSharp.Tests.csproj -c Release -p:Platform=x64 --no-build
 ```
 
+`--locked-mode` requires dependencies to match the lock files in the repository exactly. Any difference is an error, and nothing is updated on its own. The solution targets x64 only, so pass `-p:Platform=x64` when building and testing.
+
 Building the installer package is described in [Installer/README.md](../../../ClashSharp/Installer/README.md) (Chinese).
+
+`ClashSharp/Installer/build.ps1 -Development` produces an installer for development. It creates a development signing certificate in the current user's certificate store, so run it in CI or on an isolated build machine. The output is marked `Development-Unsigned`. It is for testing only and must not be distributed as a release.
 
 <details>
 <summary><b>Repository layout</b></summary>
@@ -31,6 +35,10 @@ Building the installer package is described in [Installer/README.md](../../../Cl
 </details>
 
 Coding conventions are described in [CodingStyle.md](../../../CodingStyle.md).
+
+To learn more about contributing and submitting changes, see [CONTRIBUTING.md](../../../CONTRIBUTING.md).
+
+To learn more about the release process, see [the release guide](../release.md) (Chinese).
 
 ---
 
