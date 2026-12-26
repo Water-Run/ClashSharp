@@ -31,7 +31,6 @@ internal sealed partial class MasterControlViewModel
             () => ApplyHeroStatusLayout(_heroStatusLayout.GetLayout()), cancellationToken);
     }
 
-    /// <summary>Awaits persistence before publishing the selected tile layout.</summary>
     /// <summary>Gets the saved layout template list in display order.</summary>
     public IReadOnlyList<MasterInfoTilePresetEntry> InfoTilePresetEntries => _infoTileLayout.GetPresets();
 

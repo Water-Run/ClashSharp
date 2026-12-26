@@ -645,6 +645,7 @@ internal static partial class LocalizationResources
             ["Master.Preset.SaveAs"] = "Enregistrer comme modèle",
             ["Master.Preset.Delete"] = "Supprimer le modèle sélectionné",
             ["Master.Preset.RestoreDefaults"] = "Restaurer les modèles par défaut",
+            ["Master.Preset.RestoreWarning"] = "Le rétablissement des modèles par défaut supprime définitivement tous les modèles personnalisés. Les vignettes sélectionnées restent inchangées.",
             ["Master.Preset.NamePlaceholder"] = "Nom du modèle",
             ["Master.Preset.NameInvalid"] = "Saisissez un nom de modèle de 1 à 40 caractères.",
             ["Master.Preset.EmptySelection"] = "Sélectionnez au moins une vignette.",

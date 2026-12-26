@@ -67,6 +67,32 @@ public sealed class MasterInfoTilePresetListTests
     }
 
     [Fact]
+    public void InvalidUtf16AndInvisibleNamesCannotBeSavedButPersianAndEmojiRoundTrip()
+    {
+        foreach (string invalid in new[] { "\uD83D", "a\uDC00", new string('a', 39) + "\uD83D", "\u200B \u200D" })
+        {
+            Assert.False(MasterInfoTilePresetList.TryNormalizeName(invalid, out _));
+        }
+        const string name = "می\u200Cروم 👩‍💻";
+        var entry = MasterInfoTilePresetEntry.Custom(name, ["latency"]);
+        string stored = MasterInfoTilePresetList.Format([entry]);
+        Assert.True(MasterInfoTilePresetList.TryParse(stored, out var parsed, out _));
+        Assert.Equal(name, Assert.Single(parsed).Name);
+    }
+
+    [Fact]
+    public void Format_EnforcesTheSameEntryLimitAsParsingAfterDeduplication()
+    {
+        var entries = Enumerable.Range(0, MasterInfoTilePresetList.MaximumEntries)
+            .Select(i => MasterInfoTilePresetEntry.Custom($"Name {i}", ["core"])).ToList();
+        entries.Add(entries[0]);
+        Assert.True(MasterInfoTilePresetList.TryParse(MasterInfoTilePresetList.Format(entries), out var parsed, out _));
+        Assert.Equal(MasterInfoTilePresetList.MaximumEntries, parsed.Count);
+        entries.Add(MasterInfoTilePresetEntry.BuiltIn("default"));
+        Assert.Throws<ArgumentException>(() => MasterInfoTilePresetList.Format(entries));
+    }
+
+    [Fact]
     public void RegistryNormalizesAndRejectsThroughTheSameRules()
     {
         SettingDefinition definition = SettingsRegistry.Default.Get(SettingsRegistry.Keys.MasterInfoTilePresets.Value);

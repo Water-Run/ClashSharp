@@ -645,6 +645,7 @@ internal static partial class LocalizationResources
             ["Master.Preset.SaveAs"] = "템플릿으로 저장",
             ["Master.Preset.Delete"] = "선택한 템플릿 삭제",
             ["Master.Preset.RestoreDefaults"] = "기본 템플릿 복원",
+            ["Master.Preset.RestoreWarning"] = "기본 템플릿을 복원하면 모든 사용자 지정 템플릿이 영구적으로 삭제됩니다. 현재 선택한 타일은 유지됩니다.",
             ["Master.Preset.NamePlaceholder"] = "템플릿 이름",
             ["Master.Preset.NameInvalid"] = "1~40자의 템플릿 이름을 입력하세요.",
             ["Master.Preset.EmptySelection"] = "타일을 하나 이상 선택하세요.",

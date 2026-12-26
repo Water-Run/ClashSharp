@@ -645,6 +645,7 @@ internal static partial class LocalizationResources
             ["Master.Preset.SaveAs"] = "儲存為範本",
             ["Master.Preset.Delete"] = "刪除所選範本",
             ["Master.Preset.RestoreDefaults"] = "還原預設範本",
+            ["Master.Preset.RestoreWarning"] = "還原預設範本會立即刪除所有自訂範本，無法復原。目前勾選的動態磚會保留。",
             ["Master.Preset.NamePlaceholder"] = "範本名稱",
             ["Master.Preset.NameInvalid"] = "請輸入 1–40 個字元的範本名稱。",
             ["Master.Preset.EmptySelection"] = "請至少選擇一個磁貼。",

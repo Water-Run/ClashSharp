@@ -645,6 +645,7 @@ internal static partial class LocalizationResources
             ["Master.Preset.SaveAs"] = "Сохранить как шаблон",
             ["Master.Preset.Delete"] = "Удалить выбранный шаблон",
             ["Master.Preset.RestoreDefaults"] = "Восстановить шаблоны по умолчанию",
+            ["Master.Preset.RestoreWarning"] = "Восстановление стандартных шаблонов навсегда удалит все ваши шаблоны. Выбранные плитки не изменятся.",
             ["Master.Preset.NamePlaceholder"] = "Имя шаблона",
             ["Master.Preset.NameInvalid"] = "Введите имя шаблона длиной от 1 до 40 символов.",
             ["Master.Preset.EmptySelection"] = "Выберите хотя бы одну плитку.",

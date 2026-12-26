@@ -112,7 +112,7 @@ internal sealed class MasterInfoTileEditorPresenter(
                 ? null
                 : templates.Picker.Items.OfType<ComboBoxItem>().FirstOrDefault(item => item.Tag is MasterInfoTilePreset candidate && candidate.Id == preset.Id);
             ToolTipService.SetToolTip(templates.Picker, (templates.Picker.SelectedItem as ComboBoxItem)?.Tag is MasterInfoTilePreset chosen ? chosen.Description : null);
-            templates.Delete.IsEnabled = templates.Picker.SelectedItem is not null;
+            templates.Delete.IsEnabled = templates.Picker.IsEnabled && templates.Picker.SelectedItem is not null;
         }
 
         void RebuildTemplates(string? selectId)
@@ -137,8 +137,7 @@ internal sealed class MasterInfoTileEditorPresenter(
                 }
 
                 List<string> selected = session.GetOrder();
-                SelectTemplate(presets.FirstOrDefault(preset => preset.Id == selectId)
-                    ?? presets.FirstOrDefault(preset => preset.TileIds.SequenceEqual(selected, StringComparer.Ordinal)));
+                SelectTemplate(MasterInfoTilePresetCatalog.MatchSelection(presets, selected, selectId));
             }
             finally { applyingTemplate = previousApplying; }
         }
@@ -159,7 +158,7 @@ internal sealed class MasterInfoTileEditorPresenter(
             SelectTemplate(null);
             RefreshSelectionCount();
         };
-        void ApplyTemplate(IReadOnlyList<string> order)
+        void ApplyTemplate(IReadOnlyList<string> order, string? selectedId = null)
         {
             applyingTemplate = true;
             try
@@ -167,7 +166,7 @@ internal sealed class MasterInfoTileEditorPresenter(
                 session.PreferOrder(order);
                 HashSet<string> selected = order.ToHashSet(StringComparer.Ordinal);
                 foreach (SearchableOptionItem option in optionList.Options) { option.IsChecked = selected.Contains(option.Id); }
-                SelectTemplate(presets.FirstOrDefault(preset => preset.TileIds.SequenceEqual(order, StringComparer.Ordinal)));
+                SelectTemplate(MasterInfoTilePresetCatalog.MatchSelection(presets, order, selectedId));
                 RefreshSelectionCount();
             }
             finally { applyingTemplate = false; }
@@ -176,7 +175,7 @@ internal sealed class MasterInfoTileEditorPresenter(
         {
             if (!applyingTemplate && templates.Picker.SelectedItem is ComboBoxItem { Tag: MasterInfoTilePreset chosen })
             {
-                ApplyTemplate(chosen.TileIds);
+                ApplyTemplate(chosen.TileIds, chosen.Id);
             }
         };
 
@@ -186,6 +185,8 @@ internal sealed class MasterInfoTileEditorPresenter(
             templates.Picker.IsEnabled = enabled;
             templates.Save.IsEnabled = enabled;
             templates.ConfirmSave.IsEnabled = enabled;
+            templates.ConfirmRestore.IsEnabled = enabled;
+            templates.NameBox.IsEnabled = enabled;
             restoreTemplates.IsEnabled = enabled;
             templates.Delete.IsEnabled = enabled && templates.Picker.SelectedItem is not null;
         }
@@ -206,6 +207,7 @@ internal sealed class MasterInfoTileEditorPresenter(
                 }
                 catch (Exception exception) when (!ExceptionGraphClassifier.IsProcessFatal(exception))
                 {
+                    if (templates.SaveFlyout.IsOpen) { templates.ShowError("Application.UnexpectedError"); }
                     await _errorSink.ReportAsync(new ApplicationError("master-tile-templates", exception), CancellationToken.None);
                     return false;
                 }
@@ -227,14 +229,14 @@ internal sealed class MasterInfoTileEditorPresenter(
         {
             if (!MasterInfoTilePresetList.TryNormalizeName(templates.NameBox.Text, out string name))
             {
-                templates.ShowError(_getString("Master.Preset.NameInvalid"));
+                templates.ShowError("Master.Preset.NameInvalid");
                 return;
             }
 
             List<string> selected = session.GetOrder();
             if (selected.Count == 0)
             {
-                templates.ShowError(_getString("Master.Preset.EmptySelection"));
+                templates.ShowError("Master.Preset.EmptySelection");
                 return;
             }
 
@@ -247,7 +249,7 @@ internal sealed class MasterInfoTileEditorPresenter(
             }
             else if (next.Count >= MasterInfoTilePresetList.MaximumEntries)
             {
-                templates.ShowError(string.Format(CultureInfo.CurrentCulture, _getString("Master.Preset.TooMany.Format"), MasterInfoTilePresetList.MaximumEntries));
+                templates.ShowError("Master.Preset.TooMany.Format", MasterInfoTilePresetList.MaximumEntries);
                 return;
             }
             else
@@ -295,9 +297,21 @@ internal sealed class MasterInfoTileEditorPresenter(
         TextBlock restoreTemplatesLabel = new() { Text = _getString("Master.Preset.RestoreDefaults"), TextWrapping = TextWrapping.Wrap };
         restoreTemplates.Content = restoreTemplatesLabel;
         AutomationProperties.SetAutomationId(restoreTemplates, "RestoreDefaultInfoTilePresetsButton");
+        Task<bool> RestoreDefaultsAsync() =>
+            PersistTemplatesAsync(() => _viewModel.RestoreDefaultInfoTilePresetsAsync(cancellationToken), null);
         restoreTemplates.Click += async (_, _) =>
         {
-            await PersistTemplatesAsync(() => _viewModel.RestoreDefaultInfoTilePresetsAsync(cancellationToken), null);
+            if (templateEntries.Any(entry => !entry.IsBuiltIn))
+            {
+                templates.RestoreFlyout.ShowAt(restoreTemplates);
+                return;
+            }
+            await RestoreDefaultsAsync();
+        };
+        templates.ConfirmRestore.Click += async (_, _) =>
+        {
+            templates.RestoreFlyout.Hide();
+            await RestoreDefaultsAsync();
         };
         Grid selectionActions = BuildSelectionActions(showAll, hideAll, selectionCount, restoreLayout, restoreTemplates);
         panel.Children.Add(selectionActions);
@@ -380,6 +394,7 @@ internal sealed class MasterInfoTileEditorPresenter(
         UpdateEditorBounds();
         dialog.Loaded += EditorLoaded;
         selectionActions.SizeChanged += ActionsSizeChanged;
+        templates.Row.SizeChanged += ActionsSizeChanged;
         dialogRoot.Changed += ResizeEditor;
         try
         {
@@ -389,6 +404,9 @@ internal sealed class MasterInfoTileEditorPresenter(
         {
             dialog.Loaded -= EditorLoaded;
             selectionActions.SizeChanged -= ActionsSizeChanged;
+            templates.Row.SizeChanged -= ActionsSizeChanged;
+            templates.RestoreFlyout.Hide();
+            templates.SaveFlyout.Hide();
             dialogRoot.Changed -= ResizeEditor;
             await session.CompleteAsync(result == ContentDialogResult.Primary, cancellationToken);
         }

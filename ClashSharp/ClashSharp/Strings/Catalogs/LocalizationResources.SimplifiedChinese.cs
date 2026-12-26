@@ -645,6 +645,7 @@ internal static partial class LocalizationResources
             ["Master.Preset.SaveAs"] = "保存为模板",
             ["Master.Preset.Delete"] = "删除所选模板",
             ["Master.Preset.RestoreDefaults"] = "恢复默认模板",
+            ["Master.Preset.RestoreWarning"] = "恢复默认模板会立即删除所有自定义模板，无法撤销。当前勾选的磁贴会保留。",
             ["Master.Preset.NamePlaceholder"] = "模板名称",
             ["Master.Preset.NameInvalid"] = "请输入 1–40 个字符的模板名称。",
             ["Master.Preset.EmptySelection"] = "请至少选择一个磁贴。",

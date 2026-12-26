@@ -26,6 +26,20 @@ internal sealed record MasterInfoTilePreset(
 /// <summary>Resolves built-in layouts and saved custom templates; selecting one does not write preferences.</summary>
 internal static class MasterInfoTilePresetCatalog
 {
+    /// <summary>Keep an explicitly chosen template when two saved layouts have the same tiles.</summary>
+    internal static MasterInfoTilePreset? MatchSelection(
+        IReadOnlyList<MasterInfoTilePreset> presets, IReadOnlyList<string> order, string? selectedId)
+    {
+        MasterInfoTilePreset? first = null;
+        foreach (MasterInfoTilePreset preset in presets)
+        {
+            if (!preset.TileIds.SequenceEqual(order, StringComparer.Ordinal)) { continue; }
+            if (preset.Id == selectedId) { return preset; }
+            first ??= preset;
+        }
+        return first;
+    }
+
     private static readonly IReadOnlyDictionary<string, (string Key, string[]? Tiles)> BuiltIns =
         new Dictionary<string, (string Key, string[]? Tiles)>(StringComparer.Ordinal)
         {

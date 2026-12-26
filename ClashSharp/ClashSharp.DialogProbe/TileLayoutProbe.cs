@@ -43,6 +43,31 @@ public sealed partial class ProbeApplication
                 && AutomationProperties.GetName(presets.Delete) == "second/Master.Preset.Delete", "preset-accessibility-labels");
             Require(ReferenceEquals(presets.Save.Flyout, presets.SaveFlyout), "preset-save-flyout-disconnected");
 
+            layout.Width = 340;
+            presets.RefreshLocalization(key => key == "Master.Preset.SaveAs"
+                ? "Als benutzerdefinierte Vorlage speichern" : "third/" + key);
+            await WaitAsync(() => presets.Row.ActualWidth > 0 && presets.Row.ActualWidth <= 340);
+            foreach (FlowDirection flow in new[] { FlowDirection.LeftToRight, FlowDirection.RightToLeft })
+            {
+                layout.FlowDirection = flow;
+                layout.UpdateLayout();
+                foreach (Control control in new Control[] { presets.Save, presets.Picker, presets.Delete })
+                {
+                    double left = control.TransformToVisual(layout).TransformPoint(default).X;
+                    Require(control.ActualWidth > 0 && left >= -1 && left + control.ActualWidth <= layout.ActualWidth + 1,
+                        "preset-action-out-of-bounds");
+                }
+            }
+            layout.FlowDirection = FlowDirection.LeftToRight;
+            presets.RestoreFlyout.ShowAt(presets.Picker);
+            await WaitAsync(() => presets.ConfirmRestore.ActualWidth > 0);
+            presets.RefreshLocalization(key => "fourth/" + key);
+            Require(AutomationProperties.GetName(presets.ConfirmRestore) == "fourth/Master.Preset.RestoreDefaults"
+                && presets.NameBox.Text == "My tiles", "restore-confirmation-lost-language-or-draft");
+            presets.RestoreFlyout.Hide();
+            await WaitAsync(() => !presets.RestoreFlyout.IsOpen);
+            layout.Width = double.NaN;
+            layout.UpdateLayout();
             DataTemplate template = (DataTemplate)XamlReader.Load(
                 "<DataTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><TextBlock Text=\"{Binding}\" /></DataTemplate>");
             Point anchor = new(12, 8);
@@ -58,7 +83,7 @@ public sealed partial class ProbeApplication
             Require(overlay.Visibility == Visibility.Collapsed && content.Content is null, "tile-preview-not-cleared");
             preview.Show(target, template, "Next", anchor);
             Require(overlay.Visibility == Visibility.Visible && Equals(content.Content, "Next"), "tile-preview-cannot-reopen");
-            _results.Add(new { name = "tile-layout-controls", passed = true, nativeInputInjected = false });
+            _results.Add(new { name = "tile-layout-controls", passed = true, narrowWidth = 340, mirrored = true, restoreConfirmation = true, nativeInputInjected = false });
         }
         finally
         {

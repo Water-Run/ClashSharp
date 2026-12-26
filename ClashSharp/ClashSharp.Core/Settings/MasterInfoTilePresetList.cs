@@ -108,6 +108,10 @@ public static class MasterInfoTilePresetList
         {
             bool first = entry.IsBuiltIn ? builtIns.Add(entry.BuiltInId!) : names.Add(entry.Name!);
             if (!first) { continue; }
+            if (builtIns.Count + names.Count > MaximumEntries)
+            {
+                throw new ArgumentException("The template list exceeds the persisted entry limit.", nameof(entries));
+            }
             if (builder.Length > 0) { builder.Append(';'); }
             if (entry.IsBuiltIn)
             {
@@ -129,7 +133,17 @@ public static class MasterInfoTilePresetList
     public static bool TryNormalizeName(string? name, out string normalized)
     {
         normalized = string.Join(' ', (name ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return normalized.Length is > 0 and <= MaximumNameLength && !normalized.Any(char.IsControl);
+        if (normalized.Length is 0 or > MaximumNameLength) { return false; }
+        // A truncated surrogate cannot survive the UTF-8 round trip used for storage.
+        // Keep valid emoji and joining characters in multilingual names.
+        bool visible = false;
+        for (int i = 0; i < normalized.Length;)
+        {
+            if (!Rune.TryGetRuneAt(normalized, i, out Rune scalar) || Rune.IsControl(scalar)) { return false; }
+            visible |= !Rune.IsWhiteSpace(scalar) && Rune.GetUnicodeCategory(scalar) != System.Globalization.UnicodeCategory.Format;
+            i += scalar.Utf16SequenceLength;
+        }
+        return visible;
     }
 
     /// <summary>Normalizes ordered tile identifiers, removing duplicates.</summary>

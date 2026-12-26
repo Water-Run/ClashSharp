@@ -645,6 +645,7 @@ internal static partial class LocalizationResources
             ["Master.Preset.SaveAs"] = "Save as template",
             ["Master.Preset.Delete"] = "Delete selected template",
             ["Master.Preset.RestoreDefaults"] = "Restore default templates",
+            ["Master.Preset.RestoreWarning"] = "Restoring the defaults permanently removes all custom templates. Your current tile selection stays unchanged.",
             ["Master.Preset.NamePlaceholder"] = "Template name",
             ["Master.Preset.NameInvalid"] = "Enter a template name of 1 to 40 characters.",
             ["Master.Preset.EmptySelection"] = "Select at least one tile.",

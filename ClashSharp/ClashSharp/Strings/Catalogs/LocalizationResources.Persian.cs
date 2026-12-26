@@ -645,6 +645,7 @@ internal static partial class LocalizationResources
             ["Master.Preset.SaveAs"] = "ذخیره به‌عنوان الگو",
             ["Master.Preset.Delete"] = "حذف الگوی انتخاب‌شده",
             ["Master.Preset.RestoreDefaults"] = "بازگردانی الگوهای پیش‌فرض",
+            ["Master.Preset.RestoreWarning"] = "با بازگرداندن الگوهای پیش‌فرض، همهٔ الگوهای سفارشی برای همیشه حذف می‌شوند. کاشی‌های انتخاب‌شده تغییری نمی‌کنند.",
             ["Master.Preset.NamePlaceholder"] = "نام الگو",
             ["Master.Preset.NameInvalid"] = "نام الگو را با ۱ تا ۴۰ نویسه وارد کنید.",
             ["Master.Preset.EmptySelection"] = "دست‌کم یک کاشی را انتخاب کنید.",

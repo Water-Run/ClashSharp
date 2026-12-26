@@ -5,6 +5,18 @@ namespace ClashSharp.Tests.Unit.ViewModel;
 
 public sealed partial class MasterControlViewModelTests
 {
+    [Fact]
+    public void TilePresets_SharedLayoutKeepsTheChosenIdentityAndDoesNotMatchAnEditedDraft()
+    {
+        MasterInfoTilePreset original = new("default", "Default", "", ["core", "latency"]);
+        MasterInfoTilePreset copy = new("custom:Work", "Work", "", ["core", "latency"],
+            MasterInfoTilePresetEntry.Custom("Work", ["core", "latency"]));
+        MasterInfoTilePreset[] presets = [original, copy];
+        Assert.Same(copy, MasterInfoTilePresetCatalog.MatchSelection(presets, original.TileIds, copy.Id));
+        Assert.Same(original, MasterInfoTilePresetCatalog.MatchSelection(presets, original.TileIds, "missing"));
+        Assert.Null(MasterInfoTilePresetCatalog.MatchSelection(presets, ["latency", "core"], copy.Id));
+    }
+
     [Theory]
     [InlineData("default", 12)]
     [InlineData("extended", 24)]

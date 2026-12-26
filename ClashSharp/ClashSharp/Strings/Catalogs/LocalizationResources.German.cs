@@ -645,6 +645,7 @@ internal static partial class LocalizationResources
             ["Master.Preset.SaveAs"] = "Als Vorlage speichern",
             ["Master.Preset.Delete"] = "Ausgewählte Vorlage löschen",
             ["Master.Preset.RestoreDefaults"] = "Standardvorlagen wiederherstellen",
+            ["Master.Preset.RestoreWarning"] = "Beim Wiederherstellen der Standardvorlagen werden alle eigenen Vorlagen endgültig gelöscht. Die ausgewählten Kacheln bleiben erhalten.",
             ["Master.Preset.NamePlaceholder"] = "Vorlagenname",
             ["Master.Preset.NameInvalid"] = "Geben Sie einen Vorlagennamen mit 1 bis 40 Zeichen ein.",
             ["Master.Preset.EmptySelection"] = "Wählen Sie mindestens eine Kachel aus.",
