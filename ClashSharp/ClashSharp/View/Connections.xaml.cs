@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using ClashSharp.Presentation.Adapters;
 using ClashSharp.Presentation.Composition;
 using ClashSharp.Presentation.Dialogs;
 using ClashSharp.Presentation.Lifecycle;
@@ -31,6 +32,7 @@ public sealed partial class Connections : Page
     private readonly PageOperationSession _operations;
     private readonly PageDataChangeSession _dataChanges;
 
+    private readonly ConnectionTrafficTheme _trafficTheme = new();
     private bool _isLoaded;
 
     private int _visit;
@@ -55,6 +57,7 @@ public sealed partial class Connections : Page
     {
         int visit = ++_visit;
         _isLoaded = true;
+        _trafficTheme.Start();
         _dataChanges.Start();
         await Task.WhenAll(_operations.DrainAsync(), _dataChanges.DrainAsync());
         if (!_isLoaded || visit != _visit)
@@ -71,6 +74,7 @@ public sealed partial class Connections : Page
     private void Page_Unloaded(object sender, RoutedEventArgs e)
     {
         _isLoaded = false;
+        _trafficTheme.Stop();
         _dataChanges.Stop();
         ++_visit;
         _loadSession.Cancel();

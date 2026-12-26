@@ -6,6 +6,9 @@ using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 using Windows.Graphics;
 using V = Product::ClashSharp.ViewModel;
+using Appearance = Product::ClashSharp.Service.AppThemeService;
+using TrafficTheme = Product::ClashSharp.Presentation.Adapters.ConnectionTrafficTheme;
+using ClashSharp.Model;
 
 namespace ClashSharp.DialogProbe;
 
@@ -172,8 +175,55 @@ public sealed partial class ProbeApplication
             page.RequestedTheme = ElementTheme.Dark;
             await CapturePageAsync(page, output, "connections-viewport-dark");
             var dark = DirectionColors();
-            Require(light.Upload != light.Download && dark.Upload != dark.Download
-                && light.Upload != dark.Upload && light.Download != dark.Download, "traffic-colors-not-theme-aware");
+            bool highContrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+            if (!highContrast)
+            {
+                Require(light.Upload != light.Download && dark.Upload != dark.Download
+                    && light.Upload != dark.Upload && light.Download != dark.Download, "traffic-colors-not-theme-aware");
+            }
+            var applicationPalette = Resources.MergedDictionaries.Last(dictionary =>
+                dictionary.ThemeDictionaries.TryGetValue("Light", out object? theme)
+                && theme is ResourceDictionary normal && normal.ContainsKey("ClashUploadForeground"));
+            var custom = new List<string>();
+            try
+            {
+                foreach (var sample in new[] { ("purple", "#FF7C3AED", ElementTheme.Dark), ("teal", "#FF008979", ElementTheme.Light),
+                    ("orange", "#FFFF7700", ElementTheme.Light) })
+                {
+                    page.RequestedTheme = sample.Item3;
+                    Appearance.ApplyAccentColor(AppAccentColorMode.Custom, sample.Item2);
+                    Appearance.RefreshAccentBindings(page);
+                    await CapturePageAsync(page, output, "connections-" + sample.Item1);
+                    var colors = DirectionColors();
+                    if (!highContrast)
+                    {
+                        Require(colors.Upload != colors.Download && colors != (sample.Item3 == ElementTheme.Dark ? dark : light),
+                            "custom-traffic-accent-not-applied-" + sample.Item1);
+                    }
+                    else { Require(colors == light, "high-contrast-traffic-overridden"); }
+                    custom.Add(colors.Upload + "/" + colors.Download);
+                }
+                TrafficTheme.ApplySystemColors(applicationPalette, Windows.UI.Color.FromArgb(255, 35, 127, 185));
+                var lastCustom = DirectionColors();
+                Require(custom[^1] == lastCustom.Upload + "/" + lastCustom.Download, "system-overwrote-custom-traffic");
+                Appearance.ApplyAccentColor(AppAccentColorMode.FollowSystem, "#FF0078D4");
+                Appearance.RefreshAccentBindings(page);
+                await Task.Delay(100);
+                var system = DirectionColors();
+                TrafficTheme.ApplySystemColors(applicationPalette, Windows.UI.Color.FromArgb(255, 60, 180, 95));
+                await Task.Delay(100);
+                if (!highContrast)
+                {
+                    Require(custom.Distinct().Count() == 3 && system != lastCustom && DirectionColors() != system,
+                        "system-traffic-change-not-applied");
+                }
+            }
+            finally
+            {
+                Appearance.ApplyAccentColor(AppAccentColorMode.FollowSystem, "#FF0078D4");
+                TrafficTheme.ApplySystemColors(applicationPalette, Windows.UI.Color.FromArgb(255, 110, 110, 110));
+                Appearance.RefreshAccentBindings(page);
+            }
             Require(sink.Errors.Count == 0, "unexpected-presentation-error");
             _results.Add(new
             {
@@ -182,6 +232,8 @@ public sealed partial class ProbeApplication
                 lightDownload = light.Download,
                 darkUpload = dark.Upload,
                 darkDownload = dark.Download,
+                customTraffic = custom,
+                highContrast,
                 trafficRefreshes = 25,
                 passed = measured.LastItemVisible && measured.RowsVisible >= MinimumConnectionRows,
                 contentWidth = SmallContentArea.Width,

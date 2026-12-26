@@ -27,6 +27,8 @@ internal static class AppThemeService
     /// <summary>Application brush keys overridden for custom accent colors.</summary>
     private static readonly string[] AccentBrushResourceKeys =
     [
+        "ClashUploadForeground",
+        "ClashDownloadForeground",
         "AccentFillColorDefaultBrush",
         "AccentFillColorSecondaryBrush",
         "AccentFillColorTertiaryBrush",
@@ -122,14 +124,16 @@ internal static class AppThemeService
     public static void ApplyAccentColor(AppAccentColorMode mode, string colorValue)
     {
         AccentRuntime.Apply(new(mode, NormalizeAccentColorValue(colorValue)));
-        if (App.MainWindow?.Content is FrameworkElement root)
-        {
-            // ThemeResource expressions retain resolved brushes until a theme transition.
-            // Refresh existing controls in this dispatcher turn without changing the preference.
-            ElementTheme requested = root.RequestedTheme;
-            try { root.RequestedTheme = root.ActualTheme == ElementTheme.Dark ? ElementTheme.Light : ElementTheme.Dark; }
-            finally { root.RequestedTheme = requested; }
-        }
+        if (App.MainWindow?.Content is FrameworkElement root) { RefreshAccentBindings(root); }
+    }
+
+    internal static void RefreshAccentBindings(FrameworkElement root)
+    {
+        // ThemeResource expressions retain resolved brushes until a theme transition.
+        // Refresh existing controls in this dispatcher turn without changing the preference.
+        ElementTheme requested = root.RequestedTheme;
+        try { root.RequestedTheme = root.ActualTheme == ElementTheme.Dark ? ElementTheme.Light : ElementTheme.Dark; }
+        finally { root.RequestedTheme = requested; }
     }
 
     /// <summary>Reads accent configuration after verifying the complete normal-theme resource pairs.</summary>
@@ -177,6 +181,10 @@ internal static class AppThemeService
             AccentContrast.TextFor(accentColor, lightTheme: false), AccentContrast.TextFor(accentColor, lightTheme: true));
         AccentResourceValue transparentBrush = Brush(Color.FromArgb(0, 0xFF, 0xFF, 0xFF));
 
+        var lightTraffic = AccentContrast.TrafficFor(accentColor, lightTheme: true);
+        var darkTraffic = AccentContrast.TrafficFor(accentColor, lightTheme: false);
+        resources["ClashUploadForeground"] = PairBrush(darkTraffic.Upload, lightTraffic.Upload);
+        resources["ClashDownloadForeground"] = PairBrush(darkTraffic.Download, lightTraffic.Download);
         resources["SystemAccentColor"] = ColorValue(accentColor);
         resources["SystemAccentColorLight1"] = ColorValue(light1);
         resources["SystemAccentColorLight2"] = ColorValue(light2);

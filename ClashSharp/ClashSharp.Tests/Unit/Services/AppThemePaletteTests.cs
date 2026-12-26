@@ -63,7 +63,8 @@ public sealed class AppThemePaletteTests
         foreach (string key in new[] { "AccentTextFillColorPrimaryBrush", "AccentTextFillColorSecondaryBrush",
             "AccentTextFillColorTertiaryBrush", "SystemControlForegroundAccentBrush", "SystemControlHyperlinkTextBrush",
             "NavigationViewSelectionIndicatorForeground", "ProgressBarForeground", "ProgressRingForegroundThemeBrush",
-            "ToggleSwitchStrokeOn", "ToggleSwitchStrokeOnPointerOver", "ToggleSwitchStrokeOnPressed" })
+            "ToggleSwitchStrokeOn", "ToggleSwitchStrokeOnPointerOver", "ToggleSwitchStrokeOnPressed",
+            "ClashUploadForeground", "ClashDownloadForeground" })
         {
             foreach (bool light in new[] { false, true })
             {
@@ -75,6 +76,29 @@ public sealed class AppThemePaletteTests
                     double ratio = Contrast(foreground, background);
                     Assert.True(ratio >= 4.5, $"{color} {key} on {background:X8} has contrast {ratio:F3}.");
                 }
+            }
+        }
+    }
+
+    [Fact]
+    public void TrafficPalette_GridOfAccentsKeepsBothDirectionsDistinctOnNormalAndHoverSurfaces()
+    {
+        int[] steps = [0, 24, 64, 93, 124, 146, 180, 215, 255];
+        foreach (int r in steps)
+        foreach (int g in steps)
+        foreach (int b in steps)
+        foreach (int opacity in new[] { 0, 32, 128, 255 })
+        foreach (bool light in new[] { false, true })
+        {
+            var pair = ClashSharpUi::ClashSharp.Service.AccentContrast.TrafficFor(
+                global::Windows.UI.Color.FromArgb((byte)opacity, (byte)r, (byte)g, (byte)b), light);
+            Assert.True(pair.Upload.R - pair.Upload.B >= 48);
+            Assert.True(pair.Download.B - pair.Download.R >= 48);
+            foreach (var color in new[] { pair.Upload, pair.Download })
+            {
+                uint value = ClashSharpUi::ClashSharp.Service.WinUiAccentResourceStore.ToArgb(color);
+                Assert.Equal(255, color.A);
+                Assert.True(Contrast(value, light ? 0xFFDEDEDEu : 0xFF404040u) >= 4.5);
             }
         }
     }

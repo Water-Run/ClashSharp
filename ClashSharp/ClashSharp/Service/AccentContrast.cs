@@ -70,12 +70,44 @@ internal static class AccentContrast
         return 255;
     }
 
+    /// <summary>Uses the selected hue for paired counters without reversing the warm/cool direction cues.</summary>
+    internal static (Color Upload, Color Download) TrafficFor(Color accent, bool lightTheme)
+    {
+        Color warm = lightTheme ? Color.FromArgb(255, 164, 64, 11) : Color.FromArgb(255, 255, 176, 128);
+        Color cool = lightTheme ? Color.FromArgb(255, 9, 93, 170) : Color.FromArgb(255, 117, 197, 255);
+        int min = Math.Min(accent.R, Math.Min(accent.G, accent.B));
+        int range = Math.Max(accent.R, Math.Max(accent.G, accent.B)) - min;
+        if (range == 0 || accent.A == 0) { return (warm, cool); }
+
+        // Normalize the hue independently of its brightness. Fade towards the stable
+        // direction colors for near-neutral or translucent imported accents.
+        double strength = Math.Min(1d, range / 64d) * (accent.A / 255d);
+        double warmth = (accent.R - accent.B) / (double)range;
+        Color TrafficText(Color anchor, double affinity)
+        {
+            int low = Math.Min(anchor.R, Math.Min(anchor.G, anchor.B));
+            int span = Math.Max(anchor.R, Math.Max(anchor.G, anchor.B)) - low;
+            byte Channel(int value) => (byte)(low + span * (value - min) / range);
+            Color hue = Color.FromArgb(255, Channel(accent.R), Channel(accent.G), Channel(accent.B));
+            Color tinted = Blend(anchor, hue, strength * (0.40 + 0.25 * affinity));
+            // Include the darker light-theme and brighter dark-theme list hover backgrounds.
+            Color surface = lightTheme ? Color.FromArgb(255, 222, 222, 222) : Color.FromArgb(255, 64, 64, 64);
+            return ReadableText(tinted, lightTheme, surface);
+        }
+        return (TrafficText(warm, warmth), TrafficText(cool, -warmth));
+    }
+
     /// <summary>Preserves the accent hue where possible while giving text sufficient contrast on normal content surfaces.</summary>
     internal static Color TextFor(Color accent, bool lightTheme)
     {
         Color text = Color.FromArgb(255, accent.R, accent.G, accent.B);
         // Conservative normal-theme surfaces also cover the nearby card/popup shades.
         Color surface = lightTheme ? Color.FromArgb(255, 240, 240, 240) : Color.FromArgb(255, 51, 51, 51);
+        return ReadableText(text, lightTheme, surface);
+    }
+
+    private static Color ReadableText(Color text, bool lightTheme, Color surface)
+    {
         if (Contrast(text, surface) >= 4.5) { return text; }
         Color endpoint = lightTheme ? Black : White;
         Color readable = endpoint;
