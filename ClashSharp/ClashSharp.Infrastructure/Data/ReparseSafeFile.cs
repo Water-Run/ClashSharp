@@ -36,10 +36,17 @@ internal static class ReparseSafeFile
                     : FileOptions.None),
             requireExactPath: false);
 
-    internal static SafeFileHandle OpenDirectoryReadLock(string path)
+    internal static SafeFileHandle OpenDirectoryReadLock(string path) => OpenCheckedDirectory(path, GenericRead);
+
+    // The rename must open the parent to add its sibling entry. Allow that write,
+    // while still denying replacement or removal of the pinned parent itself.
+    internal static SafeFileHandle OpenRenameParent(string path) =>
+        OpenCheckedDirectory(path, GenericRead, FileShare.ReadWrite);
+
+    private static SafeFileHandle OpenCheckedDirectory(string path, uint access, FileShare share = FileShare.Read)
     {
         if (!OperatingSystem.IsWindows()) { throw new PlatformNotSupportedException("Pinned directory cleanup requires Windows."); }
-        SafeFileHandle handle = CreateFile(path, GenericRead, (uint)FileShare.Read, 0, OpenExisting,
+        SafeFileHandle handle = CreateFile(path, access, (uint)share, 0, OpenExisting,
             FileFlagBackupSemantics | FileFlagOpenReparsePoint | SecuritySqosPresent, 0);
         if (handle.IsInvalid)
         {
@@ -61,6 +68,46 @@ internal static class ReparseSafeFile
             handle.Dispose();
             throw;
         }
+    }
+
+    /// <summary>Identifies one directory object across restart and path reuse.</summary>
+    internal static string GetDirectoryIdentity(SafeFileHandle directory)
+    {
+        if (!GetFileInformationByHandle(directory, out ByHandleFileInformation info))
+        {
+            throw new IOException("The directory identity could not be read.", new Win32Exception(Marshal.GetLastPInvokeError()));
+        }
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{info.VolumeSerialNumber:X8}{info.FileIndexHigh:X8}{info.FileIndexLow:X8}{info.CreationTime.HighDateTime:X8}{info.CreationTime.LowDateTime:X8}");
+    }
+
+    /// <summary>Renames the exact confirmed directory to an unused sibling using the same handle that verified it.</summary>
+    internal static bool TryRenameConfirmedDirectory(string source, string destination, string expectedIdentity)
+    {
+        const uint deleteAccess = 0x00010000;
+        const int fileRenameInfo = 3;
+        if (!Path.IsPathFullyQualified(source) || !Path.IsPathFullyQualified(destination)
+            || !StringComparer.OrdinalIgnoreCase.Equals(Path.GetDirectoryName(source), Path.GetDirectoryName(destination)))
+        {
+            throw new ArgumentException("A data backup must be a sibling of the current directory.", nameof(destination));
+        }
+        using SafeFileHandle directory = OpenCheckedDirectory(source, GenericRead | deleteAccess);
+        if (!StringComparer.Ordinal.Equals(GetDirectoryIdentity(directory), expectedIdentity)) { return false; }
+
+        // FILE_RENAME_INFO has a zeroed flags union (never replace), an aligned NULL
+        // root handle, a DWORD byte count and the full destination name in UTF-16.
+        int lengthOffset = 2 * IntPtr.Size;
+        int nameOffset = lengthOffset + sizeof(uint);
+        int nameBytes = checked(destination.Length * sizeof(char));
+        byte[] data = new byte[checked(nameOffset + nameBytes + sizeof(char))];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(lengthOffset), nameBytes);
+        System.Text.Encoding.Unicode.GetBytes(destination, data.AsSpan(nameOffset));
+        if (!SetFileInformationByHandle(directory, fileRenameInfo, data, (uint)data.Length))
+        {
+            throw new IOException("The confirmed data directory could not be moved aside.",
+                new Win32Exception(Marshal.GetLastPInvokeError()));
+        }
+        return true;
     }
 
     /// <summary>Returns the path Windows resolved for an open handle, without the device prefix.</summary>
@@ -389,6 +436,9 @@ internal static class ReparseSafeFile
     private static extern bool GetFileInformationByHandle(
         SafeFileHandle file,
         out ByHandleFileInformation information);
+    [DllImport("kernel32.dll", SetLastError = true, ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool SetFileInformationByHandle(SafeFileHandle file, int informationClass, byte[] data, uint length);
 #pragma warning restore SYSLIB1054
 
     [StructLayout(LayoutKind.Sequential)]

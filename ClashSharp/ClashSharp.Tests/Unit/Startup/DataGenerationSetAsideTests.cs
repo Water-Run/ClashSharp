@@ -35,6 +35,72 @@ public sealed class DataGenerationSetAsideTests : IDisposable
         Assert.False(File.Exists(Request));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("{\"schema\":1}\n")]
+    [InlineData("{\"schema\":2,\"directory\":\"stale\"}\n")]
+    [InlineData("not-json")]
+    public async Task UnboundOrMalformedRequest_NeverMovesData(string text)
+    {
+        Directory.CreateDirectory(DataTree);
+        await File.WriteAllTextAsync(Request, text);
+        Assert.Null(await SetAside.ApplyAsync(_root, Now, default));
+        Assert.True(Directory.Exists(DataTree));
+    }
+
+    [Fact]
+    public async Task InvalidOrOversizedBytes_NeverAuthorizeAMove()
+    {
+        Directory.CreateDirectory(DataTree);
+        foreach (byte[] data in new[] { new byte[4096], new byte[] { 0xff, 0xfc } })
+        {
+            await File.WriteAllBytesAsync(Request, data);
+            Assert.Null(await SetAside.ApplyAsync(_root, Now, default));
+            Assert.True(Directory.Exists(DataTree));
+        }
+    }
+
+    [Fact]
+    public async Task ReplacedDirectory_CannotInheritApprovalOnEitherSideOfRestart()
+    {
+        Directory.CreateDirectory(DataTree);
+        string? initial = SetAside.Observe(_root);
+        SetAside.Request(_root, initial);
+        Directory.Move(DataTree, DataTree + "-previous");
+        Directory.CreateDirectory(DataTree);
+        await File.WriteAllTextAsync(Path.Combine(DataTree, "replacement"), "new");
+        Assert.Throws<IOException>(() => SetAside.Request(_root, initial));
+        Assert.Null(await SetAside.ApplyAsync(_root, Now, default));
+        Assert.True(Directory.Exists(DataTree + "-previous"));
+        Assert.False(File.Exists(Request));
+        Assert.Equal("new", await File.ReadAllTextAsync(Path.Combine(DataTree, "replacement")));
+    }
+
+    [Fact]
+    public async Task PreCancelledStartup_PreservesTheRequestAndUserData()
+    {
+        Directory.CreateDirectory(DataTree);
+        SetAside.Request(_root);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SetAside.ApplyAsync(_root, Now, new CancellationToken(true)));
+        Assert.True(File.Exists(Request));
+        Assert.True(Directory.Exists(DataTree));
+        Assert.NotNull(await SetAside.ApplyAsync(_root, Now, default));
+    }
+
+    [Fact]
+    public void HandleRename_RefusesAnUnrelatedDirectoryOrAnExistingDestination()
+    {
+        Directory.CreateDirectory(DataTree);
+        string target = DataTree + "-kept";
+        string observed = Assert.IsType<string>(SetAside.Observe(_root));
+        Assert.False(ReparseSafeFile.TryRenameConfirmedDirectory(DataTree, target, "different"));
+        Assert.Throws<ArgumentException>(() => ReparseSafeFile.TryRenameConfirmedDirectory(DataTree, Path.Combine(_root, "other"), observed));
+        Directory.CreateDirectory(target);
+        Assert.ThrowsAny<IOException>(() => ReparseSafeFile.TryRenameConfirmedDirectory(DataTree, target, observed));
+        Assert.True(Directory.Exists(DataTree));
+        Assert.True(Directory.Exists(target));
+    }
+
     [Fact]
     public async Task AnExistingTargetName_GetsAUniqueSuffixInsteadOfMergingTrees()
     {

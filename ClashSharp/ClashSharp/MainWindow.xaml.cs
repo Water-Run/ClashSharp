@@ -63,7 +63,7 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
         TimeSpan.FromSeconds(5);
 
     private readonly IApplicationLifetimeRequestSink _startupLifetimeRequests;
-    private bool _startupRecoveryConfirming;
+    private readonly StartupRecoveryPrompt _recoveryPrompt = new();
 
     private readonly MainWindowComposition _composition;
 
@@ -241,16 +241,14 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
                 : "Clash# could not finish starting.");
         StartupDiagnosticText.Text = diagnostic;
         StartupDiagnosticText.Visibility = Visibility.Visible;
-        ShowStartupRecovery(StringComparer.Ordinal.Equals(
-            diagnostic,
-            DataGenerationSetAside.RecoveryRequiredDiagnosticCode));
+        ShowStartupRecovery(diagnostic is DataGenerationSetAside.RecoveryRequiredDiagnosticCode
+            or DataGenerationSetAsideStartupStep.FailedDiagnosticCode);
         PrimaryWindowActivation.BringToFront(this);
     }
 
     /// <summary>Offers to keep unreadable data aside and start again; see <see cref="DataGenerationSetAside"/>.</summary>
     private void ShowStartupRecovery(bool available)
     {
-        _startupRecoveryConfirming = false;
         StartupRecoveryText.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
         StartupRecoveryButton.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
         StartupRecoveryButton.IsEnabled = available;
@@ -262,46 +260,51 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
         StartupRecoveryText.Text = _composition.ResolveStartupText(
             "Startup.Recovery.Description",
             "Clash# cannot read its data. You can move the current data, unchanged, to a backup folder and start again with default settings. Nothing is deleted.");
-        StartupRecoveryButton.Content = _composition.ResolveStartupText(
+        StartupRecoveryLabel.Text = _composition.ResolveStartupText(
             "Startup.Recovery.SetAside",
             "Keep the data aside and start again");
     }
 
-    /// <summary>First click explains the consequence; the second records the request and restarts Clash#.</summary>
-    private void StartupRecoveryButton_Click(object sender, RoutedEventArgs e)
+    private async void StartupRecoveryButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!_startupRecoveryConfirming)
-        {
-            _startupRecoveryConfirming = true;
-            StartupRecoveryText.Text = _composition.ResolveStartupText(
-                "Startup.Recovery.ConfirmDescription",
-                "Clash# will restart and move the current data to a dated folder next to it. Profiles, subscriptions, triggers and logs will not appear until you copy them back from that folder.");
-            StartupRecoveryButton.Content = _composition.ResolveStartupText(
-                "Startup.Recovery.Confirm",
-                "Move the data aside and restart");
-            return;
-        }
-
+        if (_exitRequested || _runtimeReady || _windowLifetime.IsCancellationRequested || !StartupRecoveryButton.IsEnabled
+            || StartupOverlay.XamlRoot is not { } owner) { return; }
+        CancellationToken token = _windowLifetime.Token;
         StartupRecoveryButton.IsEnabled = false;
+        bool recorded = false;
         try
         {
-            DataGenerationSetAside.Request(AppDataPathService.ResolveLocalDataDirectory());
+            string root = AppDataPathService.ResolveLocalDataDirectory();
+            string? identity = DataGenerationSetAside.Observe(root);
+            if (!await _recoveryPrompt.ConfirmAsync(owner, _composition.ResolveStartupText, token)
+                || _exitRequested || _runtimeReady || StartupOverlay.XamlRoot != owner) { return; }
+            token.ThrowIfCancellationRequested();
+            DataGenerationSetAside.Request(root, identity);
+            recorded = true;
+            if (!_startupLifetimeRequests.TryRequest(ApplicationLifetimeRequest.Restart("data-generation-set-aside")))
+            {
+                StartupRecoveryText.Text = _composition.ResolveStartupText(
+                    "Startup.Recovery.AppliedAtNextStart",
+                    "The data will be moved aside the next time Clash# starts.");
+            }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception failure) when (!ExceptionGraphClassifier.IsProcessFatal(failure))
         {
-            ShowStartupRecovery(available: true);
-            StartupRecoveryText.Text = _composition.ResolveStartupText(
-                "Startup.Recovery.RequestFailed",
-                "Clash# could not record the request. Close programs that may be using its data folder and try again.");
-            return;
+            if (token.IsCancellationRequested) { return; }
+            StartupRecoveryText.Text = recorded
+                ? _composition.ResolveStartupText("Startup.Recovery.AppliedAtNextStart",
+                    "The data will be moved aside the next time Clash# starts.")
+                : _composition.ResolveStartupText("Startup.Recovery.RequestFailed",
+                    "Clash# could not record the request. Close programs that may be using its data folder and try again.");
         }
-
-        if (!_startupLifetimeRequests.TryRequest(ApplicationLifetimeRequest.Restart("data-generation-set-aside")))
+        finally
         {
-            // Another exit is already in progress; the recorded request is applied at the next start.
-            StartupRecoveryText.Text = _composition.ResolveStartupText(
-                "Startup.Recovery.AppliedAtNextStart",
-                "The data will be moved aside the next time Clash# starts.");
+            if (!recorded && !token.IsCancellationRequested && !_exitRequested && !_runtimeReady)
+            {
+                StartupRecoveryButton.IsEnabled = true;
+                StartupRecoveryButton.Focus(FocusState.Programmatic);
+            }
         }
     }
 

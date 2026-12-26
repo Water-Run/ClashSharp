@@ -16,4 +16,14 @@ public interface IAccentResourceStore
     /// <summary>Removes one owned override from both normal themes while preserving system and contrast-theme resources.</summary>
     /// <param name="key">The exact owned resource key.</param>
     void RemoveOverride(string key);
+
+    /// <summary>Installs a complete palette. Stores that support swapping dictionaries can replace them as one unit.</summary>
+    public void ReplaceOverrides(IReadOnlyCollection<string> ownedKeys, IReadOnlyDictionary<string, AccentResourceValue> values)
+    {
+        foreach (string key in ownedKeys)
+        {
+            if (values.TryGetValue(key, out AccentResourceValue value)) { WriteOverride(key, value); }
+            else { RemoveOverride(key); }
+        }
+    }
 }

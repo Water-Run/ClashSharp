@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using ClashSharp.ApplicationModel.Startup;
 using ClashSharp.Service;
+using ClashSharp.Infrastructure.Data;
 
 namespace ClashSharp.Hosting.Startup;
 
@@ -25,15 +26,27 @@ internal static class DataGenerationSetAside
     private const int MoveAttempts = 5;
     private static readonly TimeSpan MoveRetryDelay = TimeSpan.FromMilliseconds(200);
 
-    /// <summary>Records the user's request durably; the next start acts on it.</summary>
-    /// <param name="localDataRoot">Application data root that holds <c>Data\v1</c>.</param>
-    internal static void Request(string localDataRoot)
+    private static string RequestContent(string identity) => $"{{\"schema\":2,\"directory\":\"{identity}\"}}";
+
+    internal static string? Observe(string localDataRoot)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(localDataRoot);
-        DurableAtomicFile.WriteText(
-            Path.Combine(localDataRoot, RequestFileName),
-            "{\"schema\":1}");
+        string source = Path.Combine(localDataRoot, "Data", "v1");
+        if (!Directory.Exists(source)) { return null; }
+        using var directory = ReparseSafeFile.OpenDirectoryReadLock(source);
+        return ReparseSafeFile.GetDirectoryIdentity(directory);
     }
+
+    /// <summary>Records only the directory whose identity was captured before confirmation.</summary>
+    internal static void Request(string localDataRoot, string? expectedIdentity)
+    {
+        string? current = Observe(localDataRoot);
+        if (current != expectedIdentity) { throw new IOException("The data directory changed during confirmation."); }
+        if (current is null) { return; }
+        DurableAtomicFile.WriteText(Path.Combine(localDataRoot, RequestFileName), RequestContent(current));
+    }
+
+    internal static void Request(string localDataRoot) => Request(localDataRoot, Observe(localDataRoot));
 
     /// <summary>Renames the data tree aside when the user asked for it, and removes the request either way.</summary>
     /// <param name="localDataRoot">Application data root that holds <c>Data\v1</c>.</param>
@@ -45,10 +58,15 @@ internal static class DataGenerationSetAside
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(localDataRoot);
         string request = Path.Combine(localDataRoot, RequestFileName);
-        if (!File.Exists(request))
+        cancellationToken.ThrowIfCancellationRequested();
+        string? content;
+        try { content = DurableAtomicFile.ReadRecoveryText(request, maximumBytes: 128); }
+        catch (InvalidDataException)
         {
+            // An unreadable or redirected record is never evidence of user consent.
             return null;
         }
+        if (content is null) { return null; }
 
         // A request is acted on once: a tree that cannot be moved must not make every later start retry it.
         File.Delete(request);
@@ -64,6 +82,14 @@ internal static class DataGenerationSetAside
             throw new IOException("The application data tree is a reparse point and is not moved.");
         }
 
+        using var parent = ReparseSafeFile.OpenRenameParent(tree.Parent!.FullName);
+        string identity;
+        using (var current = ReparseSafeFile.OpenDirectoryReadLock(source))
+        {
+            identity = ReparseSafeFile.GetDirectoryIdentity(current);
+        }
+        if (!StringComparer.Ordinal.Equals(content, RequestContent(identity) + "\n")) { return null; }
+
         string target = Path.Combine(
             localDataRoot,
             "Data",
@@ -77,8 +103,8 @@ internal static class DataGenerationSetAside
         {
             try
             {
-                Directory.Move(source, target);
-                return target;
+                cancellationToken.ThrowIfCancellationRequested();
+                return ReparseSafeFile.TryRenameConfirmedDirectory(source, target, identity) ? target : null;
             }
             catch (IOException) when (attempt < MoveAttempts)
             {

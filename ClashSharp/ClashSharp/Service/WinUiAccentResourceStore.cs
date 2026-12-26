@@ -40,13 +40,42 @@ internal sealed class WinUiAccentResourceStore : IAccentResourceStore
         return snapshot;
     }
 
-    public void WriteOverride(string key, AccentResourceValue value)
+    public void ReplaceOverrides(IReadOnlyCollection<string> ownedKeys, IReadOnlyDictionary<string, AccentResourceValue> values)
     {
         ResourceDictionary resources = GetResources();
-        ResourceDictionary overrides = GetOverrides(resources, create: true)!;
-        // An explicit HighContrast dictionary prevents a normal-theme fallback. It remains
-        // empty of our overrides, allowing the built-in controls' system resources to resolve.
-        _ = GetOrCreateTheme(overrides, "HighContrast");
+        ResourceDictionary? current = GetOverrides(resources, create: false);
+        if (values.Count == 0)
+        {
+            if (current is null) { return; }
+            resources.MergedDictionaries.RemoveAt(resources.MergedDictionaries.Count - 1);
+            _overrides = null;
+            _applicationResources = null;
+            return;
+        }
+
+        // Populate detached dictionaries. Mutating live entries can retain the previous
+        // brush or resolve a framework alias while a new color is still being applied.
+        ResourceDictionary next = new();
+        ResourceDictionary dark = new();
+        ResourceDictionary light = new();
+        foreach (string key in ownedKeys)
+        {
+            AccentResourceValue value = values[key];
+            dark[key] = Materialize(value.Argb, value.IsBrush);
+            light[key] = Materialize(value.LightArgb ?? value.Argb, value.IsBrush);
+        }
+        next.ThemeDictionaries["Dark"] = dark;
+        next.ThemeDictionaries["Light"] = light;
+        next.ThemeDictionaries["HighContrast"] = new ResourceDictionary();
+        if (current is null) { resources.MergedDictionaries.Add(next); }
+        else { resources.MergedDictionaries[resources.MergedDictionaries.Count - 1] = next; }
+        _applicationResources = resources;
+        _overrides = next;
+    }
+
+    public void WriteOverride(string key, AccentResourceValue value)
+    {
+        ResourceDictionary overrides = GetOverrides(GetResources(), create: true)!;
         GetOrCreateTheme(overrides, "Dark")[key] = Materialize(value.Argb, value.IsBrush);
         GetOrCreateTheme(overrides, "Light")[key] = Materialize(value.LightArgb ?? value.Argb, value.IsBrush);
     }
@@ -90,12 +119,21 @@ internal sealed class WinUiAccentResourceStore : IAccentResourceStore
     {
         Dictionary<string, AccentResourceValue?> result = new(StringComparer.Ordinal);
         if (resources is null) { return result; }
-        // Enumeration reads local entries; indexed lookups can resolve inherited resources.
-        foreach (KeyValuePair<object, object> entry in resources)
+        // These private leaf dictionaries have no merged or inherited overrides.
+        if (resources.MergedDictionaries.Count != 0 || resources.ThemeDictionaries.Count != 0)
         {
-            if (entry.Key is string key && keys.Contains(key))
+            throw new InvalidOperationException("An accent palette contains unexpected nested resources.");
+        }
+        if (resources.Count == 0) { return result; }
+        // Read each declared key once. WinUI can yield duplicate names from an iterator.
+        IEnumerable<string> localKeys = resources.Count == keys.Count
+            ? keys
+            : resources.Keys.OfType<string>().Where(keys.Contains).Distinct(StringComparer.Ordinal);
+        foreach (string key in localKeys)
+        {
+            if (resources.TryGetValue(key, out object? value))
             {
-                result.Add(key, entry.Value switch
+                result.Add(key, value switch
                 {
                     Color color => new(ToArgb(color), false),
                     SolidColorBrush brush when brush.Opacity == 1d => new(ToArgb(brush.Color), true),

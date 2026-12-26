@@ -56,11 +56,7 @@ public sealed class AccentColorRuntime
         Exception? writeFailure = null;
         try
         {
-            foreach (string key in _ownedKeys)
-            {
-                if (target.Values.TryGetValue(key, out AccentResourceValue value)) { _resources.WriteOverride(key, value); }
-                else { _resources.RemoveOverride(key); }
-            }
+            _resources.ReplaceOverrides(_ownedKeys, target.Values);
         }
         catch (Exception exception) when (!ExceptionGraphClassifier.IsProcessFatal(exception)) { writeFailure = exception; }
 

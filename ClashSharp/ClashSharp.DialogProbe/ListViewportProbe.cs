@@ -203,6 +203,13 @@ public sealed partial class ProbeApplication
                     else { Require(colors == light, "high-contrast-traffic-overridden"); }
                     custom.Add(colors.Upload + "/" + colors.Download);
                 }
+                for (int change = 0; change < 12; change++)
+                {
+                    string color = change % 2 == 0 ? "#FF7C3AED" : "#FFFF7700";
+                    Appearance.ApplyAccentColor(AppAccentColorMode.Custom, color);
+                    Appearance.RefreshAccentBindings(page);
+                    Require(Appearance.ReadAccentConfiguration().ColorValue == color, "accent-switch-readback");
+                }
                 TrafficTheme.ApplySystemColors(applicationPalette, Windows.UI.Color.FromArgb(255, 35, 127, 185));
                 var lastCustom = DirectionColors();
                 Require(custom[^1] == lastCustom.Upload + "/" + lastCustom.Download, "system-overwrote-custom-traffic");

@@ -88,6 +88,29 @@ public sealed partial class ProbeApplication
                 }
             }
             Require(reads == 3 && approvals == 1, "close-confirmation-count");
+            var recovery = new Product::ClashSharp.Presentation.Dialogs.StartupRecoveryPrompt();
+            string Resolve(string key, string fallback) => localization.GetString(key);
+            foreach (bool confirm in new[] { false, true })
+            {
+                using CancellationTokenSource ownerLifetime = new();
+                Task<bool> choice = recovery.ConfirmAsync(root.XamlRoot, Resolve, ownerLifetime.Token);
+                try
+                {
+                    var dialog = recovery.ActiveDialog ?? throw new InvalidOperationException("recovery-not-admitted");
+                    await WaitAsync(() => dialog.XamlRoot is not null && Descendants<Button>(dialog)
+                        .Any(button => button.Name == "PrimaryButton" && button.ActualWidth > 0));
+                    Require(dialog.DefaultButton == ContentDialogButton.Close
+                        && dialog.CloseButtonText == localization.GetString("Command.Cancel")
+                        && !await recovery.ConfirmAsync(root.XamlRoot, Resolve, ownerLifetime.Token),
+                        "recovery-default-or-reentry");
+                    if (confirm) { InvokeDialogButton(Descendants<Button>(dialog).Single(button => button.Name == "PrimaryButton")); }
+                    else { dialog.Hide(); }
+                    Require(await choice.WaitAsync(TimeSpan.FromSeconds(10)) == confirm && recovery.ActiveDialog is null,
+                        "recovery-confirmation-result");
+                }
+                finally { ownerLifetime.Cancel(); }
+            }
+            _results.Add(new { name = "recovery-confirmation", passed = true, explicitActions = 1, dataTouched = false });
             _results.Add(new { name = "repeated-window-close", passed = true, duplicates = 9, approvals, nativeInputInjected = false });
         }
         finally { owner.Close(); }
