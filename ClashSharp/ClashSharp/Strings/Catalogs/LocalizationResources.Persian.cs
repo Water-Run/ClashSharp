@@ -453,6 +453,7 @@ internal static partial class LocalizationResources
             ["Connections.Empty"] = "اتصال فعالی وجود ندارد.",
             ["Connections.NoMatches"] = "اتصال منطبقی وجود ندارد.",
             ["Connections.FilterCount.Format"] = "نمایش {0:N0} از {1:N0}",
+            ["Connections.CloseAll.Warning"] = "همهٔ اتصال‌های فعال، حتی مواردی که با فیلتر پنهان شده‌اند یا در فهرست نیستند، قطع می‌شوند. ادامه می‌دهید؟",
             ["Connections.Status.NotRefreshed"] = "اتصالات هنوز تازه‌سازی نشده‌اند.",
             ["Connections.Status.Active.Format"] = "{0:N0} اتصال فعال.",
             ["Connections.Status.Unavailable"] = "خواندن اتصالات mihomo ممکن نیست.",

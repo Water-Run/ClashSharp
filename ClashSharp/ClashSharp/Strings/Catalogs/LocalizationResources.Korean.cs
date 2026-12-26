@@ -453,6 +453,7 @@ internal static partial class LocalizationResources
             ["Connections.Empty"] = "현재 활성 연결이 없습니다.",
             ["Connections.NoMatches"] = "일치하는 연결이 없습니다.",
             ["Connections.FilterCount.Format"] = "{1:N0}개 중 {0:N0}개 표시",
+            ["Connections.CloseAll.Warning"] = "필터로 숨겨졌거나 목록에 표시되지 않은 연결을 포함해 모든 활성 연결이 종료됩니다. 계속하시겠습니까?",
             ["Connections.Status.NotRefreshed"] = "아직 연결을 새로 고치지 않았습니다.",
             ["Connections.Status.Active.Format"] = "활성 연결 {0:N0}개",
             ["Connections.Status.Unavailable"] = "mihomo 연결을 읽을 수 없습니다.",

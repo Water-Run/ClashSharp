@@ -453,6 +453,7 @@ internal static partial class LocalizationResources
             ["Connections.Empty"] = "Aucune connexion active.",
             ["Connections.NoMatches"] = "Aucune connexion correspondante.",
             ["Connections.FilterCount.Format"] = "{0:N0} sur {1:N0} affichées",
+            ["Connections.CloseAll.Warning"] = "Toutes les connexions actives seront fermées, y compris celles masquées par le filtre ou absentes de la liste. Continuer ?",
             ["Connections.Status.NotRefreshed"] = "Les connexions n’ont pas encore été actualisées.",
             ["Connections.Status.Active.Format"] = "{0:N0} connexions actives.",
             ["Connections.Status.Unavailable"] = "Impossible de lire les connexions mihomo.",

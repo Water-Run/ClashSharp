@@ -30,6 +30,10 @@ public sealed partial class ConnectionsViewModelTests
         Assert.Equal(localization.GetString("Connections.Process.Unknown"), selectedRow.ProcessNameDisplay);
         Assert.Equal("unknown", selectedRow.Connection.ProcessName);
         Assert.Equal(localization.GetString("Command.CloseAll"), page.CloseAllConnectionsText);
+        Assert.Contains(localization.GetString("Connections.Upload"), selectedRow.UploadAccessibleText, StringComparison.Ordinal);
+        Assert.Contains(localization.GetString("Connections.Download"), selectedRow.DownloadAccessibleText, StringComparison.Ordinal);
+        Assert.Contains(selectedRow.UploadDisplay, selectedRow.UploadAccessibleText, StringComparison.Ordinal);
+        Assert.Contains(selectedRow.DownloadDisplay, selectedRow.DownloadAccessibleText, StringComparison.Ordinal);
         Assert.Equal(reads, client.RefreshCount);
         Assert.Null(client.ClosedConnectionId);
         Assert.False(client.CloseAllCalled);

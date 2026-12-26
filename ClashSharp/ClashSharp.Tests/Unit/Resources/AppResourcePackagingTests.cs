@@ -159,6 +159,47 @@ public sealed class AppResourcePackagingTests
         Assert.Equal(fourPart, Property("FileVersion"));
     }
 
+    [Fact]
+    public void Connections_TrafficUsesDistinctReadableThemeColorsAndSystemContrastForegrounds()
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XDocument application = XDocument.Load(FindSourceFile("ClashSharp", "ClashSharp", "App.xaml"));
+        XDocument page = XDocument.Load(FindSourceFile("ClashSharp", "ClashSharp", "View", "Connections.xaml"));
+        foreach (string palette in new[] { "Light", "Default", "HighContrast" })
+        {
+            XElement dictionary = application.Descendants().Single(item => (string?)item.Attribute(x + "Key") == palette);
+            string Color(string direction) => dictionary.Elements()
+                .Single(item => (string?)item.Attribute(x + "Key") == $"Clash{direction}Foreground").Attribute("Color")!.Value;
+            if (palette == "HighContrast")
+            {
+                Assert.Equal("{ThemeResource SystemColorWindowTextColor}", Color("Upload"));
+                Assert.Equal(Color("Upload"), Color("Download"));
+                continue;
+            }
+            Assert.NotEqual(Color("Upload"), Color("Download"));
+            foreach (string direction in new[] { "Upload", "Download" })
+            {
+                double background = RelativeLuminance(palette == "Light" ? "#F3F3F3" : "#282828");
+                double text = RelativeLuminance(Color(direction));
+                Assert.True((Math.Max(text, background) + 0.05) / (Math.Min(text, background) + 0.05) >= 4.5);
+                XElement[] pair = [.. page.Descendants().Where(item =>
+                    (string?)item.Attribute("Foreground") == "{ThemeResource Clash" + direction + "Foreground}")];
+                Assert.Equal(["FontIcon", "TextBlock"], pair.Select(e => e.Name.LocalName));
+                Assert.Equal("{Binding " + direction + "AccessibleText}", pair[1].Attribute("AutomationProperties.Name")!.Value);
+            }
+        }
+
+        static double RelativeLuminance(string color)
+        {
+            double Channel(int start)
+            {
+                double s = int.Parse(color.AsSpan(start, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) / 255d;
+                return s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+            }
+            return 0.2126 * Channel(1) + 0.7152 * Channel(3) + 0.0722 * Channel(5);
+        }
+    }
+
     /// <summary>Verifies shared app resources are declared directly in App.xaml instead of an unprocessed loose dictionary.</summary>
     [Fact]
     public void AppXaml_ContainsRuntimeCriticalResources()

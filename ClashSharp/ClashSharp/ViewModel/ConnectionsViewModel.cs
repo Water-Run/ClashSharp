@@ -30,6 +30,8 @@ internal sealed class ConnectionsViewModel : ObservableObject, ILocalizedPresent
         OnPropertyChanged(nameof(DescriptionText));
         OnPropertyChanged(nameof(RefreshConnectionsText));
         OnPropertyChanged(nameof(CloseAllConnectionsText));
+        OnPropertyChanged(nameof(CloseAllWarningText));
+        OnPropertyChanged(nameof(CancelText));
         OnPropertyChanged(nameof(CloseConnectionText));
         OnPropertyChanged(nameof(SearchPlaceholderText));
         OnPropertyChanged(nameof(UploadText));
@@ -146,6 +148,10 @@ internal sealed class ConnectionsViewModel : ObservableObject, ILocalizedPresent
     /// <value>Localized command label.</value>
     public string CloseAllConnectionsText => _localization.GetString("Command.CloseAll");
 
+    public string CloseAllWarningText => _localization.GetString("Connections.CloseAll.Warning");
+
+    public string CancelText => _localization.GetString("Command.Cancel");
+
     /// <summary>Gets the close-one command label.</summary>
     /// <value>Localized command label.</value>
     public string CloseConnectionText => _localization.GetString("Command.Close");
@@ -180,6 +186,7 @@ internal sealed class ConnectionsViewModel : ObservableObject, ILocalizedPresent
     public bool IsClosing => _closeCount > 0;
 
     private int _omittedConnectionCount;
+    private int _observationEpoch;
 
     /// <summary>Gets close-action availability against the full snapshot, independently of the visible filter.</summary>
     public bool CanCloseConnections => _isAvailable && (_allConnections.Count > 0 || _omittedConnectionCount > 0) && !IsClosing;
@@ -248,6 +255,7 @@ internal sealed class ConnectionsViewModel : ObservableObject, ILocalizedPresent
     /// <summary>Invalidates old connection identities after their page-owned readers have drained.</summary>
     public void ResetDataObservation()
     {
+        ++_observationEpoch;
         ++_snapshotRevision;
         _hasObservation = false;
         _isAvailable = false;
@@ -288,6 +296,7 @@ internal sealed class ConnectionsViewModel : ObservableObject, ILocalizedPresent
             }
             catch (IncompleteConnectionSnapshotException limited)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 ApplyOmittedConnections(limited.TotalCount);
                 unavailableLogged = false;
             }
@@ -336,6 +345,7 @@ internal sealed class ConnectionsViewModel : ObservableObject, ILocalizedPresent
         }
         catch (IncompleteConnectionSnapshotException limited)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (revision == _snapshotRevision) { ApplyOmittedConnections(limited.TotalCount); }
             return [];
         }
@@ -373,15 +383,29 @@ internal sealed class ConnectionsViewModel : ObservableObject, ILocalizedPresent
 
     private void ApplyConnections(IReadOnlyList<ActiveConnection> connections)
     {
+        // A traffic-only update must not reset a filtered ListView's scroll position or keyboard focus.
+        // Check the entire ordered snapshot first, so a reused ID can never inherit another row's action.
+        bool countersOnly = _isAvailable && _omittedConnectionCount == 0 && connections.Count == _allConnections.Count;
+        for (int i = 0; countersOnly && i < connections.Count; i++)
+        {
+            countersOnly = _allConnections[i].HasSameMetadata(connections[i], _displayTextFilter);
+        }
         _omittedConnectionCount = 0;
         ++_snapshotRevision;
         _hasObservation = true;
         _isAvailable = true;
         _isCoreStopped = false;
-        _allConnections = connections
-            .Select(connection => new ActiveConnectionDisplayRow(connection, _displayTextFilter, _localization.Formatter, _localization.GetString))
-            .ToArray();
-        ApplyFilter();
+        if (countersOnly)
+        {
+            for (int i = 0; i < connections.Count; i++) { _allConnections[i].ApplyCounters(connections[i]); }
+        }
+        else
+        {
+            _allConnections = connections
+                .Select(connection => new ActiveConnectionDisplayRow(connection, _displayTextFilter, _localization.Formatter, _localization.GetString))
+                .ToArray();
+            ApplyFilter();
+        }
         SetConnectionStatus("Connections.Status.Active.Format", connections.Count);
     }
 
@@ -482,6 +506,18 @@ internal sealed class ConnectionsViewModel : ObservableObject, ILocalizedPresent
             _closeCount--;
             NotifyViewState();
         }
+    }
+
+    /// <summary>Confirms the full scope when a search or a response limit may hide active connections.</summary>
+    public async Task RequestCloseAllAsync(Func<CancellationToken, Task<bool>> confirm, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!CanCloseConnections) { return; }
+        int epoch = _observationEpoch;
+        if ((_omittedConnectionCount > 0 || !string.IsNullOrWhiteSpace(SearchText))
+            && !await confirm(cancellationToken)) { return; }
+        cancellationToken.ThrowIfCancellationRequested();
+        if (epoch == _observationEpoch && CanCloseConnections) { await CloseAllConnectionsAsync(cancellationToken); }
     }
 
     /// <summary>Closes all active connections and refreshes the visible list.</summary>

@@ -137,10 +137,52 @@ public sealed partial class ProbeApplication
             await WaitAsync(() => Math.Abs(page.ActualHeight - SmallContentArea.Height) < 2);
             ListView list = (ListView)page.FindName("ConnectionsList");
             ViewportMeasurement measured = await MeasureLastItemAsync(page, list, connections.Connections[^1], output, "connections-viewport");
+            var retained = connections.Connections;
+            var last = retained[^1];
+            var container = list.ContainerFromIndex(retained.Count - 1);
+            long original = last.Connection.DownloadBytes;
+            for (int refresh = 0; refresh < 25; refresh++)
+            {
+                client.AdvanceCounters();
+                await connections.RefreshConnectionsAsync(default);
+            }
+            list.UpdateLayout();
+            Require(ReferenceEquals(retained, connections.Connections) && container is ListViewItem
+                && ReferenceEquals(container, list.ContainerFromIndex(retained.Count - 1))
+                && last.Connection.DownloadBytes == original + 25 * 1024L, "connection-stream-replaced-the-viewport");
+            Require(Descendants<Button>(container).Any(button => button.ActualHeight >= 32
+                && Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(button).Contains(last.HostDisplay, StringComparison.Ordinal)),
+                "connection-close-action-not-identifiable");
+            (string Upload, string Download) DirectionColors()
+            {
+                DependencyObject realized = list.ContainerFromIndex(retained.Count - 1);
+                string Color(string glyph, string value, string label)
+                {
+                    FontIcon icon = Descendants<FontIcon>(realized).Single(item => item.Glyph == glyph);
+                    TextBlock text = Descendants<TextBlock>(realized).Single(item => item.Text == value);
+                    Require(Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(text) == label, "connection-amount-missing-label");
+                    var tint = ((SolidColorBrush)icon.Foreground).Color;
+                    Require(tint.Equals(((SolidColorBrush)text.Foreground).Color), "connection-label-icon-mismatch");
+                    return $"#{tint.R:X2}{tint.G:X2}{tint.B:X2}";
+                }
+                return (Color("\uE898", last.UploadDisplay, last.UploadAccessibleText),
+                    Color("\uE896", last.DownloadDisplay, last.DownloadAccessibleText));
+            }
+            var light = DirectionColors();
+            page.RequestedTheme = ElementTheme.Dark;
+            await CapturePageAsync(page, output, "connections-viewport-dark");
+            var dark = DirectionColors();
+            Require(light.Upload != light.Download && dark.Upload != dark.Download
+                && light.Upload != dark.Upload && light.Download != dark.Download, "traffic-colors-not-theme-aware");
             Require(sink.Errors.Count == 0, "unexpected-presentation-error");
             _results.Add(new
             {
                 name = "connections-list-viewport",
+                lightUpload = light.Upload,
+                lightDownload = light.Download,
+                darkUpload = dark.Upload,
+                darkDownload = dark.Download,
+                trafficRefreshes = 25,
                 passed = measured.LastItemVisible && measured.RowsVisible >= MinimumConnectionRows,
                 contentWidth = SmallContentArea.Width,
                 contentHeight = SmallContentArea.Height,
@@ -235,6 +277,14 @@ public sealed partial class ProbeApplication
         private readonly ClashSharp.Model.ActiveConnection[] _rows = [.. Enumerable.Range(1, count).Select(index => new ClashSharp.Model.ActiveConnection(
             $"connection-{index:D3}", $"process{index % 12}.exe", $"host{index:D3}.example.invalid", "DOMAIN-SUFFIX", "example.invalid",
             "示例节点", index * 1024L, index * 4096L, DateTimeOffset.Now.AddMinutes(-index)))];
+
+        internal void AdvanceCounters()
+        {
+            for (int i = 0; i < _rows.Length; i++)
+            {
+                _rows[i] = _rows[i] with { DownloadBytes = _rows[i].DownloadBytes + 1024 };
+            }
+        }
 
         public Task<IReadOnlyList<ClashSharp.Model.ActiveConnection>> GetActiveConnectionsAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ClashSharp.Model.ActiveConnection>>(_rows);

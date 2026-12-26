@@ -10,6 +10,22 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
 
+            <!-- Keep direction legible without color, including when Windows supplies both foregrounds. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="ClashUploadForeground" Color="#A4400B" />
+                    <SolidColorBrush x:Key="ClashDownloadForeground" Color="#095DAA" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="ClashUploadForeground" Color="#FFB080" />
+                    <SolidColorBrush x:Key="ClashDownloadForeground" Color="#75C5FF" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="ClashUploadForeground" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="ClashDownloadForeground" Color="{ThemeResource SystemColorWindowTextColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
             <!-- Keep the on-track boundary visible when an accent fill matches its surface. -->
             <x:Double x:Key="ToggleSwitchOnStrokeThickness">1</x:Double>
             <Thickness x:Key="ClashPagePadding">24</Thickness>

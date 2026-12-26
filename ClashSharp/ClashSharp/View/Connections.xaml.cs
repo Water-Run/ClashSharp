@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using ClashSharp.Presentation.Composition;
+using ClashSharp.Presentation.Dialogs;
 using ClashSharp.Presentation.Lifecycle;
 using ClashSharp.ViewModel;
 using Microsoft.UI.Xaml;
@@ -33,6 +34,7 @@ public sealed partial class Connections : Page
     private bool _isLoaded;
 
     private int _visit;
+    private bool _closeAllPending;
 
     /// <summary>Initializes the page from an explicit composition contract.</summary>
     internal Connections(ConnectionsPageComposition.Dependencies dependencies)
@@ -94,10 +96,30 @@ public sealed partial class Connections : Page
 
     private async void CloseAllConnectionsButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_isLoaded && !_dataChanges.IsInvalidated)
+        if (!_isLoaded || _dataChanges.IsInvalidated || _closeAllPending) { return; }
+        _closeAllPending = true;
+        try { await _operations.RunAsync(token => _viewModel.RequestCloseAllAsync(ConfirmCloseAllAsync, token)); }
+        finally { _closeAllPending = false; }
+    }
+
+    private async Task<bool> ConfirmCloseAllAsync(CancellationToken cancellationToken)
+    {
+        TextBlock warning = new() { TextWrapping = TextWrapping.Wrap };
+        ThemedContentDialog dialog = new()
         {
-            await _operations.RunAsync(_viewModel.CloseAllConnectionsAsync);
+            OwnerXamlRoot = XamlRoot,
+            DefaultButton = ContentDialogButton.Close,
+            Content = warning,
+        };
+        void Localize()
+        {
+            dialog.Title = _viewModel.CloseAllConnectionsText;
+            warning.Text = _viewModel.CloseAllWarningText;
+            dialog.PrimaryButtonText = _viewModel.CloseAllConnectionsText;
+            dialog.CloseButtonText = _viewModel.CancelText;
         }
+        dialog.Localize(Localize);
+        return await dialog.ShowManagedAsync(cancellationToken) == ContentDialogResult.Primary;
     }
 
     private async void CloseConnectionButton_Click(object sender, RoutedEventArgs e)
@@ -106,7 +128,9 @@ public sealed partial class Connections : Page
             && _viewModel.Connections.Contains(row))
         {
             await _operations.RunAsync(
-                cancellationToken => _viewModel.CloseConnectionAsync(row.Connection, cancellationToken));
+                cancellationToken => _viewModel.Connections.Contains(row)
+                    ? _viewModel.CloseConnectionAsync(row.Connection, cancellationToken)
+                    : Task.CompletedTask);
         }
     }
 

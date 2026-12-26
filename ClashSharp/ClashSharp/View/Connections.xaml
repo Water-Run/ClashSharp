@@ -41,19 +41,21 @@
             </AppBarButton>
         </CommandBar>
 
-        <ProgressRing Grid.Row="1" Width="20" Height="20" HorizontalAlignment="Left" IsActive="{Binding IsClosing}" IsHitTestVisible="False" />
-
         <TextBox Grid.Row="2" MaxLength="256" Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                  PlaceholderText="{Binding SearchPlaceholderText}" AutomationProperties.Name="{Binding SearchPlaceholderText}" />
 
-        <Grid Grid.Row="3" ColumnSpacing="12">
+        <Grid Grid.Row="3">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock x:Name="ConnectionStatusText" Text="{Binding ConnectionStatusText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+            <ProgressRing Width="16" Height="16" MinWidth="16" MinHeight="16" Margin="0,0,8,0" IsActive="{Binding IsClosing}" IsHitTestVisible="False"
+                          Visibility="{Binding IsClosing, Converter={StaticResource BooleanToVisibilityConverter}}"
+                          AutomationProperties.Name="{Binding CloseConnectionText}" />
+            <TextBlock Grid.Column="1" x:Name="ConnectionStatusText" Text="{Binding ConnectionStatusText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
                        Visibility="{Binding HasStatusSummary, Converter={StaticResource BooleanToVisibilityConverter}}" />
-            <TextBlock Grid.Column="1" Text="{Binding FilterCountText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock Grid.Column="2" Margin="12,0,0,0" Text="{Binding FilterCountText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </Grid>
 
         <ListView
@@ -72,30 +74,30 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="4">
-                            <TextBlock Text="{Binding HostDisplay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                            <TextBlock Text="{Binding HostDisplay}" ToolTipService.ToolTip="{Binding HostDisplay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                             <TextBlock TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                                 <Run Text="{Binding ProcessNameDisplay}" /><Run Text=" · " /><Run Text="{Binding ProxyNameDisplay}" />
                             </TextBlock>
-                            <TextBlock Text="{Binding RuleDisplay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding RuleDisplay}" ToolTipService.ToolTip="{Binding RuleDisplay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <FontIcon Glyph="&#xE898;" FontSize="12" AutomationProperties.AccessibilityView="Raw" />
-                                <TextBlock Text="{Binding UploadDisplay}" AutomationProperties.HelpText="{Binding DataContext.UploadText, ElementName=ConnectionsList}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <FontIcon Glyph="&#xE898;" FontSize="12" Foreground="{ThemeResource ClashUploadForeground}" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock Text="{Binding UploadDisplay}" AutomationProperties.Name="{Binding UploadAccessibleText}" Foreground="{ThemeResource ClashUploadForeground}" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <FontIcon Glyph="&#xE896;" FontSize="12" AutomationProperties.AccessibilityView="Raw" />
-                                <TextBlock Text="{Binding DownloadDisplay}" AutomationProperties.HelpText="{Binding DataContext.DownloadText, ElementName=ConnectionsList}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <FontIcon Glyph="&#xE896;" FontSize="12" Foreground="{ThemeResource ClashDownloadForeground}" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock Text="{Binding DownloadDisplay}" AutomationProperties.Name="{Binding DownloadAccessibleText}" Foreground="{ThemeResource ClashDownloadForeground}" />
                             </StackPanel>
                         </StackPanel>
                         <Button
                             Grid.Column="2"
-                            Padding="8,4"
+                            MinWidth="32" MinHeight="32" Padding="8,4"
                             HorizontalAlignment="Right"
                             VerticalAlignment="Center"
                             IsEnabled="{Binding DataContext.CanCloseConnections, ElementName=ConnectionsList}"
-                            AutomationProperties.Name="{Binding DataContext.CloseConnectionText, ElementName=ConnectionsList}"
-                            ToolTipService.ToolTip="{Binding DataContext.CloseConnectionText, ElementName=ConnectionsList}"
+                            AutomationProperties.Name="{Binding CloseActionDisplay}"
+                            ToolTipService.ToolTip="{Binding CloseActionDisplay}"
                             Click="CloseConnectionButton_Click">
                             <FontIcon Glyph="&#xE711;" FontSize="14" />
                         </Button>

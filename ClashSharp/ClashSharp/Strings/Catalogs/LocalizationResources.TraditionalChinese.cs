@@ -453,6 +453,7 @@ internal static partial class LocalizationResources
             ["Connections.Empty"] = "目前沒有活動連線。",
             ["Connections.NoMatches"] = "沒有符合的連線。",
             ["Connections.FilterCount.Format"] = "顯示 {0:N0} / {1:N0} 條",
+            ["Connections.CloseAll.Warning"] = "這會中斷所有使用中的連線，包括篩選隱藏或未列出的連線。確定要繼續嗎？",
             ["Connections.Status.NotRefreshed"] = "尚未重新整理連線。",
             ["Connections.Status.Active.Format"] = "{0:N0} 條活動連線。",
             ["Connections.Status.Unavailable"] = "無法讀取 mihomo 連線。",

@@ -11,6 +11,90 @@ namespace ClashSharp.Tests.Unit.ViewModel;
 public sealed partial class ConnectionsViewModelTests
 {
     [Fact]
+    public async Task CountersOnly_PreservesFilteredRowsAndLocalizedCloseTargetsUntilMetadataChanges()
+    {
+        FakeConnectionClient client = new();
+        bool hide = true;
+        ConnectionsViewModel model = new(new FakeConnectionsLocalization(), client, new FakeConnectionLog(), new TestApplicationErrorSink(),
+            text => hide ? "masked" : text);
+        await model.RefreshConnectionsAsync(default);
+        model.SearchText = "masked";
+        var list = model.Connections;
+        var first = list[0];
+        Assert.DoesNotContain("host", first.CloseActionDisplay, StringComparison.Ordinal);
+        Assert.Contains("masked", first.CloseActionDisplay, StringComparison.Ordinal);
+        List<string?> events = [];
+        first.PropertyChanged += (_, e) => events.Add(e.PropertyName);
+        ActiveConnection[] updated = [client.Connections[0] with { UploadBytes = 2048 }, client.Connections[1]];
+        client.RefreshResults.Enqueue(Task.FromResult<IReadOnlyList<ActiveConnection>>(updated));
+        await model.RefreshConnectionsAsync(default);
+        Assert.Same(list, model.Connections);
+        Assert.Same(first, model.Connections[0]);
+        Assert.Equal(2048, first.Connection.UploadBytes);
+        Assert.Contains(nameof(ActiveConnectionDisplayRow.UploadDisplay), events);
+        Assert.DoesNotContain(nameof(ActiveConnectionDisplayRow.DownloadDisplay), events);
+        hide = false;
+        await model.RefreshConnectionsAsync(default);
+        Assert.Empty(model.Connections);
+        model.SearchText = "";
+        Assert.NotSame(first, model.Connections[0]);
+        Assert.Contains("host", model.Connections[0].CloseActionDisplay, StringComparison.Ordinal);
+        var before = model.Connections[0];
+        client.RefreshResults.Enqueue(Task.FromResult<IReadOnlyList<ActiveConnection>>(
+            [client.Connections[0] with { StartedAt = DateTimeOffset.UnixEpoch.AddSeconds(3) }, client.Connections[1]]));
+        await model.RefreshConnectionsAsync(default);
+        Assert.NotSame(before, model.Connections[0]);
+    }
+
+    [Theory]
+    [InlineData("filter", false)]
+    [InlineData("filter", true)]
+    [InlineData("omitted", false)]
+    [InlineData("omitted", true)]
+    [InlineData("all", false)]
+    [InlineData("reset", true)]
+    public async Task CloseAllFromPage_ConfirmsHiddenConnectionsAndNeverCarriesAnApprovalAcrossReset(string scope, bool consent)
+    {
+        FakeConnectionClient client = new();
+        if (scope == "omitted") { client.ExceptionToThrow = new IncompleteConnectionSnapshotException(2049); }
+        ConnectionsViewModel model = new(new FakeConnectionsLocalization(), client, new FakeConnectionLog(), new TestApplicationErrorSink());
+        await model.RefreshConnectionsAsync(default);
+        client.ExceptionToThrow = null;
+        if (scope is "filter" or "reset") { model.SearchText = "not shown"; }
+        int prompts = 0;
+        await model.RequestCloseAllAsync(async token =>
+        {
+            prompts++;
+            if (scope == "reset")
+            {
+                model.ResetDataObservation();
+                await model.RefreshConnectionsAsync(token);
+            }
+            return consent;
+        }, default);
+        Assert.Equal(scope == "all" ? 0 : 1, prompts);
+        Assert.Equal(scope == "all" || (scope != "reset" && consent), client.CloseAllCalled);
+    }
+
+    [Fact]
+    public async Task LateOmittedSnapshotAfterCancellation_PreservesObservedConnections()
+    {
+        FakeConnectionClient client = new();
+        ConnectionsViewModel model = new(new FakeConnectionsLocalization(), client, new FakeConnectionLog(), new TestApplicationErrorSink());
+        await model.RefreshConnectionsAsync(default);
+        var retained = model.Connections;
+        using CancellationTokenSource lifetime = new();
+        TaskCompletionSource<IReadOnlyList<ActiveConnection>> result = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.RefreshResults.Enqueue(result.Task);
+        Task refresh = model.RefreshConnectionsAsync(lifetime.Token);
+        lifetime.Cancel();
+        result.SetException(new IncompleteConnectionSnapshotException(5000));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => refresh);
+        Assert.Same(retained, model.Connections);
+        Assert.False(model.IsRefreshing);
+    }
+
+    [Fact]
     public async Task OmittedDetails_KeepCloseAllAvailableAndRecoverAfterClosing()
     {
         FakeConnectionClient client = new() { ExceptionToThrow = new IncompleteConnectionSnapshotException(2049), Connections = [] };
