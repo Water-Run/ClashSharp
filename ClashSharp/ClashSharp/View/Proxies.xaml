@@ -151,7 +151,10 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+            <Button x:Name="CancelLatencyButton" Grid.Column="2" Margin="12,0,0,0" Content="{Binding CancelLatencyText}"
+                    Command="{Binding CancelLatencyCommand}" Visibility="{Binding TestLatencyCommand.IsRunning, Converter={StaticResource BooleanToVisibilityConverter}}" />
             <ProgressRing Width="20" Height="20" MinWidth="20" MinHeight="20" Margin="0,0,8,0" IsActive="{Binding TestLatencyCommand.IsRunning}" Visibility="{Binding TestLatencyCommand.IsRunning, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.Name="{Binding PageStatusText}" />
             <TextBlock Grid.Column="1" x:Name="RuntimeStatusText" Text="{Binding PageStatusText}" TextWrapping="Wrap" VerticalAlignment="Center" IsTextSelectionEnabled="True" AutomationProperties.LiveSetting="Polite" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </Grid>

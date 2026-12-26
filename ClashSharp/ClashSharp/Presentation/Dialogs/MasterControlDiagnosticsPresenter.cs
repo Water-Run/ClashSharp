@@ -102,22 +102,13 @@ internal sealed class MasterControlDiagnosticsPresenter(
         };
         ProgressRing progressRing = new() { IsActive = true, Width = 20, Height = 20 };
         StackPanel content = BuildLatencyDialogContent(progressText, progressBar, progressRing);
-        StackPanel results = new() { Spacing = 10 };
+        ListView results = CreateLatencyResultsList(getString("Master.LatencyDialog.Title"));
         content.Children.Add(new TextBlock
         {
             Text = getString("Master.LatencyDialog.Description"),
             TextWrapping = TextWrapping.Wrap,
         });
-        content.Children.Add(new ScrollViewer
-        {
-            Content = results,
-            MaxHeight = 180,
-            IsTabStop = true,
-            UseSystemFocusVisuals = true,
-            Padding = new Thickness(0, 0, 12, 0),
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-        });
+        content.Children.Add(results);
 
         ThemedContentDialog dialog = new()
         {
@@ -152,6 +143,22 @@ internal sealed class MasterControlDiagnosticsPresenter(
         }
     }
 
+    /// <summary>Use a bounded ListView so large subscriptions only create visible row controls.</summary>
+    internal static ListView CreateLatencyResultsList(string title)
+    {
+        ResourceDictionary resources = Microsoft.UI.Xaml.Application.Current.Resources;
+        ListView list = new()
+        {
+            Style = (Style)resources["ClashDataListStyle"],
+            ItemTemplate = (DataTemplate)resources["ClashLatencyResultTemplate"],
+            SelectionMode = ListViewSelectionMode.None,
+            MaxHeight = 200,
+            Visibility = Visibility.Collapsed,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(list, title);
+        return list;
+    }
+
     /// <summary>Builds the progress row and completed-node progress bar.</summary>
     private static StackPanel BuildLatencyDialogContent(TextBlock progressText, ProgressBar progressBar, ProgressRing progressRing)
     {
@@ -182,7 +189,7 @@ internal sealed class MasterControlDiagnosticsPresenter(
         TextBlock progressText,
         ProgressBar progressBar,
         ProgressRing progressRing,
-        StackPanel results,
+        ListView results,
         Func<CancellationToken, Task> refreshAsync,
         CancellationToken cancellationToken)
     {
@@ -213,23 +220,18 @@ internal sealed class MasterControlDiagnosticsPresenter(
                 CultureInfo.CurrentCulture,
                 getString("Master.LatencyDialog.Completed.Format"),
                 testedNodes.Count);
-            foreach (ProxyNode node in testedNodes)
+            var rows = new ProxyNodeDisplay[testedNodes.Count];
+            for (int i = 0; i < rows.Length; i++)
             {
-                Grid row = new() { ColumnSpacing = 12 };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                TextBlock name = new() { Text = filterDisplayText(node.Name), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
-                TextBlock latency = new()
+                ProxyNode node = testedNodes[i];
+                string displayName = node.ProviderName is { Length: > 0 } provider ? $"{provider} / {node.Name}" : node.Name;
+                rows[i] = new ProxyNodeDisplay(node, filterDisplayText(displayName))
                 {
-                    Text = ProxyNodeDisplay.FormatLatency(node, getString),
-                    TextWrapping = TextWrapping.Wrap,
-                    TextAlignment = TextAlignment.Right,
+                    LatencyDisplay = ProxyNodeDisplay.FormatLatency(node, getString),
                 };
-                Grid.SetColumn(latency, 1);
-                row.Children.Add(name);
-                row.Children.Add(latency);
-                results.Children.Add(row);
             }
+            results.ItemsSource = rows;
+            results.Visibility = rows.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             progressBar.Value = 100;
             await refreshAsync(cancellationToken);
         }

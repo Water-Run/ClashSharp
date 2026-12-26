@@ -47,7 +47,7 @@ internal sealed class ProxyLatencyTesterAdapter : IProxyLatencyTester
         IReadOnlyList<ProxyNode> nodes,
         CancellationToken cancellationToken) => TestNodesAsync(nodes, null, cancellationToken);
 
-    internal Task<IReadOnlyList<ProxyNode>> TestNodesAsync(
+    public Task<IReadOnlyList<ProxyNode>> TestNodesAsync(
         IReadOnlyList<ProxyNode> nodes, ProxyLatencyProgress? progress, CancellationToken cancellationToken)
     {
         return _notifications.ExecuteAsync(() => _latency.TestNodesAsync(nodes, progress, cancellationToken),

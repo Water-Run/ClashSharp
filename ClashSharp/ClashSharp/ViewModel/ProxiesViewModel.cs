@@ -27,6 +27,7 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
         OnPropertyChanged(nameof(RefreshNodesText));
         OnPropertyChanged(nameof(RefreshRuntimeText));
         OnPropertyChanged(nameof(TestLatencyText));
+        OnPropertyChanged(nameof(CancelLatencyText));
         OnPropertyChanged(nameof(ProxyGroupsSectionTitleText));
         OnPropertyChanged(nameof(ProviderResourcesSectionTitleText));
         OnPropertyChanged(nameof(EmptyNodesText));
@@ -40,6 +41,8 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
     }
 
     private Func<string>? _runtimeStatusFactory;
+    private CancellationTokenSource? _latencyLifetime;
+    private string _latencyProgress = string.Empty;
 
     private void SetRuntimeStatus(string key, string? diagnosticCode = null)
     {
@@ -145,6 +148,9 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
             TestLatencyAsync,
             _errorSink,
             operationName: "proxies-test-latency");
+        // A stop request must not queue behind the measurement it is meant to cancel.
+        CancelLatencyCommand = new AsyncRelayCommand(
+            _ => _latencyLifetime?.CancelAsync() ?? Task.CompletedTask, _errorSink, operationName: "proxies-cancel-latency");
         TestLatencyCommand.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(AsyncRelayCommand.IsRunning))
@@ -192,6 +198,10 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
     /// <value>Localized command label; never null.</value>
     public string TestLatencyText => _localization.GetString("Command.TestLatency");
 
+    public string CancelLatencyText => _localization.GetString("Command.Cancel");
+
+    public AsyncRelayCommand CancelLatencyCommand { get; }
+
     /// <summary>Gets the runtime strategy groups section title.</summary>
     /// <value>Localized section title.</value>
     public string ProxyGroupsSectionTitleText => _localization.GetString("ProxyNodes.Section.StrategyGroups");
@@ -229,7 +239,7 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
 
     /// <summary>Shows ongoing latency work without replacing the last runtime observation.</summary>
     public string PageStatusText => TestLatencyCommand.IsRunning
-        ? _localization.GetString("Master.LatencyDialog.Running")
+        ? _localization.GetString("Master.LatencyDialog.Running") + _latencyProgress
         : RuntimeStatusText;
 
     /// <summary>Gets the visible proxy nodes.</summary>
@@ -349,21 +359,49 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
     /// </remarks>
     public async Task TestLatencyAsync(CancellationToken cancellationToken)
     {
+        if (_latencyLifetime is not null) { return; }
+        cancellationToken.ThrowIfCancellationRequested();
+        using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _latencyLifetime = lifetime;
         try
         {
-            IReadOnlyList<ProxyNode> testedNodes = await _latencyTester.TestNodesAsync(
-                _proxyNodeModels,
-                cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
+            IReadOnlyList<ProxyNode> original = _proxyNodeModels;
+            ProxyLatencyProgress progress = new();
+            Task<IReadOnlyList<ProxyNode>> batch = _latencyTester.TestNodesAsync(original, progress, lifetime.Token);
+            // Sample on the UI context. Do not queue one dispatcher callback per node.
+            int displayed = -1;
+            while (!batch.IsCompleted)
+            {
+                await Task.WhenAny(batch, Task.Delay(TimeSpan.FromMilliseconds(250), CancellationToken.None));
+                int completed = progress.Completed;
+                int total = progress.Total;
+                if (batch.IsCompleted || lifetime.IsCancellationRequested || total <= 0 || displayed == completed) { continue; }
+                displayed = completed;
+                _latencyProgress = string.Create(CultureInfo.CurrentCulture, $" {completed:N0} / {total:N0}");
+                OnPropertyChanged(nameof(PageStatusText));
+            }
+            IReadOnlyList<ProxyNode> testedNodes = await batch;
+            lifetime.Token.ThrowIfCancellationRequested();
+            if (!ReferenceEquals(original, _proxyNodeModels)) { return; }
             ApplyProxyNodes(testedNodes);
             _log.Append("Info", "ProxyNodes", string.Format(CultureInfo.CurrentCulture, _localization.GetString("Master.LatencyDialog.Completed.Format"), testedNodes.Count), null);
         }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            // The explicit Cancel button keeps the last completed batch and the runtime status.
+        }
         catch (Exception exception) when (
-            exception is OperationCanceledException or InvalidOperationException or TimeoutException
+            exception is OperationCanceledException or InvalidOperationException or TimeoutException or System.IO.IOException or System.Net.Http.HttpRequestException
             && !ExceptionGraphClassifier.IsProcessFatal(exception)
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
+            SetRuntimeStatus("Master.LatencyDialog.Failed");
             _log.Append("Warning", "ProxyNodes", _localization.GetString("Master.LatencyDialog.Failed"), exception.GetType().Name);
+        }
+        finally
+        {
+            _latencyLifetime = null;
+            _latencyProgress = string.Empty;
         }
     }
 

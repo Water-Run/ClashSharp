@@ -110,14 +110,15 @@ public sealed partial class ProxyLatencyService
         {
             ProxyNode node = results[i];
             return (Name: route || node.ServerPort is null ? node.Name : string.Empty, Provider: route ? node.ProviderName : null, node.ServerHost, node.ServerPort,
+                Placeholder: node.Protocol.StartsWith("PROVIDER/", StringComparison.Ordinal),
                 Direct: string.Equals(node.Protocol, "DIRECT", StringComparison.OrdinalIgnoreCase));
         });
         ParallelOptions options = new() { MaxDegreeOfParallelism = viaService ? 1 : 6, CancellationToken = cancellationToken };
         await Parallel.ForEachAsync(batches, options, async (batch, token) =>
         {
             ProxyNode first = results[batch.First()];
-            bool viaNode = route && !batch.Key.Direct && !first.Protocol.StartsWith("PROVIDER/", StringComparison.Ordinal);
-            int? latency = viaNode
+            bool viaNode = route && !batch.Key.Direct && !batch.Key.Placeholder;
+            int? latency = batch.Key.Placeholder ? null : viaNode
                 ? await TestRouteAsync(first, token).ConfigureAwait(false)
                 : await TestNodeAsync(first, token).ConfigureAwait(false);
             foreach (int index in batch)

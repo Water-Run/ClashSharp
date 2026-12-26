@@ -234,6 +234,49 @@ public sealed partial class ProxiesViewModelTests
         Assert.Empty(log.Entries);
     }
 
+    [Fact]
+    public async Task CancelLatency_StopsOnlyTheActiveTestAndKeepsTheLastCompletedList()
+    {
+        TaskCompletionSource<IReadOnlyList<ProxyNode>> pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        FakeProxyLatency latency = new() { ReadNodes = (_, token) => pending.Task.WaitAsync(token) };
+        FakeProxiesLog log = new();
+        ProxiesViewModel model = new(new FakeProxiesLocalization(), new FakeProxyCatalog(), latency,
+            new FakeProxyRuntimeController { IsActive = false }, log, new TestApplicationErrorSink(),
+            new ModelDisplayMapper(static text => text));
+        await model.LoadAsync(default);
+        var oldList = model.ProxyNodes;
+        Task test = model.TestLatencyCommand.ExecuteAsync(null);
+        await model.CancelLatencyCommand.ExecuteAsync(null);
+        await test.WaitAsync(TestTimeouts.Completion);
+        Assert.Same(oldList, model.ProxyNodes);
+        Assert.Empty(log.Entries);
+        Assert.False(model.TestLatencyCommand.IsRunning);
+        Assert.Equal("Core is not running", model.PageStatusText);
+        await model.CancelLatencyCommand.ExecuteAsync(null);
+        pending.SetResult([new("Restart", "HTTP", default, 12)]);
+        await model.TestLatencyCommand.ExecuteAsync(null);
+        Assert.Equal("Restart", Assert.Single(model.ProxyNodes).Model.Name);
+    }
+
+    [Fact]
+    public async Task LateMeasurement_CannotReplaceAFresherCatalog()
+    {
+        TaskCompletionSource<IReadOnlyList<ProxyNode>> pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        FakeProxyLatency latency = new() { ReadNodes = (_, _) => pending.Task };
+        FakeProxyCatalog catalog = new() { Nodes = [new("Original", "HTTP", default, null)] };
+        FakeProxiesLog log = new();
+        ProxiesViewModel model = new(new FakeProxiesLocalization(), catalog, latency, log,
+            new TestApplicationErrorSink(), new ModelDisplayMapper(static text => text));
+        await model.RefreshNodesAsync(default);
+        Task first = model.TestLatencyCommand.ExecuteAsync(null);
+        catalog.Nodes = [new("Replacement", "HTTP", default, null)];
+        await model.RefreshNodesAsync(default);
+        pending.SetResult([new("Original", "HTTP", default, 17)]);
+        await first;
+        Assert.Equal("Replacement", Assert.Single(model.ProxyNodes).Model.Name);
+        Assert.Empty(log.Entries);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

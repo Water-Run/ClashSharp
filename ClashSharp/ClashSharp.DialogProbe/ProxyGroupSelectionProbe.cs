@@ -52,6 +52,24 @@ public sealed partial class ProbeApplication
                 "selector-rejection-duplicated");
             _results.Add(new { name = "proxy-group-selection", passed = true, writes = runtime.Writes, restored = true, simulatedController = true });
 
+            Task batch = model.TestLatencyCommand.ExecuteAsync(null);
+            Button cancel = (Button)page.FindName("CancelLatencyButton");
+            try
+            {
+                await WaitAsync(() => cancel.IsEnabled && cancel.ActualWidth > 0
+                    && model.PageStatusText.Contains("2 / 50", StringComparison.Ordinal));
+                cancel.Command.Execute(null);
+                await batch.WaitAsync(TimeSpan.FromSeconds(10));
+                await WaitAsync(() => cancel.Visibility == Visibility.Collapsed);
+                Require(errors.Errors.Count == 0 && runtime.Warnings == 1, "latency-cancel-reported-as-error");
+            }
+            finally
+            {
+                await model.CancelLatencyCommand.ExecuteAsync(null);
+                await batch;
+            }
+            await CheckLatencyResultsViewportAsync(window);
+
             ComboBox? CurrentSelector() => Descendants<ComboBox>(list)
                 .FirstOrDefault(control => ReferenceEquals(control.DataContext, model.ProxyGroups.Single()));
         }
@@ -70,6 +88,29 @@ public sealed partial class ProbeApplication
                 requests.Add(selections.SelectAsync(row, proxy));
             }
         }
+    }
+
+    private async Task CheckLatencyResultsViewportAsync(Window window)
+    {
+        ListView results = Product::ClashSharp.Presentation.Dialogs.MasterControlDiagnosticsPresenter
+            .CreateLatencyResultsList("Latency results");
+        V.ProxyNodeDisplay[] entries = [.. Enumerable.Range(0, 5000).Select(i =>
+            new V.ProxyNodeDisplay(new M.ProxyNode($"Exit {i}", "HTTP", default, 42), $"Exit {i}")
+            { LatencyDisplay = "HTTPS · 42 ms" })];
+        results.ItemsSource = entries;
+        results.Visibility = Visibility.Visible;
+        Grid host = new() { Width = 340 };
+        host.Children.Add(results);
+        window.Content = host;
+        await WaitAsync(() => results.ContainerFromIndex(0) is ListViewItem { ActualHeight: > 0 });
+        int realized = Descendants<ListViewItem>(results).Count();
+        Require(realized is > 0 and < 100 && results.ActualHeight <= 201, "latency-list-not-virtualized");
+        host.FlowDirection = FlowDirection.RightToLeft;
+        results.ScrollIntoView(entries[^1]);
+        await WaitAsync(() => Descendants<TextBlock>(results).Any(t => t.Text == "Exit 4999" && t.ActualWidth > 0));
+        Require(Descendants<TextBlock>(results).Any(t => t.Text == "HTTPS · 42 ms" && t.ActualWidth > 0),
+            "latency-values-not-realized");
+        _results.Add(new { name = "latency-results-viewport", passed = true, items = entries.Length, realized, rtlLastVisible = true });
     }
 
     private sealed class SelectorRuntime : V.IProxyRuntimeController, V.IProxyNodeCatalog, V.IProxyLatencyTester, V.IProxiesLog
@@ -99,6 +140,14 @@ public sealed partial class ProbeApplication
         public Task UpdateProviderAsync(M.MihomoProviderResource provider, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("unexpected-provider-update");
         public IReadOnlyList<M.ProxyNode> GetNodes() => [];
+        public async Task<IReadOnlyList<M.ProxyNode>> TestNodesAsync(IReadOnlyList<M.ProxyNode> nodes,
+            M.ProxyLatencyProgress? progress, CancellationToken cancellationToken)
+        {
+            progress!.Begin(50);
+            progress.CompleteRows(2);
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return nodes;
+        }
         public Task<IReadOnlyList<M.ProxyNode>> TestNodesAsync(IReadOnlyList<M.ProxyNode> nodes, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("unexpected-network-test");
     }

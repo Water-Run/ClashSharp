@@ -171,6 +171,21 @@ public sealed class ProxyLatencyServiceTests
     }
 
     [Fact]
+    public async Task UnexpandedProvider_NeverProbesItsUrlPortOrTakesAnotherNodesTcpResult()
+    {
+        FakeProxyLatencyProbe probe = new() { LatencyMilliseconds = 28 };
+        ProxyLatencyService service = new(new FakeProxyLatencyStorage(), probe);
+        var placeholder = CreateNode("Office", "PROVIDER/HTTP", "host.invalid", 443);
+        var node = CreateNode("Exit", "SS", "host.invalid", 443);
+        var rows = await service.TestNodesAsync([placeholder, node], default);
+        Assert.Null(rows[0].LatencyMilliseconds);
+        Assert.Equal(28, rows[1].LatencyMilliseconds);
+        Assert.Single(probe.Requests);
+        await service.TestNodesAsync([placeholder], default);
+        Assert.Single(probe.Requests);
+    }
+
+    [Fact]
     public async Task CompletedBatch_SurvivesCatalogRefreshWithoutReusingAnotherEndpoint()
     {
         ProxyLatencyService service = new(new FakeProxyLatencyStorage(), new FakeProxyLatencyProbe { LatencyMilliseconds = 42 });

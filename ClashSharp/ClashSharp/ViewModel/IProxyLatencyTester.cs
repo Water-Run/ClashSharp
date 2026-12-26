@@ -13,4 +13,8 @@ internal interface IProxyLatencyTester
     Task<IReadOnlyList<ProxyNode>> TestNodesAsync(
         IReadOnlyList<ProxyNode> nodes,
         CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ProxyNode>> TestNodesAsync(
+        IReadOnlyList<ProxyNode> nodes, ProxyLatencyProgress? progress, CancellationToken cancellationToken) =>
+        TestNodesAsync(nodes, cancellationToken);
 }

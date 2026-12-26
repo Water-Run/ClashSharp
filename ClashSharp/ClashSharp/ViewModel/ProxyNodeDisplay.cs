@@ -28,7 +28,7 @@ internal sealed class ProxyNodeDisplay(ProxyNode model, string nameDisplay) : Ob
         if (node.IsRouteLatency) { return transport + getString("ProxyNodes.Latency.Failed"); }
         return getString(!node.WasLatencyTested
             ? "Master.Status.LatencyUnavailable"
-            : string.IsNullOrWhiteSpace(node.ServerHost) || node.ServerPort is null
+            : node.Protocol.StartsWith("PROVIDER/", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(node.ServerHost) || node.ServerPort is null
                 ? "ProxyNodes.Latency.NoEndpoint"
                 : "ProxyNodes.Latency.Failed");
     }

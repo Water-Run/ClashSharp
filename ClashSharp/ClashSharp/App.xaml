@@ -54,6 +54,18 @@
                 <Setter Property="IsDynamicOverflowEnabled" Value="True" />
             </Style>
 
+            <DataTemplate x:Key="ClashLatencyResultTemplate">
+                <Grid ColumnSpacing="12" Padding="0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.6*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding NameDisplay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding LatencyDisplay}" TextWrapping="Wrap" TextAlignment="Right"
+                               VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </Grid>
+            </DataTemplate>
+
             <Style x:Key="ClashDataListItemStyle" TargetType="ListViewItem">
                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                 <Setter Property="MinHeight" Value="44" />
