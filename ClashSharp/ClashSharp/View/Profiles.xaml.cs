@@ -31,7 +31,7 @@ public sealed partial class Profiles : Page
     /// <summary>Bindable view model for this page.</summary>
     private readonly ProfilesViewModel _viewModel;
 
-    private readonly PageLoadSession _loadSession = new();
+    private readonly PageLoadSession _loadSession;
 
     private readonly PageOperationSession _operations;
     private readonly PageDataChangeSession _dataChanges;
@@ -65,6 +65,7 @@ public sealed partial class Profiles : Page
     {
         ArgumentNullException.ThrowIfNull(dependencies);
         _viewModel = dependencies.ViewModel;
+        _loadSession = new PageLoadSession(dependencies.ErrorSink, "profiles-page-load");
         _getString = dependencies.GetString;
         _reportFilePickerUnavailable = dependencies.ReportFilePickerUnavailable;
         _operations = new PageOperationSession(dependencies.ErrorSink, "profiles-page-action");
@@ -96,6 +97,7 @@ public sealed partial class Profiles : Page
         ++_visit;
         _loadSession.Cancel();
         _operations.Cancel();
+        _viewModel.CancelPendingLocalImport();
     }
 
     private async Task ReloadChangedDataAsync(CancellationToken cancellationToken)
@@ -108,10 +110,17 @@ public sealed partial class Profiles : Page
     /// <summary>Shows a native file picker and imports the selected profile file.</summary>
     /// <param name="sender">Command source. Not null.</param>
     /// <param name="e">Routed event arguments. Not null.</param>
-    private async void ImportProfileButton_Click(object sender, RoutedEventArgs e)
+    private async void ImportProfileButton_Click(object sender, RoutedEventArgs e) =>
+        await PickProfileFilesAsync(append: false);
+
+    private async void AddProfileFilesButton_Click(object sender, RoutedEventArgs e) =>
+        await PickProfileFilesAsync(append: true);
+
+    private Task PickProfileFilesAsync(bool append)
     {
-        await RunPageOperationAsync(async cancellationToken =>
+        return RunPageOperationAsync(async cancellationToken =>
         {
+            if (append && !_viewModel.CanAddProfileFiles) { return; }
             if (!TryCreateProfileFilePicker(out FileOpenPicker picker))
             {
                 return;
@@ -119,12 +128,15 @@ public sealed partial class Profiles : Page
 
             IReadOnlyList<StorageFile> files = await picker.PickMultipleFilesAsync();
             cancellationToken.ThrowIfCancellationRequested();
-            if (files.Count > 0)
+            if (files.Count == 0) { return; }
+            string[] paths = [.. files.Select(file => file.Path)];
+            if (append)
             {
-                await _viewModel.ImportProfileCommand.ExecuteObservedAsync(
-                    files.Count == 1 ? files[0].Path : files.Select(file => file.Path).ToArray(),
-                    cancellationToken);
+                await _viewModel.AddProfileFilesAsync(paths, cancellationToken);
+                return;
             }
+            await _viewModel.ImportProfileCommand.ExecuteObservedAsync(
+                paths.Length == 1 ? paths[0] : paths, cancellationToken);
         });
     }
 
@@ -152,10 +164,8 @@ public sealed partial class Profiles : Page
         {
             IReadOnlyList<IStorageItem> items = await e.DataView.GetStorageItemsAsync();
             token.ThrowIfCancellationRequested();
-            if (items.Count is > 0 and <= 64 && items.All(item => item is StorageFile file
-                && (file.FileType.Equals(".yaml", StringComparison.OrdinalIgnoreCase)
-                    || file.FileType.Equals(".yml", StringComparison.OrdinalIgnoreCase)
-                    || file.FileType.Equals(".txt", StringComparison.OrdinalIgnoreCase))))
+            if (items.Count is > 0 and <= LocalProfileFiles.MaximumCount
+                && items.All(item => item is StorageFile file && LocalProfileFiles.AcceptsExtension(file.FileType)))
             {
                 await _viewModel.ImportProfileCommand.ExecuteObservedAsync(
                     items.Count == 1 ? items[0].Path : items.Select(item => item.Path).ToArray(), token);

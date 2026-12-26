@@ -335,11 +335,18 @@ public sealed partial class CoreConfigurationService
                 cancellationToken).ConfigureAwait(false);
 
             string normalizedProfileId = NormalizeProfileId(profileId);
-            string candidateText = BuildRuntimeConfiguration(
-                normalizedProfileId,
-                mixedPort,
-                mode,
-                transparentProxyEnabled);
+            string candidateText;
+            if (transparentProxyEnabled && normalizedProfileId != ProfileCatalogIds.BuiltInDirect)
+            {
+                var profile = ReadExpandedProfile(normalizedProfileId);
+                await TunProxyProviderSnapshot.PrepareAsync(profile, SubscriptionHttpTransport.Shared, cancellationToken).ConfigureAwait(false);
+                candidateText = MihomoRuntimeConfigurationBuilder.BuildFromExpandedProfile(
+                    profile, mixedPort, mode, transparentProxyEnabled, _controllerCredentials.GetSecret());
+            }
+            else
+            {
+                candidateText = BuildRuntimeConfiguration(normalizedProfileId, mixedPort, mode, transparentProxyEnabled);
+            }
             string candidateHash = ComputeContentHash(candidateText);
             RuntimeConfigurationActivationPlan desiredPlan = new(
                 mode,

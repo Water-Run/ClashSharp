@@ -72,13 +72,6 @@ internal sealed class MihomoGenerationStore
 
         string runtimeDirectory = PrepareRuntimeDirectory();
         string sourceConfiguration = ResolveSourceConfiguration(dataGenerationId);
-        if (!File.Exists(sourceConfiguration))
-        {
-            throw new FileNotFoundException(
-                "The source mihomo configuration was not found.",
-                sourceConfiguration);
-        }
-
         string sourceNamespace = dataGenerationId is Guid id ? $"{id:N}-" : string.Empty;
         string finalPath = Path.Combine(
             _options.ServiceDataDirectory,
@@ -455,13 +448,11 @@ internal sealed class MihomoGenerationStore
         string destinationPath,
         CancellationToken cancellationToken)
     {
-        await using FileStream source = new(
-            sourcePath,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read,
-            CopyBufferBytes,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        cancellationToken.ThrowIfCancellationRequested();
+        const long maximum = MihomoServiceConfigurationTrustValidator.MaximumConfigurationBytes;
+        using var handle = MihomoServiceSourcePaths.OpenSourceFile(sourcePath, maximum);
+        await using FileStream source = new(handle, FileAccess.Read, CopyBufferBytes, isAsync: true);
+        long remaining = maximum;
         await using FileStream destination = new(
             destinationPath,
             FileMode.CreateNew,
@@ -481,6 +472,11 @@ internal sealed class MihomoGenerationStore
                     break;
                 }
 
+                remaining -= read;
+                if (remaining < 0)
+                {
+                    throw new MihomoServiceConfigurationTrustException("The configuration exceeds the service safety limit.");
+                }
                 hash.AppendData(buffer, 0, read);
                 await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken)
                     .ConfigureAwait(false);

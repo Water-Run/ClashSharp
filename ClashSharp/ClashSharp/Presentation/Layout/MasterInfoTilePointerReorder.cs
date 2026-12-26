@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using ClashSharp.ApplicationModel.Diagnostics;
+using ClashSharp.ApplicationModel.Presentation;
 using ClashSharp.Components;
 using ClashSharp.Presentation.Lifecycle;
 using ClashSharp.ViewModel;
@@ -20,7 +22,7 @@ namespace ClashSharp.Presentation.Layout;
 internal sealed class MasterInfoTilePointerReorder(
     GridView grid, ScrollViewer viewport, MasterInfoTileDragPreview preview,
     MasterControlViewModel viewModel, Func<CancellationToken?> getReadyLifetime,
-    Func<Guid?> getGeneration, Func<IReadOnlyList<string>, Task> persistOrderAsync)
+    Func<Guid?> getGeneration, IApplicationErrorSink errorSink, Func<IReadOnlyList<string>, Task> persistOrderAsync)
 {
     private MasterInfoTileReorderSession? _drag;
     private Pointer? _pointer;
@@ -244,6 +246,14 @@ internal sealed class MasterInfoTilePointerReorder(
                 Task settling = inside ? SettleInfoTilePreviewAsync() : Task.CompletedTask;
                 Task commit = CompleteInfoTileReorderAsync(inside);
                 await Task.WhenAll(settling, commit);
+            }
+            catch (Exception failure) when (!ExceptionGraphClassifier.IsProcessFatal(failure))
+            {
+                try { await errorSink.ReportAsync(new ApplicationError("master-tile-drop", failure), CancellationToken.None); }
+                catch (Exception reporting) when (!ExceptionGraphClassifier.IsProcessFatal(reporting))
+                {
+                    System.Diagnostics.Debug.WriteLine($"Clash# tile error reporting failed ({reporting.GetType().Name}).");
+                }
             }
             finally
             {

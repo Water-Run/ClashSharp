@@ -119,28 +119,30 @@ internal sealed class CoreConfigurationValidator : ICoreConfigurationValidator
         using CancellationTokenSource timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(TimeSpan.FromSeconds(15));
 
+        // Native errors can echo whole subscription lines, including credentials. Drain the
+        // two pipes concurrently without accumulating untrusted output in memory or logs.
+        Task drains = Task.WhenAll(
+            process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, timeoutSource.Token),
+            process.StandardError.BaseStream.CopyToAsync(Stream.Null, timeoutSource.Token));
         try
         {
-            Task<string> outputTask = process.StandardOutput.ReadToEndAsync(timeoutSource.Token);
-            Task<string> errorTask = process.StandardError.ReadToEndAsync(timeoutSource.Token);
             await process.WaitForExitAsync(timeoutSource.Token).ConfigureAwait(false);
-            string output = (await outputTask.ConfigureAwait(false)).Trim();
-            string error = (await errorTask.ConfigureAwait(false)).Trim();
-
+            await drains.ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             if (process.ExitCode != 0)
             {
-                string detail = string.IsNullOrWhiteSpace(error) ? output : error;
-                throw new InvalidOperationException($"mihomo rejected the imported configuration: {detail}");
+                throw new InvalidOperationException("Mihomo rejected the imported configuration.");
             }
-            cancellationToken.ThrowIfCancellationRequested();
-            if (retainRuntimeAssets)
-            {
-                assets.RetainForRuntime();
-            }
+            if (retainRuntimeAssets) { assets.RetainForRuntime(); }
         }
         catch (OperationCanceledException)
         {
             TryKillProcess(process);
+            try { await drains.ConfigureAwait(false); }
+            catch (Exception failure) when (failure is OperationCanceledException or IOException)
+            {
+                // Terminating the owned process cancels or closes its redirected pipes.
+            }
             throw;
         }
     }

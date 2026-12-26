@@ -53,31 +53,6 @@ internal sealed class MainWindowViewModel : ObservableObject, IDisposable
     private bool _hasSettingsApplicationFailures;
     private bool _isSettingsPageActive;
     private bool _isInstallationPinUnavailableVisible;
-    private bool _isLanPortalVisible;
-    private Uri? _dismissedPortal;
-
-    public Uri? LanPortal { get; private set; }
-    public string LanPortalTitle => _localization.GetString("LanPortal.Found");
-    public string LanPortalAction => _localization.GetString("LanPortal.Open");
-    public string LanPortalDescription => LanPortal is null ? string.Empty
-        : string.Format(System.Globalization.CultureInfo.CurrentCulture, _localization.GetString("LanPortal.Description"), LanPortal.Authority);
-    public bool IsLanPortalVisible
-    {
-        get => _isLanPortalVisible;
-        set
-        {
-            if (SetProperty(ref _isLanPortalVisible, value) && !value && LanPortal is not null) { _dismissedPortal = LanPortal; }
-        }
-    }
-
-    internal void ReportLanPortal(Uri? portal)
-    {
-        if (LanPortal == portal) { return; }
-        LanPortal = portal;
-        OnPropertyChanged(nameof(LanPortal));
-        OnPropertyChanged(nameof(LanPortalDescription));
-        IsLanPortalVisible = portal is not null && portal != _dismissedPortal;
-    }
 
     /// <summary>Whether a requested native taskbar confirmation could not be offered.</summary>
     public bool IsInstallationPinUnavailableVisible
@@ -264,9 +239,6 @@ internal sealed class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(OpenSettingsRecoveryText));
         OnPropertyChanged(nameof(InstallationPinTitleText));
         OnPropertyChanged(nameof(InstallationPinUnavailableText));
-        OnPropertyChanged(nameof(LanPortalTitle));
-        OnPropertyChanged(nameof(LanPortalAction));
-        OnPropertyChanged(nameof(LanPortalDescription));
         SettingsText = _restartState.IsRestartPending
             ? $"{_localization.GetString("Nav.Settings")}*"
             : _localization.GetString("Nav.Settings");

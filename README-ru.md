@@ -248,6 +248,6 @@ Clash# — нативное приложение Windows. Оно написан�
 
 ## Лицензия
 
-Ядро прокси — [mihomo](https://github.com/MetaCubeX/mihomo) от MetaCubeX, распространяется по лицензии GPL-3.0. Данные GeoIP и GeoSite предоставляются проектом [meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat).
+Ядро прокси — [mihomo](https://github.com/MetaCubeX/mihomo) от MetaCubeX, распространяется по лицензии GPL-3.0. Данные GeoIP и ASN взяты из [DB-IP Lite](https://db-ip.com/db/lite.php) по лицензии [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Для GeoSite используется [v2fly/domain-list-community](https://github.com/v2fly/domain-list-community) по лицензии MIT.
 
 Clash# распространяется по лицензии [AGPL-3.0](./LICENSE).

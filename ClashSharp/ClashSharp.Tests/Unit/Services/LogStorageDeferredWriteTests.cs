@@ -193,6 +193,33 @@ public sealed partial class LogStorageServiceTests
         Assert.Equal(50L, Convert.ToInt64(count.ExecuteScalar(), CultureInfo.InvariantCulture));
     }
 
+    [Fact]
+    public async Task FailedDeferredDrainDoesNotPreventDatabaseRemoval()
+    {
+        using TempDatabase database = new();
+        LogStorageService storage = new(database.Path, static () => "profile-a");
+        storage.AppendLog("Info", "Setup", "initialized", null);
+        using (SqliteConnection connection = new($"Data Source={database.Path};Pooling=False"))
+        {
+            connection.Open();
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = "CREATE TRIGGER refuse BEFORE INSERT ON Logs BEGIN SELECT RAISE(ABORT, 'refused'); END;";
+            command.ExecuteNonQuery();
+        }
+
+        object monitor = ReadWriterMonitor(storage);
+        lock (monitor)
+        {
+            Thread writer = new(() => storage.AppendLog("Info", "Deferred", "pending", null));
+            writer.Start();
+            Assert.True(writer.Join(TestTimeouts.Completion));
+            Assert.Equal(1, storage.CaptureMetrics().PendingLogEntries);
+        }
+        await storage.DisposeAsync().AsTask().WaitAsync(TestTimeouts.Completion);
+        File.Delete(database.Path);
+        Assert.False(File.Exists(database.Path));
+    }
+
     private static async Task WaitForLogCountAsync(LogStorageService storage, long expected)
     {
         Stopwatch waited = Stopwatch.StartNew();

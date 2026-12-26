@@ -22,7 +22,8 @@ public sealed partial class ProbeApplication
         Dictionary<string, object> values = new() { [nameof(V.SettingsViewModel.DisplayLanguage)] = (int)AppLanguage.English };
         Services.AppSettingsService settings = new(values);
         Services.LocalizationService language = new() { CurrentLanguage = AppLanguage.English };
-        Composition composition = Composition.CreateStartupShell(settings, language);
+        Composition composition = Composition.CreateStartupShell(settings, language,
+            static () => throw new InvalidOperationException("unexpected-proxy-restore"));
         using V.MainWindowViewModel shell = new(new Adapters.ShellLocalizationAdapter(language));
         V.SettingsViewModel page = new(new Adapters.AppSettingsStore(settings),
             _ => throw new InvalidOperationException("unexpected-language-write"),

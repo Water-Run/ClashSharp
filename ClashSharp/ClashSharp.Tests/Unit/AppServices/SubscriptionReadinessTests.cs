@@ -1,5 +1,4 @@
 using System.IO.Compression;
-using System.Net;
 using System.Text;
 using ClashSharp.Model;
 using ClashSharp.Service;
@@ -103,51 +102,22 @@ public sealed class SubscriptionReadinessTests
     }
 
     [Theory]
-    [InlineData("http://10.1.2.3:26952/sub/hidden", true)]
-    [InlineData("https://172.31.1.2:26952/sub/hidden?token=secret", true)]
-    [InlineData("https://172.32.1.2:26952/sub/hidden", false)]
-    [InlineData("https://example.org:26952/sub/hidden", false)]
-    [InlineData("http://10.1.2.3:26952/profiles/hidden", false)]
-    [InlineData("http://user:secret@10.1.2.3:26952/sub/hidden", false)]
-    public async Task ShortLivedRoutesNeverScheduleAndNoLinkRowRevealsCredentials(string address, bool temporary)
+    [InlineData("http://10.1.2.3:26952/sub/hidden")]
+    [InlineData("https://172.31.1.2:26952/sub/hidden?token=secret")]
+    [InlineData("https://example.org:8443/sub/hidden")]
+    public async Task OnlyTheUserControlsSchedulingAndNoLinkRowRevealsCredentials(string address)
     {
         await using CatalogHarness catalog = new();
         var link = await catalog.Service.AddSubscriptionLinkAsync("Office", address, default);
-        Assert.Equal(!temporary, link.IsEnabled);
-        Assert.Equal(temporary, LanPortalDiscovery.KnownPortals([link], null).Any());
+        Assert.True(link.IsEnabled);
         var row = new ModelDisplayMapper(text => text).Map(link);
         Assert.DoesNotContain("hidden", row.UriDisplay, StringComparison.Ordinal);
         Assert.DoesNotContain("secret", row.UriDisplay, StringComparison.Ordinal);
         Assert.Equal(address, row.Model.Uri);
         await catalog.ReopenAsync();
-        Assert.Equal(!temporary, catalog.Service.GetDueSubscriptionLinks(DateTimeOffset.Now.AddDays(5)).Any());
-    }
-
-    [Theory]
-    [InlineData("yy-lan-vpn-web", "{\"ok\":true,\"uptime\":123}", true)]
-    [InlineData("other", "{\"ok\":true,\"uptime\":123}", false)]
-    [InlineData("yy-lan-vpn-web", "{\"ok\":false,\"uptime\":123}", false)]
-    [InlineData("yy-lan-vpn-web", "login", false)]
-    public async Task LanPortalProbeRequiresProductAndHealthAndDoesNotSendTheSubscription(string product, string body, bool expected)
-    {
-        using HttpClient client = new(new HealthHandler(product, body));
-        Uri portal = Assert.Single(LanPortalDiscovery.KnownPortals([], "192.168.1.10"));
-        Assert.Equal(expected, await LanPortalDiscovery.CheckAsync(client, portal, default));
-        Assert.Empty(LanPortalDiscovery.KnownPortals([], "203.0.113.7"));
-    }
-
-    private sealed class HealthHandler(string product, string body) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Assert.Equal("/healthz", request.RequestUri!.PathAndQuery);
-            Assert.Null(request.Headers.Authorization);
-            var response = new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(body, Encoding.UTF8, "application/json"),
-            };
-            response.Headers.Server.ParseAdd(product);
-            return Task.FromResult(response);
-        }
+        Assert.Single(catalog.Service.GetDueSubscriptionLinks(DateTimeOffset.Now.AddDays(5)));
+        Assert.True(await catalog.Service.TryUpdateSubscriptionLinkAsync(link.Id, link.Name, address, false, 12, default));
+        await catalog.ReopenAsync();
+        Assert.Empty(catalog.Service.GetDueSubscriptionLinks(DateTimeOffset.Now.AddDays(5)));
     }
 }

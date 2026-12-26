@@ -248,6 +248,6 @@ Clash#를 사용하려면 Clash 구독이 필요하다.
 
 ## 라이선스
 
-프록시 코어는 MetaCubeX의 [mihomo](https://github.com/MetaCubeX/mihomo)이며 GPL-3.0으로 배포된다. GeoIP와 GeoSite 데이터는 [meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat)에서 제공된다.
+프록시 코어는 MetaCubeX의 [mihomo](https://github.com/MetaCubeX/mihomo)이며 GPL-3.0으로 배포된다. GeoIP 및 ASN 데이터는 [DB-IP Lite](https://db-ip.com/db/lite.php)에서 제공하며 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)이 적용된다. GeoSite는 MIT 라이선스의 [v2fly/domain-list-community](https://github.com/v2fly/domain-list-community)를 사용한다.
 
 Clash#는 [AGPL-3.0](./LICENSE) 라이선스로 공개된다.

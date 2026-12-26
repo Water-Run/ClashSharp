@@ -88,14 +88,27 @@ public sealed partial class LogStorageServiceTests
         {
             using TempDatabase database = new();
             await using LogStorageService storage = new(database.Path, static () => "profile-a");
-            using Barrier start = new(16);
-            Task<int>[] reads = [.. Enumerable.Range(0, 16).Select(index => Task.Run(() =>
+            const int concurrency = 16;
+            using Barrier start = new(concurrency);
+            int entered = 0;
+            // A pool worker blocked on the barrier cannot run the remaining readers.
+            // Give each synchronous read a dedicated worker and verify that all really start together.
+            Task<int>[] reads = [.. Enumerable.Range(0, concurrency).Select(index => Task.Factory.StartNew(() =>
             {
-                start.SignalAndWait(TestTimeouts.Completion);
+                if (!start.SignalAndWait(TestTimeouts.Completion))
+                {
+                    throw new TimeoutException("The reader start barrier did not fill.");
+                }
+                Interlocked.Increment(ref entered);
                 return index % 2 == 0 ? storage.GetLogs(5).Count : storage.GetLogSources().Count;
-            }))];
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default))];
 
-            int[] counts = await Task.WhenAll(reads).WaitAsync(TestTimeouts.Completion);
+            int[] counts;
+            try { counts = await Task.WhenAll(reads).WaitAsync(TestTimeouts.Completion); }
+            catch (TimeoutException failure)
+            {
+                throw new TimeoutException($"Round {round}: {Volatile.Read(ref entered)} readers entered SQLite, {reads.Count(task => task.IsCompleted)} returned.", failure);
+            }
 
             Assert.All(counts, count => Assert.Equal(0, count));
             storage.AppendLog("Info", "Isolation", "after concurrent initialization", null);

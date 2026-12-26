@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using ClashSharp.MihomoService;
 using ClashSharp.Model;
 using YamlDotNet.Core;
@@ -274,7 +275,39 @@ internal static class MihomoYamlSemanticValidator
         }
 
         _ = ReadUniqueScalarMapping(root, parameterName);
+        if (configurationText.Contains('!')) { NormalizeTaggedKeys(root, parameterName); }
         return root;
+    }
+
+    // YamlDotNet includes a scalar's explicit tag in key equality. Core string keys must
+    // match regardless of !!str, including when replacing or removing a managed property.
+    private static void NormalizeTaggedKeys(YamlMappingNode root, string parameterName)
+    {
+        Stack<YamlNode> pending = new();
+        HashSet<YamlNode> visited = new(ReferenceEqualityComparer.Instance);
+        pending.Push(root);
+        while (pending.TryPop(out YamlNode? current))
+        {
+            if (!visited.Add(current)) { continue; }
+            if (current is YamlSequenceNode sequence)
+            {
+                foreach (YamlNode item in sequence.Children) { pending.Push(item); }
+            }
+            else if (current is YamlMappingNode mapping)
+            {
+                foreach ((YamlNode key, YamlNode value) in mapping.Children.ToArray())
+                {
+                    pending.Push(value);
+                    if (key is not YamlScalarNode { Value: { } text } scalar || scalar.Tag.IsEmpty
+                        || scalar.Tag.IsNonSpecific || scalar.Tag.Value != "tag:yaml.org,2002:str") { continue; }
+                    mapping.Children.Remove(key);
+                    if (!mapping.Children.TryAdd(new YamlScalarNode(text) { Style = ScalarStyle.SingleQuoted }, value))
+                    {
+                        throw new ArgumentException("A tagged YAML key duplicates another field.", parameterName);
+                    }
+                }
+            }
+        }
     }
 
     private static Dictionary<string, YamlNode> LoadUniqueRootMapping(

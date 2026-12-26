@@ -4,7 +4,7 @@
 
 ## 当前机器状态
 
-- 主机仍为 `WIN-07OBU2PV8C6`／Windows Server 2025，全部准备通过后台 SSH 完成。
+- 主机仍为 `VALIDATION-SRV`／Windows Server 2025，全部准备通过后台 SSH 完成。
 - 刚重新备份现有 48 个数据文件并逐项核验，备份目录为 `C:\ClashSharpValidation\manual-installer-20261027\before-validation-r2`，清单 SHA256 为 `A8EEB4EE3BF44E46DD82492F0C73BE7DAEFB97E6418DCDE1FD5E19759B6D8A07`。没有使用旧备份覆盖当前数据。
 - 真实 WPF 安装器正常卸载 PID 40316，正常关闭退出 0。应用包、服务、机器当前载荷与待处理事务均不存在，产品进程为 0。
 - 卸载后的原用户数据残留按准确路径检查后可逆移动到本案例的 `original-parked`，首次安装不会读取原配置。系统代理摘要与卸载前一致。

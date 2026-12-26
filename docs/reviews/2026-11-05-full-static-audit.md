@@ -135,7 +135,7 @@ flowchart LR
 | NuGet 已知漏洞查询 | 查询 19 个项目的直接与传递 NuGet 依赖，本次结果无返回漏洞。Mihomo 二进制安全扫描由单独的发布预检承担。 |
 | Release 定向测试 | 693 通过，零失败、零跳过。覆盖分层、MVVM、启动与生命周期、配置和订阅、网络设置、MCP、数据代际和调度器相关用例。 |
 | 隔离探针 | 复现停滞响应体、共享变更排队、订阅 URI 比较差异和 DNS 监听的两层验证差异。多层命名 YAML 锚点测试中，321 字节的九层样例生成 544 字节，当前实现保留了引用，这个样例未发生指数展开。 |
-| 既有产品证据 | 产品提交 `c531c43` 的完整 CI 为 7705 项通过，签名及蓝机验收详见执行账本。本轮复核在本机执行，蓝机证据仍绑定原候选及其验收场景。 |
+| 既有产品证据 | 产品提交 `c531c43` 的完整 CI 为 7705 项通过，签名及验收机验收详见执行账本。本轮复核在本机执行，验收机证据仍绑定原候选及其验收场景。 |
 
 仓库统计为 1635 个 C# 文件、23 个 XAML 文件和 64 个 PowerShell 源文件。定向用例与全量构建承担不同的证据范围。对 A01、A02 和 A08 的时序描述来自生产控制流，仍需用独立的失败或并发注入固化。对于正式发行，仓库现有保护预检和 Mihomo 安全扫描，产品验收状态绑定内部签名候选。 [构建策略](https://github.com/Water-Run/ClashSharp/blob/0a3ce8e36273d74daf50102d8ccfc8aed216789e/Directory.Build.props) · [CI 验证](https://github.com/Water-Run/ClashSharp/blob/0a3ce8e36273d74daf50102d8ccfc8aed216789e/.github/workflows/ci.yml) · [正式发布预检](https://github.com/Water-Run/ClashSharp/blob/0a3ce8e36273d74daf50102d8ccfc8aed216789e/.github/workflows/release-preflight.yml) · [产品执行账本](1.0.0-execution-ledger.md)
 

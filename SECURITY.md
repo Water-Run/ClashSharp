@@ -31,7 +31,7 @@ These boundaries are part of the design. A way to cross one of them is a vulnera
 
 | Component | Boundary |
 | :--- | :--- |
-| Mihomo service (LocalSystem) | Accepts commands only over a named pipe restricted to the interactive owner, and only from processes of the installed Clash# package family. Staged configurations are validated before the service uses them. |
+| Mihomo service (LocalSystem) | The local pipe admits the installed package for its owner, elevated administrators and LocalSystem. Requests also require the deployment token. The service checks configuration and proxy list entries before launch. The app downloads HTTP proxy lists as the interactive user. HTTP rule providers still use the core’s own cache. |
 | MCP server | Off by default. Listens only on the loopback address, requires a bearer token and rejects requests whose `Host` or `Origin` is not the loopback endpoint. Every permission is a separate switch, and tools cannot grant themselves permissions. |
 | Installer | Runs as the current user and elevates only the machine-wide steps. The elevated helper verifies the payload digests, the package identity and its own Authenticode signature before it changes the machine. |
 | Untrusted input | Subscriptions, profiles, imported data packages and remote responses are size-limited data. They must not cause code execution, file access outside the app's data, or changes to the app's controller binding or secret. |

@@ -359,11 +359,11 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
             _log.Append("Info", "ProxyNodes", string.Format(CultureInfo.CurrentCulture, _localization.GetString("Master.LatencyDialog.Completed.Format"), testedNodes.Count), null);
         }
         catch (Exception exception) when (
-            exception is OperationCanceledException or InvalidOperationException
+            exception is OperationCanceledException or InvalidOperationException or TimeoutException
             && !ExceptionGraphClassifier.IsProcessFatal(exception)
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
-            _log.Append("Warning", "ProxyNodes", _localization.GetString("Master.LatencyDialog.Failed"), exception.Message);
+            _log.Append("Warning", "ProxyNodes", _localization.GetString("Master.LatencyDialog.Failed"), exception.GetType().Name);
         }
     }
 
@@ -544,30 +544,8 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
         ApplyProviderResources(MapProviderResources(providers));
         if (_catalogNodes.Any(node => node.Protocol.StartsWith("PROVIDER/", StringComparison.Ordinal)))
         {
-            ApplyProxyNodes(ExpandProviderMembers(_catalogNodes, providers));
+            ApplyProxyNodes([.. ProxyNode.ExpandProviderMembers(_catalogNodes, providers).Select(_latencyTester.ApplyLastMeasurement)]);
         }
-    }
-
-    internal static IReadOnlyList<ProxyNode> ExpandProviderMembers(
-        IReadOnlyList<ProxyNode> nodes, IReadOnlyList<MihomoProviderResource> providers)
-    {
-        List<ProxyNode> expanded = [];
-        foreach (ProxyNode node in nodes)
-        {
-            if (node.Protocol.StartsWith("PROVIDER/", StringComparison.Ordinal)
-                && providers.FirstOrDefault(p => p.Kind == MihomoProviderKind.Proxy && p.Name == node.Name).Members is { Count: > 0 } members)
-            {
-                foreach (var member in members)
-                {
-                    expanded.Add(new ProxyNode(member.Name, member.Type.ToUpperInvariant(), node.Region, null)
-                    {
-                        ProviderName = node.Name,
-                    });
-                }
-            }
-            else { expanded.Add(node); }
-        }
-        return expanded;
     }
 
     /// <summary>Selects a proxy from a command parameter tuple.</summary>

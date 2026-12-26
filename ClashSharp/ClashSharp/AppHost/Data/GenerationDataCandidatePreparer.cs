@@ -103,11 +103,17 @@ internal sealed class GenerationDataCandidatePreparer(
         // Decode all package entries and validate settings before allocating any candidate.
         DataPackageImportPlan plan = readPlan(source.Envelope, expected.Descriptor, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
+        bool replaceProfiles = plan.Scope == Model.ClashDataPackageScope.SettingsAndProxyConfiguration;
+        if (replaceProfiles && !plan.Files.Any(file => file.RelativePath.Equals("ProfileCatalog.json", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidDataException("A full data package must supply its own profile catalog.");
+        }
         Guid identity = Guid.NewGuid();
         SettingsEnvelope desired = new SettingsGenerationPlanner(SettingsRegistry.Default).Create(source.Envelope, plan.Settings, identity);
         DataGenerationDescriptor candidate = _paths.CreateGeneration(identity, checked(expected.HighestGenerationNumber + 1));
         await new UserDataRepositorySnapshot(applicationDataRoot, expected.Descriptor.RootPath, admission)
-            .CopyAdmittedAsync(candidate, admissionLease, requireExisting: true, cancellationToken).ConfigureAwait(false);
+            .CopyAdmittedAsync(candidate, admissionLease, requireExisting: true, includeProxyConfiguration: !replaceProfiles, cancellationToken)
+            .ConfigureAwait(false);
         foreach (DataPackageImportFile file in plan.Files)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -116,7 +122,7 @@ internal sealed class GenerationDataCandidatePreparer(
             _paths.ValidateStagingPath(destination);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             _paths.ValidateStagingPath(destination);
-            await using FileStream output = new(destination, FileMode.Create, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous);
+            await using FileStream output = new(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous);
             await output.WriteAsync(file.Content, cancellationToken).ConfigureAwait(false);
             await output.FlushAsync(cancellationToken).ConfigureAwait(false);
             output.Flush(flushToDisk: true);

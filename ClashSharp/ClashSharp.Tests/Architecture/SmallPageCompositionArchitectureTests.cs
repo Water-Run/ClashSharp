@@ -120,7 +120,10 @@ public sealed class SmallPageCompositionArchitectureTests
     {
         string source = ReadApplicationSource("View/About.xaml.cs");
 
-        Assert.Contains("private readonly PageLoadSession _loadSession = new();", source, StringComparison.Ordinal);
+        Assert.Contains("new PageLoadSession(dependencies.ErrorSink,", source, StringComparison.Ordinal);
+        Assert.Contains("await _operations.RunAsync(ShowProxyInformationAsync)", source, StringComparison.Ordinal);
+        Assert.Contains("await dialog.ShowManagedAsync(cancellationToken)", source, StringComparison.Ordinal);
+        Assert.Contains("_operations.Cancel();", source, StringComparison.Ordinal);
         Assert.Contains("Loaded += OnLoaded;", source, StringComparison.Ordinal);
         Assert.Contains("Unloaded += OnUnloaded;", source, StringComparison.Ordinal);
         Assert.Contains("await _loadSession.RunAsync(async token =>", source, StringComparison.Ordinal);

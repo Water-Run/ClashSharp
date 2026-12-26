@@ -9,6 +9,36 @@ namespace ClashSharp.Tests.Unit.MihomoService;
 public sealed class MihomoServiceControllerBrokerTests
 {
     [Fact]
+    public async Task LargeMultilingualLogBatchesStayWithinOneFrameAndCanResume()
+    {
+        using MihomoServiceTemporaryDirectory directory = new();
+        MihomoServiceLogBuffer logs = new(MihomoServiceTestSupport.CreateOptions(directory.Path));
+        MihomoRuntimeLogBuffer runtime = new(logs);
+        string message = string.Concat(Enumerable.Repeat("节点🌐", 1000));
+        for (int index = 0; index < 256; index++)
+        {
+            logs.Append("service", message);
+            runtime.Append("stdout", message);
+        }
+        var snapshot = runtime.ReadAfter(0, 256);
+        Assert.NotEmpty(snapshot.Entries);
+        Assert.NotEmpty(runtime.ReadAfter(snapshot.Entries[^1].Sequence, 256).Entries);
+        using MemoryStream output = new();
+        MihomoServiceIpcResponse response = new()
+        {
+            RequestId = Guid.NewGuid(),
+            ProtocolVersion = MihomoServiceIpcProtocol.CurrentVersion,
+            Succeeded = true,
+            RuntimeLogSnapshot = snapshot,
+        };
+        await MihomoServiceIpcFrameCodec.WriteResponseAsync(output, response, default);
+        Assert.InRange(output.Length, 1, MihomoServiceIpcProtocol.MaximumFrameBytes + sizeof(int));
+        output.SetLength(0);
+        await MihomoServiceIpcFrameCodec.WriteResponseAsync(output, response with { RuntimeLogSnapshot = null, Logs = logs.ReadLatest(256) }, default);
+        Assert.InRange(output.Length, 1, MihomoServiceIpcProtocol.MaximumFrameBytes + sizeof(int));
+    }
+
+    [Fact]
     public async Task ProviderDelay_IsBoundToASingleProviderAndRejectsDotSegments()
     {
         await using MihomoChildSupervisorTestContext context = new([new FakeMihomoChildProcess("delay", 509)]);

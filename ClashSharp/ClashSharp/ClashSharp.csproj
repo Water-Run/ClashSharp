@@ -14,6 +14,8 @@
     <WindowsAppSdkDeploymentManagerInitialize>false</WindowsAppSdkDeploymentManagerInitialize>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <EnableMsixTooling>true</EnableMsixTooling>
+    <!-- The MSIX SDK otherwise overwrites the Desktop manifest with the compile-time API baseline. -->
+    <AppxAddDefaultTargetDeviceFamilyItem>false</AppxAddDefaultTargetDeviceFamilyItem>
     <Nullable>enable</Nullable>
     <LangVersion>14</LangVersion>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
@@ -21,6 +23,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <TargetDeviceFamily Include="Windows.Desktop">
+      <TargetPlatformMinVersion>$(TargetPlatformMinVersion)</TargetPlatformMinVersion>
+      <TargetPlatformVersion>10.0.26100.0</TargetPlatformVersion>
+    </TargetDeviceFamily>
     <None Remove="View\Connections.xaml" />
     <None Remove="View\Links.xaml" />
     <None Remove="View\MasterControl.xaml" />
@@ -139,7 +145,7 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.0" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
-    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <Target Name="ValidateInstallerPackageContent" BeforeTargets="PrepareForBuild" Condition="'$(GenerateAppxPackageOnBuild)'=='true'">

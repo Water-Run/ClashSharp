@@ -288,6 +288,22 @@ public sealed class WatchdogProtocolContractTests
         Assert.Equal(lease, store.Read());
     }
 
+    [Fact]
+    public void OversizedAndLinkedLeaseFilesCannotAuthorizeRecovery()
+    {
+        using TempDirectory directory = new();
+        string path = Path.Combine(directory.Path, "lease.json");
+        LeaseStore store = new(path);
+        File.WriteAllText(path, new string(' ', 65536));
+        Assert.Throws<InvalidDataException>(store.Read);
+        string target = Path.Combine(directory.Path, "other.json");
+        new LeaseStore(target).Write(new Lease(Lease.CurrentSchemaVersion, Nonce, 1, 1));
+        File.Delete(path);
+        File.CreateSymbolicLink(path, target);
+        Assert.Throws<InvalidDataException>(store.Read);
+        Assert.True(File.Exists(target));
+    }
+
     /// <summary>Gets hostile lease file contents.</summary>
     public static TheoryData<string> HostileLeaseDocuments => new()
     {

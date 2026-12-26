@@ -351,6 +351,53 @@ function Get-ClashSharpMsixManifestDocument {
     }
 }
 
+function Assert-ClashSharpMsixDeviceFamilies {
+    <#
+    .SYNOPSIS
+        Checks both device families in the final main MSIX against the project manifest.
+    .DESCRIPTION
+        The packaging SDK can replace the Desktop maximum with the target framework version.
+        Check the emitted XML before assembling a payload, independently of element order.
+    .PARAMETER SourceManifest
+        Checked-in Package.appxmanifest read by the build.
+    .PARAMETER PackageManifest
+        AppxManifest.xml read from the resulting package.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][xml] $SourceManifest,
+        [Parameter(Mandatory)][xml] $PackageManifest
+    )
+
+    $expected = @{}
+    foreach ($document in @($SourceManifest, $PackageManifest)) {
+        $ns = [Xml.XmlNamespaceManager]::new($document.NameTable)
+        $ns.AddNamespace('m', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
+        $families = @($document.SelectNodes('/m:Package/m:Dependencies/m:TargetDeviceFamily', $ns))
+        if ($families.Count -ne 2) { throw 'msix.device-family.count' }
+        foreach ($name in 'Windows.Universal', 'Windows.Desktop') {
+            $match = @($families | Where-Object { $_.GetAttribute('Name') -ceq $name })
+            if ($match.Count -ne 1) { throw "msix.device-family.name $name" }
+            $minimum = $match[0].GetAttribute('MinVersion')
+            $tested = $match[0].GetAttribute('MaxVersionTested')
+            foreach ($value in @($minimum, $tested)) {
+                if ($value -cnotmatch '^(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){3}\z' -or
+                    @($value.Split('.') | Where-Object { [uint32]$_ -gt [uint16]::MaxValue }).Count -ne 0) {
+                    throw "msix.device-family.versions $name"
+                }
+            }
+            if ([version]$tested -lt [version]$minimum) {
+                throw "msix.device-family.versions $name"
+            }
+            $pair = "$minimum/$tested"
+            if ($expected.ContainsKey($name) -and $pair -cne $expected[$name]) {
+                throw "msix.device-family.drift $name expected $($expected[$name]) got $pair"
+            }
+            $expected[$name] = $pair
+        }
+    }
+}
+
 function Get-ClashSharpMsixIdentity {
     <#
     .SYNOPSIS
@@ -1171,6 +1218,7 @@ Export-ModuleMember -Function @(
     'Copy-ClashSharpVerifiedDirectory',
     'Copy-ClashSharpComponentPayload',
     'Get-ClashSharpMsixManifestDocument',
+    'Assert-ClashSharpMsixDeviceFamilies',
     'Get-ClashSharpMsixIdentity',
     'Get-ClashSharpPublisherId',
     'Get-ClashSharpMsixDotNetRuntimeContract',

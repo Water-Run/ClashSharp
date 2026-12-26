@@ -52,6 +52,7 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
     private readonly string _databasePath;
 
     private readonly Func<string> _getActiveProfileId;
+    private readonly Func<string> _getHealthProfileId;
     // A fresh repository lifetime owns its diagnostic entries. Imported, legacy and concurrent
     // writers' rows must never become current diagnostics through coarse timestamp comparisons.
     private readonly string _logSessionEpoch = Guid.NewGuid().ToString("N");
@@ -82,12 +83,13 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
     private volatile bool _isInitialized;
 
     /// <summary>Initializes the storage service and computes the database path.</summary>
-    internal LogStorageService(string databasePath, Func<string> getActiveProfileId)
+    internal LogStorageService(string databasePath, Func<string> getActiveProfileId, Func<string>? getHealthProfileId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
 
         _databasePath = Path.GetFullPath(databasePath);
         _getActiveProfileId = getActiveProfileId ?? throw new ArgumentNullException(nameof(getActiveProfileId));
+        _getHealthProfileId = getHealthProfileId ?? _getActiveProfileId;
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = _databasePath,
@@ -120,6 +122,18 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
             {
                 lock (_syncLock) { WriteLogs(null); }
             }
+        }
+        catch (Exception failure) when (failure is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            // A damaged or full log store must not prevent shutdown or the user's data removal.
+            // No writer remains at this point. Count the final loss without logging back to SQLite.
+            lock (_pendingGate)
+            {
+                System.Threading.Interlocked.Add(ref _unwrittenLogEntries, _pendingLogs.Count);
+                _pendingLogs.Clear();
+                _pendingFailure = null;
+            }
+            System.Diagnostics.Debug.WriteLine($"Clash# log drain failed during shutdown ({failure.GetType().Name}).");
         }
         finally
         {
@@ -165,14 +179,17 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
             }
 
             EnsureDatabaseDirectoryExists();
-            using SqliteConnection connection = OpenUnpooledConnection();
-            LogStorageSchema.EnsureCreated(connection);
+            using (SqliteConnection connection = OpenUnpooledConnection())
+            {
+                LogStorageSchema.EnsureCreated(connection);
+            }
+            // Publish only after the schema connection has completed its final WAL checkpoint.
             _isInitialized = true;
         }
     }
 
-    /// <summary>Opens one pooled connection inside a deferred read transaction without taking the writer monitor.</summary>
-    /// <returns>A snapshot owning its connection; dispose it to end the transaction and return the connection.</returns>
+    /// <summary>Opens one unpooled connection inside a deferred read transaction without taking the writer monitor.</summary>
+    /// <returns>A snapshot owning its connection. Dispose it to end the transaction and close the connection.</returns>
     private ReadSnapshot OpenReadSnapshot()
     {
         EnsureInitialized();
@@ -193,7 +210,7 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
     /// In WAL mode the first statement pins a committed snapshot that later statements share, so a
     /// multi-query summary stays internally consistent while writers commit. Commands created from
     /// <see cref="Connection"/> join the transaction automatically. Disposal ends the read-only
-    /// transaction (rollback releases the snapshot) and returns the connection to the pool.
+    /// transaction (rollback releases the snapshot) and closes the unpooled connection.
     /// </remarks>
     private sealed class ReadSnapshot : IDisposable
     {
@@ -210,8 +227,8 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
 
         public void Dispose()
         {
-            _transaction.Dispose();
-            Connection.Dispose();
+            try { _transaction.Dispose(); }
+            finally { Connection.Dispose(); }
         }
     }
 
@@ -228,18 +245,29 @@ public sealed partial class LogStorageService : ILogStorage, IAsyncDisposable
     /// <returns>An open connection owned by the caller.</returns>
     private SqliteConnection OpenUnpooledConnection()
     {
-        SqliteConnection connection = new(_unpooledConnectionString);
-        connection.Open();
-        return connection;
+        return OpenOwnedConnection(_unpooledConnectionString);
     }
 
     /// <summary>Opens a SQLite connection to the configured database path.</summary>
     /// <returns>An open <see cref="SqliteConnection"/> instance owned by the caller.</returns>
     private SqliteConnection OpenConnection()
     {
-        SqliteConnection connection = new(_connectionString);
-        connection.Open();
-        return connection;
+        return OpenOwnedConnection(_connectionString);
+    }
+
+    private static SqliteConnection OpenOwnedConnection(string connectionString)
+    {
+        SqliteConnection connection = new(connectionString);
+        try
+        {
+            connection.Open();
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
     }
 
     /// <summary>Executes a non-query SQL command with optional transaction and parameters.</summary>

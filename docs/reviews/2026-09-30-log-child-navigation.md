@@ -8,7 +8,7 @@
 
 本机仅进行编译和隔离测试，没有启动产品或安装器，也没有更改产品和系统设置。证据位于 `artifacts/verification/logs-parent-navigation-20260930`。
 
-完整源码 `624dabcfb20c56c63e1d34405f37da190df28f37` 已在蓝色服务器 `WIN-07OBU2PV8C6` 构建、安装并实际验收。源码归档 SHA256 为 `997F90E5FC58F0E97ED1AEA8570F7BA4C5EE45FC77F95F26E1E0E45B9F2128BC`；安装后 DLL 与 MSIX 内 DLL 均为 `D6F1F464E3953747AC11DF0FD5C3B4CBEBF13C97406BF8135757E851BD134953`，只注册隔离账号。安装器、MSIX 和运行时安装后签名均为 Valid；这些是临时验收签名，不计正式发布签名通过。[CI 36675102072](https://github.com/Water-Run/ClashSharp/actions/runs/36675102072) 两项作业成功，下载的四份 TRX 分别为 3553、1031、152、1126，合计 **5862 项通过，零失败、零跳过**。
+完整源码 `624dabcfb20c56c63e1d34405f37da190df28f37` 已在蓝色服务器 `VALIDATION-SRV` 构建、安装并实际验收。源码归档 SHA256 为 `997F90E5FC58F0E97ED1AEA8570F7BA4C5EE45FC77F95F26E1E0E45B9F2128BC`；安装后 DLL 与 MSIX 内 DLL 均为 `D6F1F464E3953747AC11DF0FD5C3B4CBEBF13C97406BF8135757E851BD134953`，只注册隔离账号。安装器、MSIX 和运行时安装后签名均为 Valid；这些是临时验收签名，不计正式发布签名通过。[CI 36675102072](https://github.com/Water-Run/ClashSharp/actions/runs/36675102072) 两项作业成功，下载的四份 TRX 分别为 3553、1031、152、1126，合计 **5862 项通过，零失败、零跳过**。
 
 德语浅色界面中：首页系统日志磁贴先显示完整详情，链接打开日志内容并选中统计；返回回到真正的首页。统计页打开日志后，点击已选中的统计可进入统计页面。触发器打开带 Trigger 筛选的日志后仍保留日志内容并选中触发器；返回回到触发器，再打开后点击已选中的触发器也可进入父页面。没有把同步侧栏选择造成的父页面替换算作成功。
 

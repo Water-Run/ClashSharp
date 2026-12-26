@@ -585,6 +585,27 @@ public sealed class WindowsInstallerParentEngineFlowContractTests
     }
 
     [Fact]
+    public async Task RetiredUninstallRequiresCurrentUserNetworkRestorationBeforeOpeningTheSession()
+    {
+        using var harness = new Harness(preferences: true);
+        harness.Inspector.Result = harness.Inspection(installedVersion: "1.2.3.4");
+        harness.Store.Installed = harness.Document(coreVerified: true);
+        bool restoredUnderLease = false;
+        harness.Setup.BeforeRemoval = () =>
+        {
+            restoredUnderLease = harness.Lock.Held;
+            throw new IOException("not confirmed");
+        };
+        var result = await harness.Engine.UninstallRetiredAccountAsync(null, default);
+        Assert.True(restoredUnderLease);
+        Assert.Equal(InstallerExecutionOutcome.Blocked, result.Outcome);
+        Assert.Equal("installer.preferences.network_restore_unconfirmed", result.DiagnosticCode);
+        Assert.Equal(0, harness.Factory.Retired);
+        Assert.NotNull(harness.Store.Installed);
+        Assert.False(harness.Lock.Held);
+    }
+
+    [Fact]
     public async Task RetiredUninstallRemovesCapturedUserStateOnlyAfterVerifiedSuccess()
     {
         using var harness = new Harness(preferences: true);

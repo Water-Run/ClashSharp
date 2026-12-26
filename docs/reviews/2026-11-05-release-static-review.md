@@ -212,7 +212,7 @@ WSL 修正写入 `http://127.0.0.1:<port>` 并增加 WSLENV 桥接标记。诊�
 
 ## 本地验证结果
 
-使用固定 SDK `10.0.403`，路径为 `C:/Users/linzh/AppData/Local/Microsoft/dotnet-10.0.403`。产品构建和测试均使用 Release，格式检查设置 `Platform=x64`。本轮没有清理用户已有输出目录。
+使用固定 SDK `10.0.403`，路径为 `%USERPROFILE%/AppData/Local/Microsoft/dotnet-10.0.403`。产品构建和测试均使用 Release，格式检查设置 `Platform=x64`。本轮没有清理用户已有输出目录。
 
 | 验证 | 实际结果 | 限制 |
 | --- | --- | --- |
@@ -231,18 +231,18 @@ WSL 修正写入 `http://127.0.0.1:<port>` 并增加 WSLENV 桥接标记。诊�
 
 首次格式检查仅给出“加载工作区时遇到警告”。诊断级重跑将其定位到 WinUI `App.g.cs`、`App.g.i.cs` 及页面生成文件的重复来源；19 个项目均进入分析器步骤，结果显示 2,091 个设计时文件中需要格式化的文件为 0。该结果可支持“未发现格式修改”，但不应写成“工作区零警告”。
 
-产品头部提交、源清点和每份 TRX 的实际计数与 SHA-256 已写入[证据摘要](../../artifacts/validation/release-static-audit-20261105/audit-evidence.json)。本轮没有用历史 CI 的 7,742 全绿数字覆盖本机 13 项前置条件失败。
+产品头部提交、源清点和每份 TRX 的实际计数与 SHA-256 已写入本机证据摘要 `audit-evidence.json`。本轮没有用历史 CI 的 7,742 全绿数字覆盖本机 13 项前置条件失败。
 
 ## 本机证据与复现入口
 
-以下文件位于被 Git 忽略的 `artifacts`，不会随本报告自动进入 Git；换机器应重新运行并归档证据。
+以下相对路径以当时的本机目录 `artifacts/validation/release-static-audit-20261105/` 为起点。Git 忽略此目录，换机器后需重新运行并归档。
 
-- [源文件清单及摘要](../../artifacts/validation/release-static-audit-20261105/source-inventory.csv)
-- [测试计数和 SHA-256](../../artifacts/validation/release-static-audit-20261105/audit-evidence.json)
-- [Release 构建日志](../../artifacts/validation/release-static-audit-20261105/build.log)
-- [主程序 TRX](../../artifacts/validation/release-static-audit-20261105/main/main.trx)、[Core TRX](../../artifacts/validation/release-static-audit-20261105/core/core.trx)、[展示层 TRX](../../artifacts/validation/release-static-audit-20261105/presentation/presentation.trx)、[Windows TRX](../../artifacts/validation/release-static-audit-20261105/windows/windows.trx)
-- [格式诊断日志](../../artifacts/validation/release-static-audit-20261105/format-diagnostic.log)
-- [隔离探针代码](../../artifacts/validation/release-static-audit-20261105/probe/Program.cs)、[探针项目](../../artifacts/validation/release-static-audit-20261105/probe/AuditProbe.csproj)、[探针输出](../../artifacts/validation/release-static-audit-20261105/probe.log)
+- 源文件清单及摘要 `source-inventory.csv`
+- 测试计数和 SHA-256 `audit-evidence.json`
+- Release 构建日志 `build.log`
+- 主程序 TRX `main/main.trx`、Core TRX `core/core.trx`、展示层 TRX `presentation/presentation.trx`、Windows TRX `windows/windows.trx`
+- 格式诊断日志 `format-diagnostic.log`
+- 隔离探针代码 `probe/Program.cs`、探针项目 `probe/AuditProbe.csproj`、探针输出 `probe.log`
 
 探针使用真实 SQLite、直接链接的清除类，以及测试程序集内直接链接的生产源。配置事务的 RecordingRuntime、内存环境变量和 HTTP/WebSocket 仅作为外部能力替身。临时目录保留供复核；探针不会操作真实代理环境。
 

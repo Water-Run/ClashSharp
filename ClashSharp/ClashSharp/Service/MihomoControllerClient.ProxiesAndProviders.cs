@@ -12,6 +12,10 @@ namespace ClashSharp.Service;
 
 public sealed partial class MihomoControllerClient
 {
+    // The dashboard and node page can start separate batches. Queue before the IPC
+    // client's deadline begins, even if ownership changes while the batch is in flight.
+    private static readonly SemaphoreSlim ServiceDelayGate = new(1, 1);
+
     /// <summary>Tests a node, never a group. The group's delay endpoint can clear manually pinned selections.</summary>
     internal async Task<int?> ProbeDelayAsync(string name, string? provider, CancellationToken cancellationToken)
     {
@@ -19,9 +23,14 @@ public sealed partial class MihomoControllerClient
         ControllerRoute route = await ResolveRouteAsync(cancellationToken).ConfigureAwait(false);
         if (route.ServiceBinding is not null)
         {
-            MihomoServiceIpcResponse response = await _serviceBroker!
-                .ProbeDelayAsync(route.ServiceBinding, name, provider, cancellationToken).ConfigureAwait(false);
-            return RequireSuccessful(response).ProxyDelayMilliseconds;
+            await ServiceDelayGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                MihomoServiceIpcResponse response = await _serviceBroker!
+                    .ProbeDelayAsync(route.ServiceBinding, name, provider, cancellationToken).ConfigureAwait(false);
+                return RequireSuccessful(response).ProxyDelayMilliseconds;
+            }
+            finally { ServiceDelayGate.Release(); }
         }
         using JsonDocument document = await GetJsonAsync(path, cancellationToken).ConfigureAwait(false);
         return document.RootElement.ValueKind == JsonValueKind.Object

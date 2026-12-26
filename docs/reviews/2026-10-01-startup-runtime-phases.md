@@ -17,7 +17,7 @@
 - 最终 Release/x64 全解决方案构建成功，0 警告、0 错误，耗时 27.08 秒。格式及差异检查通过。
 - 最终构建后使用 `--no-build --no-restore` 全量运行：3808 项，3807 通过，1 失败，0 跳过，约 2 分 41 秒。唯一失败仍为 `SettingsAuthorityArchitectureTests.ProductionApp_DoesNotActivateEnvelopeBesideLocalSettingsAuthority`，该整体迁移门禁保持有效。
 - 新增 19 项回归，覆盖三个启动策略、各类冲突和缺失探测、停用策略不短暂启用代理、激活顺序与重复调用、独立通知、有效停用观察和真实配置事务重新启动，以及未知或变化中的所有权拒绝。
-- 同一批 19 项在蓝色服务器 `WIN-07OBU2PV8C6` 全部通过。系统效果使用替身，未把这些结果当作实际 GUI、TUN、系统代理或安装器验收。服务器前后已有服务均为 PID 29180、会话 0；本机没有运行产品或安装器、没有修改产品或系统设置。
+- 同一批 19 项在蓝色服务器 `VALIDATION-SRV` 全部通过。系统效果使用替身，未把这些结果当作实际 GUI、TUN、系统代理或安装器验收。服务器前后已有服务均为 PID 29180、会话 0；本机没有运行产品或安装器、没有修改产品或系统设置。
 - 11 个源文件无哈希漂移，5 个关键程序集在本地、冻结记录和服务器上哈希一致。原有观察者故障测试按新的启动警告行为更新，后续普通设置修改仍验证原异常身份、完整通知和持久提交；没有删除故障断言。
 
 证据位于 `artifacts/verification/startup-runtime-phases-20261001`，最终结果使用 `main-final.trx`、`server-results/startup-runtime.trx`、`test-checks.json`、`new-regressions.json` 和 `format-checks-final.json`。初轮结果保留用于追溯。最终测试包 SHA-256：`3FE0DA66EA8F388B9DF6B9B573DFCE09DA7F95D5BC5A2917FA36730611E8B15D`。

@@ -79,8 +79,10 @@ internal sealed partial class MihomoChildSupervisor
             _logs.Append("service", $"Runtime asset staging failed ({exception.ErrorCode}).");
             return (null, null, exception.ErrorCode);
         }
-        catch (MihomoServiceConfigurationTrustException)
+        catch (Exception failure) when (failure is MihomoServiceConfigurationTrustException or InvalidDataException)
         {
+            // A rejected source handle is a configuration failure, not a malformed IPC
+            // frame. Return a correlated refusal and keep the previous child running.
             return (null, null, "service.child.configuration_untrusted");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

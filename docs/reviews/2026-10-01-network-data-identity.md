@@ -13,7 +13,7 @@
 - 最终 Release/x64 全解决方案构建成功，0 警告、0 错误，耗时 32.02 秒；格式与差异检查通过。
 - 最终构建使用 `--no-build --no-restore` 全量运行：3841 项，3840 通过，1 失败，0 跳过，约 2 分 38 秒。唯一失败仍是 `SettingsAuthorityArchitectureTests.ProductionApp_DoesNotActivateEnvelopeBesideLocalSettingsAuthority`，整体迁移门禁保持有效。
 - 新增 22 项回归，覆盖记录版本、目录身份不匹配、管理模式路径拒绝、每个原生适配阶段的越代拒绝、首次迁移延后、已有目录只读打开、指针竞态以及登录助手不能绕过未完成替换记录。原生依赖设置了调用前拒绝的测试哨兵；错误目录的操作不能继续触及它们。
-- 同一批 22 项在蓝色服务器 `WIN-07OBU2PV8C6` 全部通过，0 跳过。原生效果使用替身，未把这些结果当作真实安装程序、桌面或系统代理验收；本机未运行产品或修改其设置。
+- 同一批 22 项在蓝色服务器 `VALIDATION-SRV` 全部通过，0 跳过。原生效果使用替身，未把这些结果当作真实安装程序、桌面或系统代理验收；本机未运行产品或修改其设置。
 - 服务器前后已有服务仍为 PID 29180、会话 0。13 个源文件无哈希漂移；5 个关键程序集在本地、冻结记录和服务器上哈希一致。
 
 证据目录为 `artifacts/verification/network-data-identity-20261001`。最终记录为 `main.trx`、`server-results/network-identity.trx`、`test-checks.json`、`new-regressions.json` 和 `format-checks.json`。测试包 SHA-256：`12444BF0E0DACAC0C6074AD995866D727F61161815FCDB76CD8E8601DB3050D4`。

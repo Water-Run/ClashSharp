@@ -48,8 +48,7 @@ internal static class ConnectionTestResultsPanel
         int rowIndex = table.RowDefinitions.Count;
         table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         TextBlock url = AddConnectionTestText(table, rowIndex, 0, "URL", "ClashSecondaryCaptionTextBlockStyle");
-        url.FlowDirection = FlowDirection.LeftToRight;
-        url.TextAlignment = TextAlignment.Left;
+        AlignUrl(table, url);
         TextBlock status = AddConnectionTestText(table, rowIndex, 1, settings.ConnectionTestStatusColumnText, "ClashSecondaryCaptionTextBlockStyle");
         TextBlock latency = AddConnectionTestText(table, rowIndex, 2, settings.ConnectionTestLatencyColumnText, "ClashSecondaryCaptionTextBlockStyle");
         status.TextWrapping = TextWrapping.WrapWholeWords;
@@ -70,8 +69,7 @@ internal static class ConnectionTestResultsPanel
         int rowIndex = table.RowDefinitions.Count;
         table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         TextBlock url = AddConnectionTestText(table, rowIndex, 0, result.Url, "BodyTextBlockStyle");
-        url.FlowDirection = FlowDirection.LeftToRight;
-        url.TextAlignment = TextAlignment.Left;
+        AlignUrl(table, url);
         ToolTipService.SetToolTip(url, result.Url);
 
         Grid statusPanel = new()
@@ -107,6 +105,17 @@ internal static class ConnectionTestResultsPanel
         latency.FlowDirection = FlowDirection.LeftToRight;
         latency.TextAlignment = TextAlignment.Right;
         latency.SetBinding(TextBlock.TextProperty, new Binding { Source = result, Path = new PropertyPath(nameof(ConnectionTestTargetDisplay.LatencyText)) });
+    }
+
+    private static void AlignUrl(Grid table, TextBlock url)
+    {
+        // Keep the URL itself LTR. Its leading edge follows the containing table even
+        // when the UI language changes while this report is already displayed.
+        url.FlowDirection = FlowDirection.LeftToRight;
+        void Refresh() => url.TextAlignment = table.FlowDirection == FlowDirection.RightToLeft
+            ? TextAlignment.Right : TextAlignment.Left;
+        Refresh();
+        table.RegisterPropertyChangedCallback(FrameworkElement.FlowDirectionProperty, (_, _) => Refresh());
     }
 
     /// <summary>Uses theme resources for the completed report's inline summary.</summary>

@@ -97,8 +97,8 @@ public sealed class InstallerReleaseManifestCodecTests
             "\"applicationId\":\"App\",\"unexpected\":true",
             StringComparison.Ordinal));
         AssertJsonInvalid(CanonicalJson().Replace(
-            "\"publisherId\":\"vj7sjtzkt239a\"",
-            "\"publisherId\":\"vj7sjtzkt239a\",\"publisherId\":\"vj7sjtzkt239a\"",
+            "\"publisherId\":\"9sr9ef7vggkxc\"",
+            "\"publisherId\":\"9sr9ef7vggkxc\",\"publisherId\":\"9sr9ef7vggkxc\"",
             StringComparison.Ordinal));
         AssertJsonInvalid(CanonicalJson().Replace(
             "\"applicationEntryPoint\"",

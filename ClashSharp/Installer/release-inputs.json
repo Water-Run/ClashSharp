@@ -13,45 +13,52 @@
     "signerThumbprint": "4E8CD765A654D0991D27D0C6BE7A79E829D1FBEC"
   },
   "geoData": {
-    "repository": "MetaCubeX/meta-rules-dat",
-    "commit": "8b2495481407ab931fbc201a245f1982b60b5a70",
-    "sourceCommit": "4178770badecb1b349fbcd62c737e0d7a2079729",
-    "publishedAt": "2026-09-06T00:06:50Z",
+    "dbIpMonth": "2026-12",
+    "geoSiteRelease": "20261225104325",
+    "geoSiteCommit": "2c22408bf551d648cad456c14499ca7a508e8952",
     "files": [
       {
         "name": "Country.mmdb",
-        "sourceName": "country.mmdb",
-        "length": 7832239,
-        "sha256": "031bd6e8dfd62d70b81d2d65ce54a92ed7f21f060add17c66e16a2a0e55d3a41",
-        "directSource": {
-          "blobUrl": "https://api.github.com/repos/Loyalsoldier/geoip/git/blobs/884d0266ce764142c089f6bc96725b0a5e418449",
-          "releaseAssetUrl": "https://api.github.com/repos/Loyalsoldier/geoip/releases/assets/543929552"
-        }
+        "length": 8412283,
+        "sha256": "83d74f5ddede7aa8a842e4025318f5428e06db969593a9210b92c80b17c09c1d",
+        "compressedLength": 4166653,
+        "compressedSha256": "377db6bea7629904eace4bfc84291d1bf9008bc05c71a1b24af2ffa37b10c521",
+        "license": "CC-BY-4.0",
+        "sourceUrl": "https://download.db-ip.com/free/dbip-country-lite-2026-12.mmdb.gz",
+        "sourceSha256": "83d74f5ddede7aa8a842e4025318f5428e06db969593a9210b92c80b17c09c1d"
       },
       {
         "name": "GeoIP.dat",
-        "sourceName": "geoip.dat",
-        "length": 17120329,
-        "sha256": "4149e607530f91da697bad4696f8c59f0a475af38e69405e4124438c9886c721",
-        "directSource": {
-          "blobUrl": "https://api.github.com/repos/Loyalsoldier/geoip/git/blobs/c9581b65e2b6210f54c8d20c248d49c3e86b355f",
-          "releaseAssetUrl": "https://api.github.com/repos/Loyalsoldier/geoip/releases/assets/543929572"
-        }
+        "length": 23518977,
+        "sha256": "ee099c67bdc0e694ca9ae031790a9504d229a2c2d301ec6d73a036f6f724d4da",
+        "compressedLength": 4580972,
+        "compressedSha256": "3b3927161338f0acd3867e430544eae137923110d223b88eb0a5d00537ddc299",
+        "license": "CC-BY-4.0",
+        "sourceUrl": "https://download.db-ip.com/free/dbip-country-lite-2026-12.csv.gz",
+        "sourceSha256": "e6737dffa9fa0b5586ae25ccfebfd8fcc3d81bcc85e842735d414495a1c50fa0",
+        "converterSha256": "69fab6f66fb1facc14cf9858d7105084e2916a05a71ffff1d6f1270ecdd5832c",
+        "asnSourceUrl": "https://download.db-ip.com/free/dbip-asn-lite-2026-12.csv.gz",
+        "asnSourceSha256": "c11cbfb6425e145282381000e6800a49eacd09ea51a5db09857525c0ef8397f5"
       },
       {
         "name": "GeoSite.dat",
-        "sourceName": "geosite.dat",
-        "length": 4243484,
-        "sha256": "54af8c41407b9a56a59e65c03bcc27d812cb2620e18e62e4795e2972fff5b539"
+        "length": 2456950,
+        "sha256": "34559bed1abe78fe55c7955ff2394a05475f901e4504302e216128649b650ad7",
+        "compressedLength": 712385,
+        "compressedSha256": "67f52717cf9d9b460cd05ef98e5ce9bda6bdcaaa3b52e0f2e76ae47311f2ff91",
+        "license": "MIT",
+        "sourceUrl": "https://github.com/v2fly/domain-list-community/releases/download/20261225104325/dlc.dat",
+        "sourceSha256": "34559bed1abe78fe55c7955ff2394a05475f901e4504302e216128649b650ad7"
       },
       {
         "name": "ASN.mmdb",
-        "sourceName": "GeoLite2-ASN.mmdb",
-        "length": 12106294,
-        "sha256": "37279508b91bb26fe6043897490fe2ba02d95a7521a8263e70e566239355b479",
-        "directSource": {
-          "blobUrl": "https://api.github.com/repos/xishang0128/geoip/git/blobs/de3d9bd8bd98c877d330f4d9437fe466a88ec5b2"
-        }
+        "length": 9732632,
+        "sha256": "c9d3c3f57a9dc394e754094f5ff8d596857066efd4a5a862afe817bc97b98f66",
+        "compressedLength": 5282796,
+        "compressedSha256": "40a9148609ed5ac359333ef25ded3c15d96ec81f5a54379e2b656c35f56fb83f",
+        "license": "CC-BY-4.0",
+        "sourceUrl": "https://download.db-ip.com/free/dbip-asn-lite-2026-12.mmdb.gz",
+        "sourceSha256": "c9d3c3f57a9dc394e754094f5ff8d596857066efd4a5a862afe817bc97b98f66"
       }
     ]
   }

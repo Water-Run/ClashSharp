@@ -19,7 +19,7 @@
 4. 全局重置/清数据、数据包导入以及端口/TUN 修改没有统一的运行态应用事务，持久化值、界面、mihomo、系统代理、StartupTask 和后台服务会发生状态分裂。
 5. `Connections` 页面及完整功能实现存在，但 shell、托盘和路由表均无入口，用户完全不可达。
 6. 绿色测试程序集重新编译了部分生产源码，却不引用真实应用项目；47 个生产文件及实际装配路径未覆盖，且仓库当前没有 CI。
-7. 安装脚本默认生成 `CN=ClashSharp Development` 证书，而包清单 Publisher 是 `CN=linzh`；干净环境默认发布路径不闭环。
+7. 安装脚本默认生成 `CN=ClashSharp Development` 证书，而包清单 Publisher 是 `CN=Development Fixture`；干净环境默认发布路径不闭环。
 
 架构并非“没有 MVVM”：ViewModel、接口适配器、领域服务和单元测试已经形成了良好基础。但应用级编排仍散落在 `App`、`MainWindow`、`Settings`、`MasterControl` 和静态单例中；页面 code-behind 同时承担 UI、领域对象构造、持久化和系统副作用，属于“局部 MVVM、全局事务缺协调器”的状态。
 
@@ -223,7 +223,7 @@ MainWindow.Loaded
 
 ### P1-10 干净环境默认 MSIX 签名主体与清单 Publisher 不匹配（S）
 
-- `ClashSharp/ClashSharp/Package.appxmanifest:14`：`Publisher="CN=linzh"`。
+- `ClashSharp/ClashSharp/Package.appxmanifest:14`：`Publisher="CN=Development Fixture"`。
 - `ClashSharp/Installer/build.ps1:10-14` 默认生成/查找：`CN=ClashSharp Development`。
 - 脚本遇到已有 PFX/CER 时不验证其 Subject 是否与 manifest 一致。
 - Microsoft 的 MSIX 文档明确要求签名证书 Subject 与 manifest Publisher 精确匹配，否则签名失败：<https://learn.microsoft.com/en-us/windows/msix/package/create-certificate-package-signing>。

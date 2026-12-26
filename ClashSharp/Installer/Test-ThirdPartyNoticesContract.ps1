@@ -181,26 +181,36 @@ function New-TestFixture {
     $source = $utf8.GetBytes('Synthetic reviewed source license.')
     [IO.File]::WriteAllBytes((Join-Path $catalogRoot 'source-license.txt'), $source)
     $sourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($source)).ToLowerInvariant()
+    $releasePath = Join-Path $root 'ClashSharp/Installer/release-inputs.json'
+    $urls = @{
+        'Country.mmdb' = 'https://download.db-ip.com/free/dbip-country-lite-2026-12.mmdb.gz'
+        'ASN.mmdb' = 'https://download.db-ip.com/free/dbip-asn-lite-2026-12.mmdb.gz'
+        'GeoIP.dat' = 'https://download.db-ip.com/free/dbip-country-lite-2026-12.csv.gz'
+        'GeoSite.dat' = 'https://github.com/v2fly/domain-list-community/releases/download/20261201000000/dlc.dat'
+    }
+    Write-TestJson -Path $releasePath -Value @{
+        geoData = @{ dbIpMonth = '2026-12'; geoSiteCommit = ('b' * 40); geoSiteRelease = '20261201000000'; files = @(
+            @('ASN.mmdb', 'Country.mmdb', 'GeoIP.dat', 'GeoSite.dat') | ForEach-Object {
+                $file = @{ name = $_; length = 1; sha256 = ('c' * 64); sourceSha256 = ('c' * 64)
+                    sourceUrl = $urls[$_]; compressedLength = 1; compressedSha256 = ('a' * 64); license = 'CC-BY-4.0' }
+                if ($_ -ceq 'GeoSite.dat') { $file.license = 'MIT' }
+                if ($_ -ceq 'GeoIP.dat') {
+                    $file.converterSha256 = 'd' * 64
+                    $file.asnSourceUrl = 'https://download.db-ip.com/free/dbip-asn-lite-2026-12.csv.gz'
+                    $file.asnSourceSha256 = 'e' * 64
+                }
+                $file
+            }
+        ) }
+    }
     Write-TestJson -Path (Join-Path $catalogRoot 'catalog.json') -Value @{
         schemaVersion = 1; productVersion = '1.0.0'
         documents = @(@{ file = 'source-license.txt'; sourceUrl = 'https://example.invalid/pinned-source'; length = $source.Length; sha256 = $sourceHash })
         packageLicenseSupplements = @(@{ id = 'Fixture.Library'; version = '1.0.0'; licenseType = 'expression'; licenseValue = 'MIT'; document = 'source-license.txt' })
         downloadDependencies = @(@{ id = 'Fixture.Runtime'; version = '1.0.0'; sha512 = $hashes['Fixture.Runtime'] })
-        geoDataEvidence = @{ dataCommit = ('a' * 40); sourceCommit = ('b' * 40); documents = @('source-license.txt'); upstreamInputRevisionsRecorded = $false }
-    }
-    Write-TestJson -Path (Join-Path $root 'ClashSharp/Installer/release-inputs.json') -Value @{
-        geoData = @{ commit = ('a' * 40); sourceCommit = ('b' * 40); files = @(
-            @('ASN.mmdb', 'Country.mmdb', 'GeoIP.dat', 'GeoSite.dat') | ForEach-Object {
-                $file = @{ name = $_; length = 1; sha256 = ('c' * 64) }
-                if ($_ -ceq 'Country.mmdb') {
-                    $file.directSource = @{
-                        blobUrl = 'https://api.github.com/repos/fixture/geoip/git/blobs/' + ('e' * 40)
-                        releaseAssetUrl = 'https://api.github.com/repos/fixture/geoip/releases/assets/123'
-                    }
-                }
-                $file
-            }
-        ) }
+        geoDataEvidence = @{ dbIpMonth = '2026-12'; geoSiteCommit = ('b' * 40); geoSiteRelease = '20261201000000'
+            releaseInputsSha256 = (Get-FileHash -LiteralPath $releasePath -Algorithm SHA256).Hash.ToLowerInvariant()
+            documents = @('source-license.txt'); upstreamInputRevisionsRecorded = $true }
     }
     foreach ($path in @('LICENSE', 'ClashSharp/ClashSharp/Binaries/mihomo-LICENSE.txt',
             'ClashSharp/ClashSharp/Binaries/mihomo-NOTICE.txt', 'ClashSharp/ClashSharp/Binaries/mihomo-manifest.json')) {
@@ -293,9 +303,12 @@ try {
     Assert-TestCondition (Test-Json -Json $bomText -Schema $bomSchema) 'The generated BOM does not conform to the complete offline CycloneDX schema.'
     $invalidBom = $bomText | ConvertFrom-Json -AsHashtable
     $country = $invalidBom.components | Where-Object { $_.type -ceq 'data' -and $_.name -ceq 'Country.mmdb' }
-    Assert-TestCondition ($country.externalReferences.Count -eq 2 -and
-        $country.externalReferences[0].url -ceq ('https://api.github.com/repos/fixture/geoip/git/blobs/' + ('e' * 40)) -and
-        $country.externalReferences[1].url -ceq 'https://api.github.com/repos/fixture/geoip/releases/assets/123') 'The BOM omitted the reviewed direct-source references.'
+    Assert-TestCondition ($country.externalReferences.Count -eq 1 -and
+        $country.externalReferences[0].url -ceq 'https://download.db-ip.com/free/dbip-country-lite-2026-12.mmdb.gz' -and
+        $country.licenses[0].license.id -ceq 'CC-BY-4.0') 'The BOM omitted the data source or its license.'
+    $geoIp = $invalidBom.components | Where-Object name -CEQ 'GeoIP.dat'
+    Assert-TestCondition ($geoIp.externalReferences.Count -eq 2 -and $geoIp.externalReferences[1].url -ceq
+        'https://download.db-ip.com/free/dbip-asn-lite-2026-12.csv.gz') 'The operator source must be attributable.'
     $invalidBom.components[0].type = 'not-a-cyclonedx-component'
     $invalidBomText = $invalidBom | ConvertTo-Json -Depth 24
     Assert-TestCondition (-not (Test-Json -Json $invalidBomText -Schema $bomSchema -ErrorAction SilentlyContinue)) 'The standard schema accepted an invalid component kind.'
@@ -303,7 +316,7 @@ try {
     $index = $utf8.GetString($indexEntry.Bytes) | ConvertFrom-Json -AsHashtable
     Assert-TestCondition (@($index.packages | Where-Object { $_.projects.Count -ne 4 }).Count -eq 0) 'A production entry point was omitted.'
     Assert-TestCondition (-not $utf8.GetString($indexEntry.Bytes).Contains($testRoot)) 'Inventory exposed a machine-specific restore path.'
-    Assert-TestCondition (-not $index.geoData.upstreamInputRevisionsRecorded) 'Unproven upstream input history was incorrectly claimed.'
+    Assert-TestCondition ($index.geoData.upstreamInputRevisionsRecorded -and $index.geoData.geoSiteCommit -ceq ('b' * 40)) 'Missing data source revision.'
     $msixPath = Join-Path $validRoot 'package.msix'
     $noticeBytes = [IO.File]::ReadAllBytes($validPath)
     Write-TestZip -Path $msixPath -Entries @([pscustomobject]@{ Name = 'ThirdParty/THIRD-PARTY-NOTICES.zip'; Bytes = $noticeBytes })
@@ -362,7 +375,7 @@ try {
     }
     foreach ($name in @('changed-package', 'missing-package', 'duplicate-package-entry', 'wrong-package-identity',
             'missing-license', 'oversized-license', 'lock-drift', 'unsafe-library-path', 'sdk-unpinned',
-            'sdk-range', 'source-drift', 'source-path', 'geodata-drift', 'geodata-source-mismatch')) {
+            'sdk-range', 'source-drift', 'source-path', 'geodata-drift', 'geodata-digest-drift', 'geodata-license-mismatch', 'geodata-source-mismatch')) {
         $root = New-TestFixture -Name $name
         $packagePath = Join-Path $root 'cache/fixture.library/1.0.0/fixture.library.1.0.0.nupkg'
         $packageEntries = @(Read-TestZip -Path $packagePath)
@@ -396,13 +409,17 @@ try {
             'sdk-range' { $assets.project.frameworks.net10.downloadDependencies[0].version = '[1.0.0, 2.0.0]'; Write-TestJson $assetsPath $assets }
             'source-drift' { $catalog.documents[0].sha256 = '0' * 64; Write-TestJson $catalogPath $catalog }
             'source-path' { $catalog.documents[0].file = '../outside.txt'; Write-TestJson $catalogPath $catalog }
-            'geodata-drift' { $catalog.geoDataEvidence.sourceCommit = 'c' * 40; Write-TestJson $catalogPath $catalog }
-            'geodata-source-mismatch' {
+            'geodata-drift' { $catalog.geoDataEvidence.geoSiteCommit = 'c' * 40; Write-TestJson $catalogPath $catalog }
+            'geodata-digest-drift' { $catalog.geoDataEvidence.releaseInputsSha256 = '0' * 64; Write-TestJson $catalogPath $catalog }
+            { $_ -in 'geodata-source-mismatch', 'geodata-license-mismatch' } {
                 $releasePath = Join-Path $root 'ClashSharp/Installer/release-inputs.json'
                 $release = Get-Content -LiteralPath $releasePath -Raw | ConvertFrom-Json -AsHashtable
                 $country = $release.geoData.files | Where-Object { $_.name -ceq 'Country.mmdb' }
-                $country.directSource.releaseAssetUrl = 'https://api.github.com/repos/other/geoip/releases/assets/123'
+                if ($name -eq 'geodata-source-mismatch') { $country.sourceUrl = 'https://example.invalid/mirror' }
+                else { $country.license = 'MIT' }
                 Write-TestJson $releasePath $release
+                $catalog.geoDataEvidence.releaseInputsSha256 = (Get-FileHash -LiteralPath $releasePath -Algorithm SHA256).Hash.ToLowerInvariant()
+                Write-TestJson $catalogPath $catalog
             }
         }
         $output = Join-Path $root 'rejected.zip'

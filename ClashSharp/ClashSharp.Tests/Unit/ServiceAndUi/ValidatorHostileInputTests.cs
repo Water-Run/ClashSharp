@@ -19,7 +19,7 @@ public sealed class ValidatorHostileInputTests
     private const string Baseline = "mixed-port: 7890\n"
         + "proxies:\n  - name: a\n    type: ss\n    server: x\n    port: 1\n"
         + "rules:\n  - MATCH,DIRECT\n"
-        + "proxy-providers:\n  p:\n    type: http\n    url: https://e.invalid/x\n    path: a/b.yaml\n";
+        + "rule-providers:\n  p:\n    type: http\n    url: https://e.invalid/x\n    path: a/b.yaml\n";
 
     /// <summary>Gets the nesting shapes.</summary>
     public static TheoryData<string> NestingShapes => ["flow-sequence", "flow-mapping", "block-mapping", "block-sequence", "mixed"];

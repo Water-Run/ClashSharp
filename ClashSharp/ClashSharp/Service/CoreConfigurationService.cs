@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using ClashSharp.ApplicationModel.Security;
 using ClashSharp.Infrastructure.Files;
 using ClashSharp.Model;
+using YamlDotNet.RepresentationModel;
 
 namespace ClashSharp.Service;
 
@@ -272,8 +273,7 @@ public sealed partial class CoreConfigurationService
 
         string normalizedProfileId = NormalizeProfileId(profileId);
         string normalizedText = MihomoRuntimeConfigurationBuilder.NormalizeConfigurationText(configurationText);
-        ProfileRoutePolicy.EnsureProviderFiles(MihomoProfileShapeValidator.ReadValidatedRoot(normalizedText),
-            normalizedProfileId.StartsWith("local-", StringComparison.Ordinal) ? null : _configurationDirectoryPath);
+        ProfileRoutePolicy.RequireSelfContainedProviders(MihomoProfileShapeValidator.ReadValidatedRoot(normalizedText));
 
         string profileDirectory = GetProfileDirectoryPath(normalizedProfileId);
         string profileConfigPath = Path.Combine(profileDirectory, "config.yaml");
@@ -451,7 +451,7 @@ public sealed partial class CoreConfigurationService
 
         string configurationText = MihomoRuntimeConfigurationBuilder.NormalizeConfigurationText(
             await File.ReadAllTextAsync(profileConfigPath, cancellationToken).ConfigureAwait(false));
-        MihomoProfileShapeValidator.Validate(configurationText);
+        ProfileRoutePolicy.RequireSelfContainedProviders(MihomoProfileShapeValidator.ReadValidatedRoot(configurationText));
         await _validator.ValidateAsync(profileDirectory, profileConfigPath, cancellationToken).ConfigureAwait(false);
 
         return new ProfileImportResult(
@@ -495,6 +495,12 @@ public sealed partial class CoreConfigurationService
                 _controllerCredentials.GetSecret());
         }
 
+        return MihomoRuntimeConfigurationBuilder.BuildFromExpandedProfile(
+            ReadExpandedProfile(profileId), mixedPort, mode, transparentProxyEnabled, _controllerCredentials.GetSecret());
+    }
+
+    private YamlMappingNode ReadExpandedProfile(string profileId)
+    {
         string profileConfigPath = GetProfileConfigurationPath(profileId);
         if (!File.Exists(profileConfigPath))
         {
@@ -503,14 +509,9 @@ public sealed partial class CoreConfigurationService
                 profileConfigPath);
         }
 
-        string profileText = _readAllText(profileConfigPath);
-        ProfileRoutePolicy.EnsureProviderFiles(MihomoProfileShapeValidator.ReadValidatedRoot(profileText), _configurationDirectoryPath);
-        return MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(
-            profileText,
-            mixedPort,
-            mode,
-            transparentProxyEnabled,
-            _controllerCredentials.GetSecret());
+        YamlMappingNode profile = MihomoProfileShapeValidator.ReadValidatedRoot(_readAllText(profileConfigPath));
+        ProfileRoutePolicy.RequireSelfContainedProviders(profile);
+        return profile;
     }
 
     /// <summary>Restores the previous committed configuration and removes only this transaction's sidecars.</summary>

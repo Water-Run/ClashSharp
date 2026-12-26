@@ -211,40 +211,52 @@ function ConvertTo-ClashSharpNoticeBomJson {
         properties = @([ordered]@{ name = 'clashsharp:archive:length'; value = [string]$core.length })
     })
     $geo = $Inventory.geoData
-    if ($geo.dataCommit -cnotmatch '^[0-9a-f]{40}$' -or $geo.sourceCommit -cnotmatch '^[0-9a-f]{40}$' -or
-        $geo.files.Count -ne 4 -or
+    if ($geo.geoSiteCommit -cnotmatch '^[0-9a-f]{40}\z' -or $geo.geoSiteRelease -cnotmatch '^[0-9]{14}\z' -or
+        $geo.dbIpMonth -cnotmatch '^[0-9]{4}-(0[1-9]|1[0-2])\z' -or $geo.upstreamInputRevisionsRecorded -isnot [bool] -or
+        -not $geo.upstreamInputRevisionsRecorded -or $geo.files.Count -ne 4 -or
         (@($geo.files.name | Sort-Object -CaseSensitive) -join '|') -cne 'ASN.mmdb|Country.mmdb|GeoIP.dat|GeoSite.dat') {
         throw 'The BOM GeoData identity set is incomplete.'
     }
+    $sources = @{
+        'Country.mmdb' = "https://download.db-ip.com/free/dbip-country-lite-$($geo.dbIpMonth).mmdb.gz"
+        'ASN.mmdb' = "https://download.db-ip.com/free/dbip-asn-lite-$($geo.dbIpMonth).mmdb.gz"
+        'GeoIP.dat' = "https://download.db-ip.com/free/dbip-country-lite-$($geo.dbIpMonth).csv.gz"
+        'GeoSite.dat' = "https://github.com/v2fly/domain-list-community/releases/download/$($geo.geoSiteRelease)/dlc.dat"
+    }
     foreach ($file in @($geo.files | Sort-Object name -CaseSensitive)) {
-        if ($file.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $file.length -lt 1) { throw 'A BOM GeoData digest is invalid.' }
-        $purl = 'pkg:generic/MetaCubeX/' + $file.name + '@' + $geo.dataCommit
-        $component = [ordered]@{
-            type = 'data'; 'bom-ref' = $purl; name = $file.name; version = $geo.dataCommit; purl = $purl
+        $isSite = $file.name -ceq 'GeoSite.dat'
+        $license = if ($isSite) { 'MIT' } else { 'CC-BY-4.0' }
+        $version = if ($isSite) { $geo.geoSiteRelease } else { $geo.dbIpMonth }
+        $namespace = if ($isSite) { 'v2fly' } elseif ($file.name -ceq 'GeoIP.dat') { 'ClashSharp' } else { 'db-ip' }
+        if ($file.sha256 -cnotmatch '^[0-9a-f]{64}\z' -or $file.length -lt 1 -or $file.length -gt 268435456 -or
+            $file.compressedLength -lt 1 -or $file.compressedLength -gt 67108864 -or
+            $file.compressedSha256 -cnotmatch '^[0-9a-f]{64}\z' -or $file.sourceSha256 -cnotmatch '^[0-9a-f]{64}\z' -or
+            $file.license -cne $license -or $file.sourceUrl -cne $sources[$file.name] -or
+            ($file.name -cne 'GeoIP.dat' -and $file.sourceSha256 -cne $file.sha256) -or
+            ($file.name -ceq 'GeoIP.dat' -and $file.converterSha256 -cnotmatch '^[0-9a-f]{64}\z')) {
+            throw 'A GeoData source, license, or digest is invalid.'
+        }
+        $purl = 'pkg:generic/' + $namespace + '/' + $file.name + '@' + $version
+        $properties = @(
+            [ordered]@{ name = 'clashsharp:archive:length'; value = [string]$file.length },
+            [ordered]@{ name = 'clashsharp:geodata:source-sha256'; value = $file.sourceSha256 }
+        )
+        if ($isSite) { $properties += [ordered]@{ name = 'clashsharp:geodata:source-commit'; value = $geo.geoSiteCommit } }
+        $references = @([ordered]@{ type = 'distribution'; url = $file.sourceUrl })
+        if ($file.name -ceq 'GeoIP.dat') {
+            if ($file.asnSourceUrl -cne "https://download.db-ip.com/free/dbip-asn-lite-$($geo.dbIpMonth).csv.gz" -or
+                $file.asnSourceSha256 -cnotmatch '^[0-9a-f]{64}\z') { throw 'A GeoIP operator source is invalid.' }
+            $references += [ordered]@{ type = 'distribution'; url = $file.asnSourceUrl }
+            $properties += [ordered]@{ name = 'clashsharp:geodata:asn-source-sha256'; value = $file.asnSourceSha256 }
+            $properties += [ordered]@{ name = 'clashsharp:geodata:converter-sha256'; value = $file.converterSha256 }
+        }
+        $components.Add([ordered]@{
+            type = 'data'; 'bom-ref' = $purl; name = $file.name; version = $version; purl = $purl
             hashes = @([ordered]@{ alg = 'SHA-256'; content = $file.sha256 })
-            properties = @(
-                [ordered]@{ name = 'clashsharp:archive:length'; value = [string]$file.length },
-                [ordered]@{ name = 'clashsharp:geodata:generator-commit'; value = $geo.sourceCommit },
-                [ordered]@{ name = 'clashsharp:geodata:upstream-input-revisions-recorded'; value = ([bool]$geo.upstreamInputRevisionsRecorded).ToString().ToLowerInvariant() }
-            )
-        }
-        if ($file.Contains('directSource')) {
-            $source = $file.directSource
-            if ($source -isnot [Collections.IDictionary] -or $source.blobUrl -isnot [string] -or
-                $source.blobUrl -cnotmatch '^https://api\.github\.com/repos/([a-zA-Z0-9-]+/geoip)/git/blobs/[0-9a-f]{40}\z') {
-                throw 'A GeoData direct-source blob reference is invalid.'
-            }
-            $repository = $Matches[1]
-            $component.externalReferences = @([ordered]@{ type = 'distribution'; url = $source.blobUrl })
-            if ($source.Contains('releaseAssetUrl')) {
-                if ($source.releaseAssetUrl -isnot [string] -or $source.releaseAssetUrl -cnotmatch ('^https://api\.github\.com/repos/' +
-                        [regex]::Escape($repository) + '/releases/assets/[1-9][0-9]*\z')) {
-                    throw 'A GeoData direct-source release asset reference is invalid.'
-                }
-                $component.externalReferences += [ordered]@{ type = 'distribution'; url = $source.releaseAssetUrl }
-            }
-        }
-        $components.Add($component)
+            licenses = @([ordered]@{ license = [ordered]@{ id = $license } })
+            externalReferences = $references
+            properties = $properties
+        })
     }
     $rootRef = 'clashsharp:build-inputs:' + $Inventory.productVersion
     $bom = [ordered]@{
@@ -252,7 +264,7 @@ function ConvertTo-ClashSharpNoticeBomJson {
         metadata = [ordered]@{
             component = [ordered]@{
                 type = 'application'; 'bom-ref' = $rootRef; name = 'ClashSharp'; version = $Inventory.productVersion
-                description = 'Conservative build-input inventory; inclusion does not assert that every package file is deployed. Dependency edges and complete GeoData upstream provenance are not asserted.'
+                description = 'Conservative build-input inventory; inclusion does not assert that every package file is deployed. Dependency edges are not asserted.'
             }
             tools = [ordered]@{ components = @([ordered]@{ type = 'application'; name = '.NET SDK'; version = $Inventory.dotnetSdkVersion }) }
         }
@@ -459,8 +471,10 @@ function New-ClashSharpThirdPartyNotices {
     $release = [Text.Encoding]::UTF8.GetString($releaseBytes) | ConvertFrom-Json -AsHashtable -Depth 16
     $coreBytes = Read-ClashSharpNoticeFile -LiteralPath (Join-Path $root 'ClashSharp/ClashSharp/Binaries/mihomo-manifest.json')
     $core = [Text.Encoding]::UTF8.GetString($coreBytes) | ConvertFrom-Json -AsHashtable -Depth 8
-    if ($release.geoData.commit -cne $catalog.geoDataEvidence.dataCommit -or
-        $release.geoData.sourceCommit -cne $catalog.geoDataEvidence.sourceCommit) {
+    if ($release.geoData.geoSiteCommit -cne $catalog.geoDataEvidence.geoSiteCommit -or
+        $release.geoData.geoSiteRelease -cne $catalog.geoDataEvidence.geoSiteRelease -or
+        $release.geoData.dbIpMonth -cne $catalog.geoDataEvidence.dbIpMonth -or
+        (Get-ClashSharpNoticeHash -Bytes $releaseBytes) -cne $catalog.geoDataEvidence.releaseInputsSha256) {
         throw 'GeoData attribution is not bound to the selected release inputs.'
     }
     $geoDocuments = @($catalog.geoDataEvidence.documents | ForEach-Object {
@@ -473,10 +487,10 @@ function New-ClashSharpThirdPartyNotices {
         projects = @($projects); packages = @($inventoryPackages); bundledDocuments = @($bundled)
         mihomo = [ordered]@{ version = $core.version; length = $core.length; sha256 = $core.sha256; sourceReleaseUrl = $core.sourceReleaseUrl }
         geoData = [ordered]@{
-            dataCommit = $release.geoData.commit; sourceCommit = $release.geoData.sourceCommit
+            dbIpMonth = $release.geoData.dbIpMonth; geoSiteCommit = $release.geoData.geoSiteCommit; geoSiteRelease = $release.geoData.geoSiteRelease
             files = $release.geoData.files; documents = $geoDocuments
             upstreamInputRevisionsRecorded = $catalog.geoDataEvidence.upstreamInputRevisionsRecorded
-            sourceEvidenceScope = 'Pinned generator documents and byte-matched direct-source references where recorded. Complete historical inputs and redistribution terms remain unverified.'
+            sourceEvidenceScope = 'DB-IP Lite monthly snapshots and v2fly domain-list-community release. Source hashes describe uncompressed inputs.'
         }
     }
     $indexBytes = [Text.UTF8Encoding]::new($false).GetBytes(($inventory | ConvertTo-Json -Depth 16) + [char]10)
@@ -489,12 +503,14 @@ function New-ClashSharpThirdPartyNotices {
         'Open inventory.json for package identities, content hashes, project scope, and document paths.'
         'bom.cdx.json projects those verified build inputs into deterministic CycloneDX 1.6 JSON.'
         'Its archive SHA-256 values are distinct from signature-aware NuGet content hashes.'
-        'Dependency edges and complete GeoData upstream provenance are not asserted.'
+        'Dependency edges are not asserted.'
         'The documents directory preserves original license, notice, metadata, and attribution bytes.'
         'RTF documents can be opened in a compatible text editor or word processor.'
         'Build inputs are included conservatively; inclusion does not mean every package file is shipped.'
         'GeoData has multiple upstream sources. Its generator license does not replace their terms.'
-        'This product includes GeoLite Data created by MaxMind, available from https://www.maxmind.com.'
+        'IP Geolocation by DB-IP (https://db-ip.com). Country and ASN Lite are licensed under CC BY 4.0.'
+        'https://creativecommons.org/licenses/by/4.0/  GeoIP.dat is a conversion with added local-use ranges.'
+        'GeoSite.dat is v2fly/domain-list-community dlc.dat under MIT. The license is included.'
         'The source snapshots do not constitute a complete corresponding-source distribution.'
         ''
     ) -join [char]10

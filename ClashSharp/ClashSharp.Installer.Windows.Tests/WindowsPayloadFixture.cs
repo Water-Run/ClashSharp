@@ -33,7 +33,7 @@ internal sealed class WindowsPayloadFixture : IDisposable
 
         using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var certificateRequest = new CertificateRequest(
-            machineTrustCertificate ? "CN=linzh" : $"CN=ClashSharp Installer Windows Test {Guid.NewGuid():N}",
+            machineTrustCertificate ? "CN=ClashSharp Fixture" : $"CN=ClashSharp Installer Windows Test {Guid.NewGuid():N}",
             key,
             HashAlgorithmName.SHA256);
         if (machineTrustCertificate)
@@ -56,7 +56,7 @@ internal sealed class WindowsPayloadFixture : IDisposable
             <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
                      xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10">
               <Identity Name="{{primaryPackageNameOverride ?? "67dc1dc3-13fd-46c5-84f4-2932d94b566f"}}"
-                        Publisher="CN=linzh"
+                        Publisher="CN=ClashSharp Fixture"
                         Version="1.2.3.4"
                         ProcessorArchitecture="x64" />
               <Properties>
@@ -94,12 +94,12 @@ internal sealed class WindowsPayloadFixture : IDisposable
             Sha256(_certificateBytes),
             new InstallerPackageIdentity(
                 "67dc1dc3-13fd-46c5-84f4-2932d94b566f",
-                "CN=linzh",
-                "vj7sjtzkt239a",
+                "CN=ClashSharp Fixture",
+                "9sr9ef7vggkxc",
                 "x64",
                 string.Empty,
-                "67dc1dc3-13fd-46c5-84f4-2932d94b566f_1.2.3.4_x64__vj7sjtzkt239a",
-                "67dc1dc3-13fd-46c5-84f4-2932d94b566f_vj7sjtzkt239a",
+                "67dc1dc3-13fd-46c5-84f4-2932d94b566f_1.2.3.4_x64__9sr9ef7vggkxc",
+                "67dc1dc3-13fd-46c5-84f4-2932d94b566f_9sr9ef7vggkxc",
                 "App",
                 "ClashSharp.exe",
                 "Windows.FullTrustApplication"),

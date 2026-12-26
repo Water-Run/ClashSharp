@@ -4,7 +4,7 @@
 
 ## 实际操作
 
-服务器为WIN-07OBU2PV8C6、Windows Server 2025／ProductType3／X64，原Administrator／session1。新建受限关闭备份，47文件逐项长度和SHA256与上轮备份相同。旧安装8416/eac3的完整内容先通过独立收集器，再由正常签名WPF安装器卸载。卸载后的一个残留文件可逆保留，三个原数据根均缺席后才正常安装40a。
+服务器为VALIDATION-SRV、Windows Server 2025／ProductType3／X64，原Administrator／session1。新建受限关闭备份，47文件逐项长度和SHA256与上轮备份相同。旧安装8416/eac3的完整内容先通过独立收集器，再由正常签名WPF安装器卸载。卸载后的一个残留文件可逆保留，三个原数据根均缺席后才正常安装40a。
 
 | 操作 | 真实进程 | 结果 |
 |---|---:|---|

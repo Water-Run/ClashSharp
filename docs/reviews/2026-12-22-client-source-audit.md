@@ -31,9 +31,9 @@
 
 ### 真实订阅的请求标识对照
 
-两条由用户提供的地址均成功返回过下列结果。每轮只设置表中标识，不构造真实设备身份，不复刻整个客户端。部分八戒请求经既有系统代理出现 I/O 错误，直连复查成功。下表按成功响应分类，不能据此计算可用率。
+两条由用户提供的地址均成功返回过下列结果。每轮只设置表中标识，不构造真实设备身份，不复刻整个客户端。部分订阅样本 A请求经既有系统代理出现 I/O 错误，直连复查成功。下表按成功响应分类，不能据此计算可用率。
 
-| User-Agent | 八戒响应 | 魔戒响应 |
+| User-Agent | 订阅样本 A响应 | 订阅样本 B响应 |
 | --- | --- | --- |
 | 未设置，当前 Clash# 路径 | Base64，13 条 SS | Base64，30 条 VMess |
 | `clash-nyanpasu/v2.0.0` | 完整 YAML，带用量 | 完整 YAML，带用量 |
@@ -87,6 +87,6 @@
 - 远端返回 `proxies: []` 仍然有代理键。上述两个参照的键存在性检查，不能证明更新之后仍有可用出口。
 - Rev 的本地依赖规划也有[源不可用时记录警告并留给内核处理](https://github.com/clash-verge-rev/clash-verge-rev/blob/b0a3d70ccca4e804e1aa2ca10da1e1c7e9f87fa1/crates/clash-verge-runtime-bundle/src/lib.rs#L286-L314)的情况。Clash# 应明确区分“可延后下载”和“本地文件缺失”。
 - Rev 可沿[规则和当前选择寻找父组](https://github.com/clash-verge-rev/clash-verge-rev/blob/b0a3d70ccca4e804e1aa2ca10da1e1c7e9f87fa1/src-tauri/src/feat/profile.rs#L29-L87)，比按字母顺序猜测更有依据，但仍不能替代一条实际连接的命中证据。没有命中样本时显示选择，不宣称实际出口。
-- LAN 入口发现与短时链接取用是本项目的真实需求。不能由任一客户端的局域网共享开关推导它已经支持绿机发现。
+- LAN 入口发现与短时链接取用是本项目的真实需求。不能由任一客户端的局域网共享开关推导它已经支持测试网关发现。
 - 旧版配置中的 `auto_close_connection` 在 Nyanpasu 2.0.0 有[向新策略迁移](https://github.com/libnyanpasu/clash-nyanpasu/blob/80dc5656fd5db9c8eb87d5715f232b78cd64010e/backend/tauri/src/core/migration/legacy_schema/verge.rs#L300-L315)的过程。不能仅按本机旧字段报告现行开关行为。
 - 多内核、变换脚本、系统代理守护、主题、快捷键、外部面板、远程备份和流量地图可单独评估。发布前应先让“使用哪个配置、哪个出口、失败能否恢复”可验证。

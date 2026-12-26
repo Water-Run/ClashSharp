@@ -38,6 +38,9 @@ public sealed class ProfileAndLinkLifecycleArchitectureTests
         Assert.Contains("_viewModel.RenameProfileCommand.ExecuteObservedAsync(", source, StringComparison.Ordinal);
         Assert.Contains("_viewModel.DeleteProfileCommand.ExecuteObservedAsync(", source, StringComparison.Ordinal);
         Assert.Contains("_viewModel.RollbackProfileCommand.ExecuteObservedAsync(", source, StringComparison.Ordinal);
+        Assert.Contains("Click=\"AddProfileFilesButton_Click\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("await _viewModel.AddProfileFilesAsync(paths, cancellationToken)", source, StringComparison.Ordinal);
+        Assert.Contains("_viewModel.CancelPendingLocalImport()", source, StringComparison.Ordinal);
         Assert.Contains("Click=\"ValidateProfileButton_Click\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Click=\"SetActiveProfileButton_Click\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Click=\"RenameProfileButton_Click\"", xaml, StringComparison.Ordinal);

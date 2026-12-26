@@ -35,7 +35,7 @@ public sealed partial class ProfileCatalogService
                 Guid.NewGuid().ToString("N"),
                 string.IsNullOrWhiteSpace(name) ? parsedUri.Host : name.Trim(),
                 parsedUri.ToString(),
-                !LanSubscription.IsTemporary(parsedUri),
+                true,
                 24,
                 DateTimeOffset.MinValue,
                 GetString("ProfileCatalog.Status.Added"),
@@ -120,7 +120,7 @@ public sealed partial class ProfileCatalogService
                 UseProviderName = string.Equals(name.Trim(), existingLink.Name, StringComparison.Ordinal)
                     ? existingLink.UseProviderName : false,
                 Uri = parsedUri.ToString(),
-                IsEnabled = isEnabled && !LanSubscription.IsTemporary(parsedUri),
+                IsEnabled = isEnabled,
                 UpdateIntervalHours = updateIntervalHours,
                 Revision = checked(existingLink.Revision + 1),
                 Usage = uriChanged ? null : existingLink.Usage,

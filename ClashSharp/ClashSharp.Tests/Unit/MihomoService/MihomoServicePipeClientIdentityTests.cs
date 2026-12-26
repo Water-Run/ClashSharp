@@ -133,7 +133,7 @@ public sealed class MihomoServicePipeClientIdentityTests
         await client.ConnectAsync(deadline.Token);
         await connecting;
 
-        Assert.Null(WindowsMihomoServicePipeClientIdentity.Instance.ReadPackageFamilyName(server));
+        Assert.Null(WindowsMihomoServicePipeClientIdentity.Instance.ReadIdentity(server).Family);
     }
 
     /// <summary>
@@ -155,7 +155,7 @@ public sealed class MihomoServicePipeClientIdentityTests
 
         bool expected = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
 
-        Assert.Equal(expected, WindowsMihomoServicePipeClientIdentity.Instance.IsElevated(server));
+        Assert.Equal(expected, WindowsMihomoServicePipeClientIdentity.Instance.ReadIdentity(server).ElevatedAdministrator);
     }
 
     private static async Task Exchange(NamedPipeClientStream client, MihomoServiceIpcRequest request, Guid requestId, CancellationToken token)
@@ -171,12 +171,10 @@ public sealed class MihomoServicePipeClientIdentityTests
     {
         public int Reads { get; private set; }
 
-        public string? ReadPackageFamilyName(NamedPipeServerStream pipe)
+        public (string? Family, bool ElevatedAdministrator) ReadIdentity(NamedPipeServerStream pipe)
         {
             Reads++;
-            return family;
+            return (family, elevated);
         }
-
-        public bool IsElevated(NamedPipeServerStream pipe) => elevated;
     }
 }

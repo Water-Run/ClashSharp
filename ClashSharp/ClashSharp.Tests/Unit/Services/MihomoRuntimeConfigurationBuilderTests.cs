@@ -40,6 +40,77 @@ public sealed class MihomoRuntimeConfigurationBuilderTests
         }
     }
 
+    [Fact]
+    public void SharedScalarExpansionIsBoundedInBytesEvenWithFewKeys()
+    {
+        string scalar = new('文', 32 * 1024);
+        string entries = string.Join("\n", Enumerable.Range(0, 96).Select(index => $"  g{index}: {{<<: *defaults}}"));
+        string source = $"defaults: &defaults {{description: {scalar}}}\ngroups:\n{entries}\nrules: ['MATCH,DIRECT']";
+        Assert.Throws<ArgumentException>(() => MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(
+            source, 7890, ClashSharpMode.RuleTakeover, false, ControllerSecret));
+    }
+
+    [Fact]
+    public void MergeBudgetCountsRepeatedWorkEvenWhenAllFieldsAreShadowed()
+    {
+        string fields = string.Join(", ", Enumerable.Range(0, 400).Select(i => $"field{i}: true"));
+        string merges = string.Join(", ", Enumerable.Repeat("*defaults", 300));
+        string source = $"defaults: &defaults {{{fields}}}\nproxy-groups: [{{<<: [{merges}]}}]\nrules: ['MATCH,DIRECT']";
+        Assert.Throws<ArgumentException>(() => MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(
+            source, 7890, ClashSharpMode.RuleTakeover, false, ControllerSecret));
+    }
+
+    [Theory]
+    [InlineData("yes")]
+    [InlineData("True")]
+    [InlineData("on")]
+    public void TaggedDnsKeysRespectListenerAndSelectionPolicy(string enabled)
+    {
+        string source = $"!!str dns:\n  !!str listen: 0.0.0.0:0\n  !!str enable: {enabled}\nprofile:\n  !!str store-selected: false\nrules: ['MATCH,DIRECT']";
+        string tun = MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(source, 7890, ClashSharpMode.RuleTakeover, true, ControllerSecret);
+        Assert.DoesNotContain("listen:", tun, StringComparison.Ordinal);
+        Assert.DoesNotContain("store-selected: false", tun, StringComparison.Ordinal);
+        string standard = MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(source, 7890, ClashSharpMode.RuleTakeover, false, ControllerSecret);
+        Assert.Contains("127.0.0.1:0", standard, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("config.yaml")]
+    [InlineData("./profiles/other/config.yaml")]
+    [InlineData("HISTORY/cache.yaml")]
+    [InlineData("providers/../config.yaml")]
+    [InlineData("GeoSite.dat")]
+    [InlineData("proxy-selections.json")]
+    public void ProviderCacheCannotReplaceApplicationState(string path)
+    {
+        var root = MihomoProfileShapeValidator.ReadValidatedRoot(
+            $"proxy-providers: {{p: {{Type: HTTP, URL: 'https://provider.example/list', Path: '{path}'}}}}");
+        Assert.Throws<ArgumentException>(() => ProfileRoutePolicy.RequireSelfContainedProviders(root));
+    }
+
+    [Theory]
+    [InlineData("rule-providers: {r: {Type: File, Path: config.yaml}}")]
+    [InlineData("proxy-providers: {p: {type: file, path: ./profiles/other/config.yaml}}")]
+    [InlineData("!!str proxy-providers:\n  p:\n    !!str type: FILE\n    !!str path: ./config.yaml")]
+    public void ImportedProfilesNeverResolveLocalFilesImplicitly(string source)
+    {
+        var root = MihomoProfileShapeValidator.ReadValidatedRoot(source);
+        Assert.Throws<ProfileDependencyException>(() => ProfileRoutePolicy.RequireSelfContainedProviders(root));
+    }
+
+    [Theory]
+    [InlineData("../outside.yaml")]
+    [InlineData("C:/outside.yaml")]
+    [InlineData("nodes.yaml:other")]
+    [InlineData("asset.dat")]
+    public void LocalImportDoesNotPromptForUnselectableDependencies(string path)
+    {
+        var root = MihomoProfileShapeValidator.ReadValidatedRoot(
+            $"proxy-providers: {{p: {{type: file, path: '{path}'}}}}");
+        var exception = Assert.Throws<ProfileDependencyException>(() => ProfileRoutePolicy.RequireSelfContainedProviders(root));
+        Assert.False(exception.CanAddFiles);
+    }
+
     private static readonly string[] AdditionalAppOwnedRuntimeKeys =
     [
         "ss-config",

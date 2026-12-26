@@ -63,7 +63,7 @@ jobs:
       - name: Set up Go for govulncheck
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
-          go-version: '1.27.3'
+          go-version: '1.27.5'
           cache: false
 
       - name: Scan the exact release input

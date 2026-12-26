@@ -248,6 +248,6 @@ Clash# 的模式以其對網路的作用命名，與常見名稱的對應如下�
 
 ## 許可
 
-代理核心為 MetaCubeX 的 [mihomo](https://github.com/MetaCubeX/mihomo)，以 GPL-3.0 釋出。GeoIP 與 GeoSite 資料來自 [meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat)。
+代理核心為 MetaCubeX 的 [mihomo](https://github.com/MetaCubeX/mihomo)，以 GPL-3.0 釋出。GeoIP 與 ASN 採用 [DB-IP Lite](https://db-ip.com/db/lite.php)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)），GeoSite 採用 [v2fly/domain-list-community](https://github.com/v2fly/domain-list-community)（MIT）。
 
 Clash# 以 [AGPL-3.0](./LICENSE) 許可釋出。

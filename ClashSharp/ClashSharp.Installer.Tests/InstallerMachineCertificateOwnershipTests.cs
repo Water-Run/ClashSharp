@@ -32,10 +32,10 @@ public sealed class InstallerMachineCertificateOwnershipTests
     [InlineData("\"installerOwned\":true", "\"installerOwned\":1")]
     [InlineData("\"installerOwned\":true", "\"installerOwned\":\"true\"")]
     [InlineData("\"packageName\":", "\"unknown\":0,\"packageName\":")]
-    [InlineData("CN=linzh", "CN=another")]
-    [InlineData("vj7sjtzkt239a", "0000000000000")]
-    [InlineData("\"publisher\":\"CN=linzh\"", "\"publisher\":null")]
-    [InlineData("\"publisher\":\"CN=linzh\"", "\"publisher\":[\"CN=linzh\"]")]
+    [InlineData("CN=ClashSharp Fixture", "CN=another")]
+    [InlineData("9sr9ef7vggkxc", "0000000000000")]
+    [InlineData("\"publisher\":\"CN=ClashSharp Fixture\"", "\"publisher\":null")]
+    [InlineData("\"publisher\":\"CN=ClashSharp Fixture\"", "\"publisher\":[\"CN=ClashSharp Fixture\"]")]
     public void UntrustedDocumentShapesAndScopesAreRejected(string original, string replacement)
     {
         string json = Encoding.UTF8.GetString(InstallerMachineCertificateOwnership.Create(InstallerTestData.Manifest(), false).Serialize());

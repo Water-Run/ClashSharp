@@ -32,7 +32,7 @@ public sealed class WindowsProxyService
         new WindowsProxyMutationJournalFileStore(
             System.IO.Path.Combine(
                 AppDataPathService.ResolveLocalDataDirectory(),
-                "WindowsProxyMutationJournal.json")),
+                ClashSharp.Settings.InstallationSetupProtocol.ProxyJournalFileName)),
         () => AppSettingsService.Instance.MixedPort);
 
     /// <summary>Synchronization object guarding registry writes for this service lifetime.</summary>

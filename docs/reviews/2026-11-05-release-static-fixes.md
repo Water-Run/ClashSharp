@@ -45,6 +45,6 @@ WSL 模式分支已经对照[微软 wslinfo 实现](https://github.com/microsoft
 
 主程序执行用例从基线 4,958 项增至 4,982 项。第一批针对性 313 项通过后，补充了最终异常分类、进程路径与逻辑规则原生表示的回归，并对最终源码重新运行完整主程序测试及安装器三套测试。
 
-Windows 安装器中要求 disposable CI / Windows Sandbox 或隔离提权 runner 的 13 项原生用例未在本机运行，仍需在相应环境验收。没有修改真实代理环境、证书或服务，没有进行签名打包及蓝机部署。
+Windows 安装器中要求 disposable CI / Windows Sandbox 或隔离提权 runner 的 13 项原生用例未在本机运行，仍需在相应环境验收。没有修改真实代理环境、证书或服务，没有进行签名打包及验收机部署。
 
-完整计数、测试报告摘要及源码指纹收录于[本地验证证据](../../artifacts/validation/release-static-fixes-20261105/evidence-summary.json)；本地 artifacts 被 Git 忽略，不会随文档自动进入 Git。
+完整计数、测试报告摘要及源码指纹保存在本机的 `artifacts/validation/release-static-fixes-20261105/evidence-summary.json`。Git 忽略此目录。

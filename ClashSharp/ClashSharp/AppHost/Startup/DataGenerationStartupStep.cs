@@ -39,17 +39,11 @@ internal sealed class DataGenerationStartupStep(
         StartupStepResult result;
         await using (MutationAdmissionLease lease = await admission.CloseAndDrainAsync(MutationAdmissionClosure.Destructive, cancellationToken).ConfigureAwait(false))
         {
-            try { await replacementRecovery.ValidateBeforeBootstrapAdmittedAsync(lease, cancellationToken).ConfigureAwait(false); }
-            catch (Exception failure)
-            {
-                await lease.RetainRecoveryOnlyAsync().ConfigureAwait(false);
-                if (ExceptionGraphClassifier.IsProcessFatal(failure) || ExceptionGraphClassifier.IsCallerCancellation(failure, cancellationToken)) { throw; }
-                return StartupStepResult.Fatal(DataGenerationSetAside.RecoveryRequiredDiagnosticCode);
-            }
-            _ = await bootstrap.InitializeAdmittedAsync(lease, cancellationToken).ConfigureAwait(false);
-            BindOpenedData();
             try
             {
+                await replacementRecovery.ValidateBeforeBootstrapAdmittedAsync(lease, cancellationToken).ConfigureAwait(false);
+                _ = await bootstrap.InitializeAdmittedAsync(lease, cancellationToken).ConfigureAwait(false);
+                BindOpenedData();
                 _checkpoint = await replacementRecovery.PrepareAdmittedAsync(lease, cancellationToken).ConfigureAwait(false);
                 result = await generations.ExecuteAsync<AppDataGenerationRuntime, StartupStepResult>(async (runtime, _, token) =>
                 {
@@ -74,11 +68,14 @@ internal sealed class DataGenerationStartupStep(
     }
 
     /// <summary>Opens existing repositories for journal and login-helper recovery without applying startup settings.</summary>
-    public async Task<StartupStepResult> PrepareRecoveryDataAsync(DataGenerationManifestSnapshot? expected, CancellationToken cancellationToken)
+    public async Task<StartupStepResult> PrepareRecoveryDataAsync(IDataGenerationStore store, CancellationToken cancellationToken)
     {
         await using MutationAdmissionLease lease = await admission.CloseAndDrainAsync(MutationAdmissionClosure.Destructive, cancellationToken).ConfigureAwait(false);
         try
         {
+            // An unreadable current pointer must leave the same protected recovery path as an
+            // unreadable repository. Only the user's explicit set-aside request may move the tree.
+            DataGenerationManifestSnapshot? expected = await store.LoadCurrentAsync(cancellationToken).ConfigureAwait(false);
             await replacementRecovery.ValidateBeforeBootstrapAdmittedAsync(lease, cancellationToken).ConfigureAwait(false);
             if (expected is null) { return StartupStepResult.Succeeded(); }
             _ = await bootstrap.OpenExistingAdmittedAsync(expected, lease, cancellationToken).ConfigureAwait(false);

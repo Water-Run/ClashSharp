@@ -15,7 +15,7 @@
 - 最终 Release/x64 全解决方案构建成功，0 警告、0 错误，耗时 15.41 秒；格式与差异检查通过。
 - 使用最终构建执行 `dotnet test --no-build --no-restore`：3819 项，3818 通过，1 失败，0 跳过，约 2 分 32 秒。唯一失败仍是 `SettingsAuthorityArchitectureTests.ProductionApp_DoesNotActivateEnvelopeBesideLocalSettingsAuthority`；整体迁移门禁保持有效。
 - 新增 11 项回归，覆盖页面交接、取消和请求拒绝、凭据失败、目录归属不符、未释放及释放失败的仓库、终态许可、存储丢失回复、祖先符号链接以及清理后重新启动。真实 JSON、SQLite 和数据目录被创建、释放、删除，随后新启动恢复默认值，目录外文件保持不变。
-- 同一批 11 项在蓝色服务器 `WIN-07OBU2PV8C6` 全部通过。网络停机和凭据存储使用替身，文件测试只操作独立临时目录；本轮没有实际清理服务器上安装的产品，也没有在开发机运行产品、安装器或修改其设置。
+- 同一批 11 项在蓝色服务器 `VALIDATION-SRV` 全部通过。网络停机和凭据存储使用替身，文件测试只操作独立临时目录；本轮没有实际清理服务器上安装的产品，也没有在开发机运行产品、安装器或修改其设置。
 - 服务器前后已有服务均为 PID 29180、会话 0。12 个源文件/项目文件无哈希漂移；5 个关键程序集的本地、冻结记录和服务器哈希一致。
 
 证据目录为 `artifacts/verification/generation-data-removal-20261001`。最终结果以 `main.trx`、`server-results/generation-removal.trx`、`test-checks.json`、`new-regressions.json` 和 `format-checks.json` 为准。首轮定向检查中一条引用比较断言已改为核对持久内容哈希和目录身份，原结果保留。测试包 SHA-256：`E7C60A30E4A47F4ED45249D509A14888D08256E5FCB8F178591C0426092D1288`。

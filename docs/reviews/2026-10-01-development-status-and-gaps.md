@@ -139,15 +139,15 @@
 连接入口：
 
 ```powershell
-ssh -p 26222 Administrator@192.168.10.104
+ssh tester@validation.example.invalid
 ```
 
 2026 年 10 月 1 日 14:44，北京时间的只读快照如下。它描述本次查询时刻，后续操作前应重新观察。
 
 | 项目 | 状态 |
 | --- | --- |
-| 主机 | `WIN-07OBU2PV8C6`，Windows Server 2025 Standard，Build 26100，C 盘剩余约 77.75 GiB。 |
-| 交互桌面 | Administrator 的控制台会话和既有 `CshAT260922` 验收账户会话均存在；验收账户启用且设有到期时间。 |
+| 主机 | `VALIDATION-SRV`，Windows Server 2025 Standard，Build 26100，C 盘剩余约 77.75 GiB。 |
+| 交互桌面 | Administrator 的控制台会话和既有 `ValidationUser` 验收账户会话均存在；验收账户启用且设有到期时间。 |
 | 安装包 | 实际注册版本 `1.0.0.5`。主程序 PID 860、恢复看门狗 PID 9756 均位于会话 2；服务 PID 16140 位于会话 0，文件版本均为 `1.0.0.5`。 |
 | 网络观察 | 验收用户 `ProxyEnable=0`；没有观察到 mihomo 内核、10000 监听或活动 TUN。应用与空闲服务仍运行。 |
 | 验收任务 | 239 个匹配 ClashSharp 的计划任务，全部为 Ready；包含 `ClashSharp-AcceptanceApp-97c6365`。这是测试设施记录，不能据此推定产品生成了这些任务。 |

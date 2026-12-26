@@ -40,11 +40,7 @@ Windows 管理的 WinUI 3 应用包，代理服务使用系统目录；这里的
 在独立的 Windows 构建机使用 PowerShell 7 和 `global.json` 锁定的 .NET SDK。
 
     dotnet restore ClashSharp/ClashSharp.slnx --locked-mode
-    ./Tools/Get-ReleaseInputs.ps1
-    $inputRoot = Join-Path $PWD 'artifacts/release-inputs/1.0.0'
-    $assets = @('Country.mmdb', 'GeoIP.dat', 'GeoSite.dat', 'ASN.mmdb') |
-        ForEach-Object { Join-Path $inputRoot $_ }
-    ./Tools/Prepare-GeoData.ps1 -AssetPath $assets
+    ./Tools/Get-ReleaseInputs.ps1 -StageGeoData
     ./Tools/Get-MihomoSourceMaterials.ps1
     ./ClashSharp/Installer/build.ps1 -Development
 
@@ -52,9 +48,9 @@ Windows 管理的 WinUI 3 应用包，代理服务使用系统目录；这里的
 不更改系统代理。请在 CI 或隔离构建机运行。已有 PFX 需要导入时，通过进程环境变量
 CLASHSHARP_CERTIFICATE_PASSWORD 提供密码；脚本在启动子进程前清除该环境变量。
 
-release-inputs.json 固定四项 GeoData 的上游提交、长度和 SHA-256，以及
-Windows App Runtime x64 包的长度、摘要和签名者。下载脚本使用提交地址；
-缓存损坏、输入更新或依赖漂移会终止构建，更新输入需要代码审查。
+`release-inputs.json` 记录四份 GeoData 的来源、版本、许可证、压缩前后的长度和 SHA-256，以及
+Windows App Runtime x64 包的长度、摘要和签名者。构建从 `GeoDataInputs/` 离线解压并校验。
+校验失败时停止，不会使用下载到一半的文件或旧版缓存。
 NuGet 包和 SDK 由各项目锁文件与 global.json 固定。
 
 构建会离线生成 THIRD-PARTY-NOTICES.zip，覆盖主程序、服务、恢复进程和安装器的
@@ -66,7 +62,7 @@ NuGet 构建/运行输入与 SDK 下载依赖。生成器用 SDK 自带的 NuGet
 ZIP 内的 `bom.cdx.json` 使用 CycloneDX 1.6，列出这些 NuGet 输入、固定内核和四项
 GeoData。标准组件哈希是实际归档/二进制的 SHA-256，NuGet 对签名包使用的内容摘要
 另列属性，不能互换。清单保守覆盖构建输入，不推断未验证的依赖边，也不宣称所有
-输入文件均已部署或 GeoData 的移动上游来源完整。验证器会由同一库存重建清单并逐字节
+输入文件均已部署。验证器会由同一库存重建清单并逐字节
 比对；契约测试使用固定的完整标准 Schema 离线验证。整个 ZIP 的摘要随最终 MSIX
 和安装载荷绑定，`payload-provenance.json` 另记录 BOM 摘要及组件数量。
 
@@ -180,10 +176,9 @@ Hello 握手；卸载后包、服务、安装器拥有的两类证书及私有�
 
 ## 上游数据来源
 
-GeoData 使用 [MetaCubeX/meta-rules-dat 固定数据提交](https://github.com/MetaCubeX/meta-rules-dat/tree/8b2495481407ab931fbc201a245f1982b60b5a70)。
-生成与归属信息见固定的
-[上游说明](https://github.com/MetaCubeX/meta-rules-dat/blob/4178770badecb1b349fbcd62c737e0d7a2079729/README.md)
-和 [仓库许可](https://github.com/MetaCubeX/meta-rules-dat/blob/4178770badecb1b349fbcd62c737e0d7a2079729/LICENSE)。
-该数据汇总了多个上游。说明包保留固定版本的生成材料、三份直拷文件的上游 Git Blob、
-可核对的发布资产引用、两家 GeoIP 仓库的许可证和 MaxMind 归属声明。正式发行仍须核对
-冻结 GeoLite 数据的分发条款，并补齐 GeoSite 的对应源材料与各上游许可。
+IP 地理位置数据来自 [DB-IP](https://db-ip.com)。Country Lite 与 ASN Lite 采用
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，本版使用 2026 年 12 月快照。
+`Country.mmdb` 和 `ASN.mmdb` 保留解压后的原始字节。`GeoIP.dat` 由 Country Lite 和 ASN Lite 的 CSV
+转换为国家、地区及运营商 CIDR 列表，另加本地使用的 `PRIVATE` 地址段。GeoSite 采用
+[v2fly/domain-list-community 的固定版本](https://github.com/v2fly/domain-list-community/releases/tag/20261225104325)
+及其 MIT 许可证。更新和复核步骤见[归属输入](./ThirdParty/README.md)。

@@ -32,8 +32,8 @@ internal sealed class WindowsInstallerUserSetup(InstallerReleaseManifest manifes
         cancellationToken.ThrowIfCancellationRequested();
         string family = _manifest.PackageIdentity.PackageFamilyName;
         ApplicationData data = ApplicationDataManager.CreateForPackageFamily(family);
-        string journal = Path.Combine(data.LocalFolder.Path, InstallationSetupProtocol.NetworkJournalFileName);
-        if (!HasNetworkJournal(journal)) { return; }
+        string localState = data.LocalFolder.Path;
+        if (!HasOwnedNetworkState(localState)) { return; }
 
         InstallerInstalledPackage installed = WindowsPackageRegistrationInspector.Inspect(new WindowsPackageManagerFacade(), _sid, _manifest)
             ?? throw Failure("package_missing");
@@ -50,7 +50,7 @@ internal sealed class WindowsInstallerUserSetup(InstallerReleaseManifest manifes
             await _launcher.RunAsync(family + "!App", Path.Combine(roots[0], "ClashSharp.exe"), id, cancellationToken)
                 .ConfigureAwait(false);
             if (!values.TryGetValue(InstallationSetupProtocol.RemovalReceiptKey, out object? receipt)
-                || !Equals(receipt, id) || HasNetworkJournal(journal))
+                || !Equals(receipt, id) || HasOwnedNetworkState(localState))
             {
                 throw Failure("network_restore_unconfirmed");
             }
@@ -63,6 +63,11 @@ internal sealed class WindowsInstallerUserSetup(InstallerReleaseManifest manifes
             }
         }
     }
+
+    /// <summary>Only the user's registered app may consume either ownership journal.</summary>
+    internal static bool HasOwnedNetworkState(string localState) =>
+        HasNetworkJournal(Path.Combine(localState, InstallationSetupProtocol.NetworkJournalFileName))
+        || HasNetworkJournal(Path.Combine(localState, InstallationSetupProtocol.ProxyJournalFileName));
 
     private static bool HasNetworkJournal(string path)
     {

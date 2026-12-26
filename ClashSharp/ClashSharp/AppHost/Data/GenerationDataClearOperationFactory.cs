@@ -32,7 +32,8 @@ internal sealed class GenerationDataClearOperationFactory(DataGenerationManager 
     private Task RestoreNativeDiagnosticsAsync(CancellationToken cancellationToken)
     {
         if (restoreNativeDiagnostics is not null) { return restoreNativeDiagnostics(cancellationToken); }
-        if (File.Exists(Path.Combine(_root, InstallationSetupProtocol.NetworkJournalFileName)))
+        if (File.Exists(Path.Combine(_root, InstallationSetupProtocol.NetworkJournalFileName))
+            || File.Exists(Path.Combine(_root, InstallationSetupProtocol.ProxyJournalFileName)))
         {
             throw new InvalidOperationException("Native network recovery must complete before its journal can be removed.");
         }

@@ -248,6 +248,6 @@ To learn more about each feature, see the [user guide](./docs/guides/en/README.m
 
 ## License
 
-The proxy core is [mihomo](https://github.com/MetaCubeX/mihomo) by MetaCubeX, released under GPL-3.0. GeoIP and GeoSite data come from [meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat).
+The proxy core is [mihomo](https://github.com/MetaCubeX/mihomo) by MetaCubeX, released under GPL-3.0. GeoIP and ASN data come from [DB-IP Lite](https://db-ip.com/db/lite.php) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). GeoSite uses [v2fly/domain-list-community](https://github.com/v2fly/domain-list-community) under MIT.
 
 Clash# is released under the [AGPL-3.0](./LICENSE) license.

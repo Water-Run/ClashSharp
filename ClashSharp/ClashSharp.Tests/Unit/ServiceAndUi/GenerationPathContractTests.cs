@@ -367,16 +367,13 @@ public sealed class GenerationPathContractTests
         string[] names = ["same", "规则", "with space", "a.b", "UPPER", "upper", new string('x', 200)];
         StringBuilder builder = new();
         builder.AppendLine("mixed-port: 7890");
-        foreach (string section in new[] { "proxy-providers", "rule-providers" })
+        builder.AppendLine("rule-providers:");
+        for (int index = 0; index < names.Length; index++)
         {
-            builder.Append(section).AppendLine(":");
-            for (int index = 0; index < names.Length; index++)
-            {
-                builder.Append("  ").Append('"').Append(names[index]).AppendLine("\":");
-                builder.AppendLine("    type: http");
-                builder.AppendLine("    url: https://example.invalid/p.yaml");
-                builder.Append("    path: user/chosen/").Append(index).AppendLine(".yaml");
-            }
+            builder.Append("  ").Append('"').Append(names[index]).AppendLine("\":");
+            builder.AppendLine("    type: http");
+            builder.AppendLine("    url: https://example.invalid/p.yaml");
+            builder.Append("    path: user/chosen/").Append(index).AppendLine(".yaml");
         }
 
         string sourceText = builder.ToString();
@@ -391,20 +388,17 @@ public sealed class GenerationPathContractTests
 
         YamlMappingNode root = ParseRoot(await File.ReadAllTextAsync(effective.ConfigurationPath));
         List<string> paths = [];
-        foreach (string section in new[] { "proxy-providers", "rule-providers" })
+        const string kind = "rule";
+        YamlMappingNode providers = (YamlMappingNode)root.Children[new YamlScalarNode("rule-providers")];
+        foreach ((YamlNode nameNode, YamlNode valueNode) in providers.Children)
         {
-            string kind = section == "proxy-providers" ? "proxy" : "rule";
-            YamlMappingNode providers = (YamlMappingNode)root.Children[new YamlScalarNode(section)];
-            foreach ((YamlNode nameNode, YamlNode valueNode) in providers.Children)
-            {
-                string name = ((YamlScalarNode)nameNode).Value!;
-                string path = ((YamlScalarNode)((YamlMappingNode)valueNode).Children[new YamlScalarNode("path")]).Value!;
-                string expected = $"providers/http/{kind}/"
-                    + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(kind + "\0" + name))).ToLowerInvariant()
-                    + ".yaml";
-                Assert.Equal(expected, path);
-                paths.Add(path);
-            }
+            string name = ((YamlScalarNode)nameNode).Value!;
+            string path = ((YamlScalarNode)((YamlMappingNode)valueNode).Children[new YamlScalarNode("path")]).Value!;
+            string expected = $"providers/http/{kind}/"
+                + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(kind + "\0" + name))).ToLowerInvariant()
+                + ".yaml";
+            Assert.Equal(expected, path);
+            paths.Add(path);
         }
 
         Assert.Equal(paths.Count, paths.Distinct(StringComparer.OrdinalIgnoreCase).Count());

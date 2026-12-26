@@ -31,7 +31,7 @@ internal static class RecoveryWatchdogProgram
         }
         catch (Exception exception) when (exception is not StackOverflowException and not OutOfMemoryException)
         {
-            Console.Error.WriteLine($"ClashSharp recovery watchdog failed: {exception.GetType().Name}: {exception.Message}");
+            Console.Error.WriteLine($"ClashSharp recovery watchdog failed ({exception.GetType().Name}).");
             return 2;
         }
     }

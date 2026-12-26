@@ -180,7 +180,7 @@ internal sealed class MihomoServiceLogBuffer
             {
                 if (latest.Count >= maximumEntries
                     || aggregateCharacters + entry.Length
-                        > MihomoServiceIpcProtocol.MaximumControllerAggregateCharacters)
+                        > (MihomoServiceIpcProtocol.MaximumFrameBytes - 64 * 1024) / 6)
                 {
                     break;
                 }

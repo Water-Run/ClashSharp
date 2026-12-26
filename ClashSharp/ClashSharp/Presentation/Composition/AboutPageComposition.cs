@@ -1,5 +1,6 @@
 using System;
 using System.Net.Http;
+using ClashSharp.ApplicationModel.Presentation;
 using ClashSharp.Model;
 using ClashSharp.Presentation.Adapters;
 using ClashSharp.Service;
@@ -36,7 +37,7 @@ internal static class AboutPageComposition
                     configuration.ConfigPath,
                     context.MihomoCore.IsBinaryAvailable,
                     context.MihomoCore.BinaryPath);
-            });
+            }, context.ErrorSink);
     }
 
     /// <summary>Injected dependencies used by the about view.</summary>
@@ -45,15 +46,19 @@ internal static class AboutPageComposition
         public Dependencies(
             AboutViewModel viewModel,
             Func<string, string> getString,
-            Func<ProxyInformation> readProxyInformation)
+            Func<ProxyInformation> readProxyInformation,
+            IApplicationErrorSink errorSink)
         {
             ViewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+            ErrorSink = errorSink ?? throw new ArgumentNullException(nameof(errorSink));
             GetString = getString ?? throw new ArgumentNullException(nameof(getString));
             ReadProxyInformation = readProxyInformation
                 ?? throw new ArgumentNullException(nameof(readProxyInformation));
         }
 
         public AboutViewModel ViewModel { get; }
+
+        public IApplicationErrorSink ErrorSink { get; }
 
         public Func<string, string> GetString { get; }
 

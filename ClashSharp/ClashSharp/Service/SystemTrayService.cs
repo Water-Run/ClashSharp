@@ -214,67 +214,103 @@ public sealed class SystemTrayService : IDisposable
     {
         TrayMenuState state = _getState();
         nint menu = CreatePopupMenu();
+        if (menu == 0) { return; }
+        uint commandId;
+        try
+        {
+            PopulateMenu(menu, state);
+            if (!GetCursorPos(out POINT point)) { return; }
+            _ = SetForegroundWindow(_ownerWindowHandle);
+            uint layout = state.IsRightToLeft ? TpmLayoutRtl : 0;
+            commandId = TrackPopupMenu(menu, TpmRightButton | TpmReturnCommand | layout,
+                point.x, point.y, 0, _ownerWindowHandle, nint.Zero);
+        }
+        finally
+        {
+            _ = DestroyMenu(menu);
+            // End the notification-area modal loop as documented for TrackPopupMenu.
+            if (!_disposed) { _ = PostMessage(_ownerWindowHandle, 0, 0, 0); }
+        }
+
+        // The nested menu loop can deliver shutdown or shell-restart messages.
+        if (IsAvailable && commandId != 0) { HandleMenuCommand(commandId, state); }
+    }
+
+    private static nint AttachSubmenu(nint parent, string title)
+    {
+        nint submenu = CreatePopupMenu();
+        if (submenu == 0) { throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError()); }
+        try
+        {
+            AppendItem(parent, MfPopup, submenu, title);
+            return submenu; // The parent now owns the submenu, including during population failures.
+        }
+        catch
+        {
+            _ = DestroyMenu(submenu);
+            throw;
+        }
+    }
+
+    private static void AppendItem(nint menu, uint flags, nint id, string label)
+    {
+        if (!AppendMenu(menu, flags, id, label))
+        {
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError());
+        }
+    }
+
+    private static void PopulateMenu(nint menu, TrayMenuState state)
+    {
         for (int index = 0; index < state.VisibleFeatureIds.Count; index++)
         {
             if (state.HasSeparatorBeforeFeature(index))
             {
-                AppendMenu(menu, MfSeparator, nint.Zero, string.Empty);
+                AppendItem(menu, MfSeparator, nint.Zero, string.Empty);
             }
 
             switch (state.VisibleFeatureIds[index])
             {
                 case "status":
-                    nint statusMenu = CreatePopupMenu();
+                    nint statusMenu = AttachSubmenu(menu, state.StatusMenuLabel);
                     foreach (TrayStatusMenuItem statusItem in state.StatusItems)
                     {
                         uint statusFlags = MfString | (statusItem.IsEnabled ? 0 : MfGrayed);
-                        AppendMenu(statusMenu, statusFlags, nint.Zero, statusItem.Label);
+                        AppendItem(statusMenu, statusFlags, nint.Zero, statusItem.Label);
                     }
 
-                    AppendMenu(menu, MfPopup, statusMenu, state.StatusMenuLabel);
                     break;
                 case "mode":
-                    nint modeMenu = CreatePopupMenu();
+                    nint modeMenu = AttachSubmenu(menu, state.ModeMenuLabel);
                     foreach (TrayModeMenuItem modeItem in state.ModeItems)
                     {
-                        AppendMenu(modeMenu, MfString | (modeItem.IsChecked ? MfChecked : 0), new nint(MapModeCommand(modeItem.Mode)), modeItem.Label);
+                        AppendItem(modeMenu, MfString | (modeItem.IsChecked ? MfChecked : 0), new nint(MapModeCommand(modeItem.Mode)), modeItem.Label);
                     }
 
-                    AppendMenu(menu, MfPopup, modeMenu, state.ModeMenuLabel);
                     break;
                 case "pages":
-                    nint pageMenu = CreatePopupMenu();
+                    nint pageMenu = AttachSubmenu(menu, state.PagesMenuLabel);
                     for (int pageIndex = 0; pageIndex < state.PageItems.Count; pageIndex++)
                     {
                         TrayPageMenuItem pageItem = state.PageItems[pageIndex];
-                        AppendMenu(pageMenu, MfString, new nint(PageCommandBaseId + (uint)pageIndex), pageItem.Label);
+                        AppendItem(pageMenu, MfString, new nint(PageCommandBaseId + (uint)pageIndex), pageItem.Label);
                     }
 
-                    AppendMenu(menu, MfPopup, pageMenu, state.PagesMenuLabel);
                     break;
                 case "transparent-proxy":
                     uint transparentFlags = MfString
                         | (state.TransparentProxyItem.IsChecked ? MfChecked : 0)
                         | (state.TransparentProxyItem.IsEnabled ? 0 : MfGrayed);
-                    AppendMenu(menu, transparentFlags, new nint(TransparentProxyCommandId), state.TransparentProxyItem.Label);
+                    AppendItem(menu, transparentFlags, new nint(TransparentProxyCommandId), state.TransparentProxyItem.Label);
                     break;
                 case "settings":
-                    AppendMenu(menu, MfString, new nint(SettingsCommandId), state.SettingsLabel);
+                    AppendItem(menu, MfString, new nint(SettingsCommandId), state.SettingsLabel);
                     break;
                 case "safe-exit":
-                    AppendMenu(menu, MfString, new nint(SafeExitCommandId), state.SafeExitLabel);
+                    AppendItem(menu, MfString, new nint(SafeExitCommandId), state.SafeExitLabel);
                     break;
             }
         }
-
-        GetCursorPos(out POINT point);
-        SetForegroundWindow(_ownerWindowHandle);
-        // A right-to-left interface mirrors the menu the way Windows mirrors its own: items align to the right,
-        // check marks sit on the right and submenus open to the left.
-        uint layout = state.IsRightToLeft ? TpmLayoutRtl : 0;
-        uint commandId = TrackPopupMenu(menu, TpmRightButton | TpmReturnCommand | layout, point.x, point.y, 0, _ownerWindowHandle, nint.Zero);
-        DestroyMenu(menu);
-        HandleMenuCommand(commandId, state);
     }
 
     /// <summary>Disposes the tray icon and removes it from the notification area.</summary>
@@ -454,6 +490,10 @@ public sealed class SystemTrayService : IDisposable
     [DllImport("user32.dll", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool DestroyMenu(nint hMenu);
+
+    [DllImport("user32.dll", EntryPoint = "PostMessageW", ExactSpelling = true, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool PostMessage(nint window, uint message, nint wParam, nint lParam);
 
     [DllImport("user32.dll", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

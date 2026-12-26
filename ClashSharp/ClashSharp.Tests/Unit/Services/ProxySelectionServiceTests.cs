@@ -46,6 +46,50 @@ public sealed class ProxySelectionServiceTests : IDisposable
         Assert.Equal("DIRECT", policy.InitialSelection(global, Plan("profile-a") with { Mode = ClashSharpMode.RuleTakeover }, groups, saved));
     }
 
+    [Theory]
+    [InlineData("inline", "payload: [{name: Exit, type: http}, {name: Local, type: DIRECT}]", "Exit")]
+    [InlineData("HTTP", "url: 'https://example.invalid/list'", "Live")]
+    public void FullTakeoverFindsProviderExitsEvenWithDirectFirst(string type, string fields, string expected)
+    {
+        var policy = ProfileRoutePolicy.Parse($"proxy-providers: {{p: {{type: {type}, {fields}}}}}\nrules: ['match,DIRECT']\n");
+        MihomoProxyGroup global = new("GLOBAL", "Selector", "DIRECT", ["DIRECT", "REJECT", "COMPATIBLE", "Live", "Local", "Exit"]);
+        Assert.Equal(expected, policy.InitialSelection(global, Plan("profile-a"),
+            new Dictionary<string, MihomoProxyGroup> { ["GLOBAL"] = global }, new Dictionary<string, string>()));
+    }
+
+    [Theory]
+    [InlineData("URLTest")]
+    [InlineData("Fallback")]
+    public void AutomaticGroupWithPendingFirstHealthCheckCanBeSelected(string type)
+    {
+        var policy = ProfileRoutePolicy.Parse("""
+            proxies: [{name: Exit, type: http}]
+            proxy-groups:
+              - {name: Backup, type: select, proxies: [Exit]}
+              - {name: Main, type: url-test, proxies: [Exit]}
+            rules: ['match,Main']
+            """);
+        MihomoProxyGroup main = new("Main", type, "COMPATIBLE", ["Exit"]);
+        MihomoProxyGroup global = new("GLOBAL", "Selector", "DIRECT", ["DIRECT", "Backup", "Main"]);
+        var groups = new Dictionary<string, MihomoProxyGroup> { ["Main"] = main, ["GLOBAL"] = global };
+        Assert.Equal("Main", policy.InitialSelection(global, Plan("profile-a"), groups, new Dictionary<string, string>()));
+        _ = RuntimeDnsConfigurationReader.Read("rules: ['match,Main']", out string? fallback);
+        Assert.Equal("Main", fallback);
+    }
+
+    [Fact]
+    public void FullTakeoverDoesNotTreatLocalOrCircularRoutesAsExits()
+    {
+        var policy = ProfileRoutePolicy.Parse("""
+            proxy-providers: {p: {type: inline, payload: [{name: Local, type: direct}, {name: Missing, type: http}]}}
+            """);
+        MihomoProxyGroup cycle = new("Cycle", "URLTest", "COMPATIBLE", ["Local", "Cycle"]);
+        MihomoProxyGroup global = new("GLOBAL", "Selector", "DIRECT", ["DIRECT", "REJECT", "Cycle", "Local"]);
+        var groups = new Dictionary<string, MihomoProxyGroup> { ["Cycle"] = cycle, ["GLOBAL"] = global };
+        Assert.Throws<SubscriptionRouteLossException>(() =>
+            policy.InitialSelection(global, Plan("profile-a"), groups, new Dictionary<string, string>()));
+    }
+
     [Fact]
     public async Task ReadGroups_ReturnsDetachedChoicesWithoutSavingOrSelecting()
     {

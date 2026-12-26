@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using ClashSharp.ApplicationModel.Data;
 using ClashSharp.Model;
 using ClashSharp.Service;
@@ -68,6 +69,9 @@ internal sealed class GenerationLogStorage : ILogStorage
         Execute(storage => storage.UpsertNodeHealth(nodeName, regionCode, latencyMilliseconds));
     }
 
+    public void StoreNodeHealth(string profileId, IReadOnlyList<ProxyNode> nodes, CancellationToken cancellationToken) =>
+        Execute(storage => storage.StoreNodeHealth(profileId, nodes, cancellationToken));
+
     public int? GetNodeLatencyMilliseconds(string nodeName)
     {
         return Execute<int?>(storage => storage.GetNodeLatencyMilliseconds(nodeName));
@@ -103,7 +107,16 @@ internal sealed class GenerationLogStorage : ILogStorage
 
     public void AppendLog(string level, string source, string message, string? detail)
     {
-        Execute(storage => storage.AppendLog(level, source, message, detail));
+        try
+        {
+            Execute(storage => storage.AppendLog(level, source, message, detail));
+        }
+        catch (DataGenerationManagerException failure) when (failure.Error == DataGenerationManagerError.NotInitialized)
+        {
+            // The login recovery helper can exit before first migration. Do not create a
+            // fallback database, disclose the message, or fail a handled operation twice.
+            System.Diagnostics.Debug.WriteLine("Clash# skipped a diagnostic before data initialization.");
+        }
     }
 
     public void AppendLogOrThrow(string level, string source, string message, string? detail)

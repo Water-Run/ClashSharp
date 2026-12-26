@@ -26,7 +26,7 @@ public sealed partial class Proxies : Page
     /// <summary>Bindable view model for this page.</summary>
     private readonly ProxiesViewModel _viewModel;
 
-    private readonly PageLoadSession _loadSession = new();
+    private readonly PageLoadSession _loadSession;
 
     private readonly PageOperationSession _selectionSession;
     private readonly ProxyGroupSelectionSession _groupSelections;
@@ -45,6 +45,7 @@ public sealed partial class Proxies : Page
     {
         ArgumentNullException.ThrowIfNull(dependencies);
         _viewModel = dependencies.ViewModel;
+        _loadSession = new PageLoadSession(dependencies.ErrorSink, "proxies-page-load");
         _selectionSession = new PageOperationSession(dependencies.ErrorSink, "proxies-page-selection");
         _groupSelections = new(_viewModel, _selectionSession);
         _dataChanges = new(dependencies.SubscribeToDataChanges, action => DispatcherQueue.TryEnqueue(() => action()),

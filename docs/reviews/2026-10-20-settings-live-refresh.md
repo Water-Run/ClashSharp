@@ -8,7 +8,7 @@
 
 ## 验证记录
 
-- 服务器：`WIN-07OBU2PV8C6`，Windows Server 2025；不等同于实际 Windows 11 验收。
+- 服务器：`VALIDATION-SRV`，Windows Server 2025；不等同于实际 Windows 11 验收。
 - 隔离源码目录：`C:\ClashSharpValidation\settings-live-refresh-20261020`。
 - 在原生产代码上运行 11 条新增语言/偏好回归，全部按预期失败；覆盖八种语言、同一目标语言的外部重试、正在提交的页面选择和主题副作用。
 - 修正后相关测试 **238 项通过、零失败、零跳过**，含新增导航提示状态回归。

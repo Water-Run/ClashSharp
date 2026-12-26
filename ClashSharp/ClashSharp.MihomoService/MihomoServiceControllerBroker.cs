@@ -400,12 +400,17 @@ internal sealed class MihomoServiceControllerBroker
             Groups = groups,
             Providers = providers,
         };
-        if (snapshot.Validate() == "service.ipc.controller_aggregate_invalid" && providers.Any(provider => provider.Members is not null))
+        if ((snapshot.Validate() == "service.ipc.controller_aggregate_invalid" || !MihomoServiceIpcFrameCodec.FitsControllerFrame(snapshot))
+            && providers.Any(provider => provider.Members is not null))
         {
             // A large provider must not make ordinary selector reads or startup restoration unavailable.
             snapshot = snapshot with { Providers = providers.Select(provider => provider with { Members = null }).ToArray() };
         }
         EnsureValid(snapshot.Validate());
+        if (!MihomoServiceIpcFrameCodec.FitsControllerFrame(snapshot))
+        {
+            throw new InvalidDataException("The proxy runtime snapshot exceeds the encoded frame limit.");
+        }
         return snapshot;
     }
 

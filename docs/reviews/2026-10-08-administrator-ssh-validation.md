@@ -1,10 +1,10 @@
 # Administrator SSH 接续与服务器回归
 
-用户确认原来的 `ssh -p 26222 Administrator@192.168.10.104` 入口可用后，已从该入口恢复服务器构建和验证。此前把缺少 `CshAT260922` 交互桌面当成整体阻塞，范围过宽；该条件只限制原测试账户的界面验收。后续继续使用服务器，本机没有启动 Sandbox。
+用户确认原来的 `ssh tester@validation.example.invalid` 入口可用后，已从该入口恢复服务器构建和验证。此前把缺少 `ValidationUser` 交互桌面当成整体阻塞，范围过宽；该条件只限制原测试账户的界面验收。后续继续使用服务器，本机没有启动 Sandbox。
 
 ## 已完成的服务器验证
 
-主机为 `WIN-07OBU2PV8C6`，Windows Server 2025 Desktop、PowerShell 7.6.6。准确源码 `df93bf0633ed5b4611daa7d0b802c447f05dd918` 的归档摘要、微软 SDK 10.0.201 的官方 SHA-512、四份 GeoData 和四份 mihomo 构建输入均已核验。独立目录中的锁定还原及 18 项目 Release/x64 构建成功，零警告、零错误。
+主机为 `VALIDATION-SRV`，Windows Server 2025 Desktop、PowerShell 7.6.6。准确源码 `df93bf0633ed5b4611daa7d0b802c447f05dd918` 的归档摘要、微软 SDK 10.0.201 的官方 SHA-512、四份 GeoData 和四份 mihomo 构建输入均已核验。独立目录中的锁定还原及 18 项目 Release/x64 构建成功，零警告、零错误。
 
 | 服务器实际执行范围 | 通过数 |
 | --- | ---: |

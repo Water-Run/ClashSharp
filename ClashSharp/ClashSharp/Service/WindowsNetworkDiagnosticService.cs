@@ -208,8 +208,12 @@ public sealed partial class WindowsNetworkDiagnosticService
     }
 
     /// <summary>Runs in the registered package before Setup removes LocalState, without starting the application host.</summary>
-    internal static Task RestoreUserNetworkForRemovalAsync(CancellationToken cancellationToken) =>
-        WindowsNetworkDiagnosticServiceFactory.CreateDefault().RestoreOwnedChangesAsync(cancellationToken);
+    internal static async Task RestoreUserNetworkForRemovalAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        WindowsProxyService.Instance.RestoreOwnedProxy();
+        await WindowsNetworkDiagnosticServiceFactory.CreateDefault().RestoreOwnedChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
 
     private async Task RestoreOwnedChangesAsync(CancellationToken cancellationToken)
     {

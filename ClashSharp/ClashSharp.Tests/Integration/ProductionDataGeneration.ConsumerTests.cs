@@ -48,7 +48,7 @@ public sealed partial class ProductionDataGenerationTests
         var imported = await profilePage.ImportLocalProfileAsync(input, CancellationToken.None);
         sampling.AppendTrafficSnapshot(new TrafficSnapshot(Guid.NewGuid(), 100, 250, [Connection(10, 20)]));
         pageLog.Append("Info", "Pages", "original log", null);
-        latency.UpsertNodeHealth("original node", "US", 12);
+        latency.StoreNodeHealth(ProfileIdentifiers.BuiltInDirect, [new("original node", "HTTP", new("US", "US", "us.png"), 12)], default);
         var oldRows = logPage.GetLogs(20, null, null, null);
         var oldProfiles = names.GetProfileDisplayNamesById();
         Assert.Equal(100, statistics.GetTrafficStatisticsSummary().TotalUploadBytes);
@@ -72,7 +72,7 @@ public sealed partial class ProductionDataGenerationTests
         _ = await links.AddSubscriptionLinkAsync("replacement", "https://example.test/replacement", CancellationToken.None);
         sampling.AppendTrafficSnapshot(new TrafficSnapshot(Guid.NewGuid(), 800, 900, [Connection(80, 90)]));
         pageLog.Append("Warning", "Pages", "replacement log", null);
-        latency.UpsertNodeHealth("replacement node", "JP", 34);
+        latency.StoreNodeHealth(ProfileIdentifiers.BuiltInDirect, [new("replacement node", "HTTP", new("JP", "JP", "jp.png"), 34)], default);
         Assert.Equal("replacement", Assert.Single(links.GetSubscriptionLinks()).Name);
         Assert.Equal("replacement log", Assert.Single(logPage.GetLogs(20, null, null, null)).Message);
         Assert.Equal(800, statistics.GetTrafficStatisticsSummary().TotalUploadBytes);
@@ -283,6 +283,8 @@ public sealed partial class ProductionDataGenerationTests
         LogFacade logs = new(fixture.Manager);
         ProfileFacade profiles = new(fixture.Manager);
         TrafficFacade traffic = new(fixture.Manager);
+        logs.AppendLog("Warning", "StartupRestoreFallback", "unavailable", null);
+        Assert.Throws<DataGenerationManagerException>(() => logs.AppendLogOrThrow("Warning", "Strict", "unavailable", null));
         Assert.Throws<DataGenerationManagerException>(() => logs.GetStorageSummary());
         Assert.Throws<DataGenerationManagerException>(() => profiles.GetProfiles());
         await Assert.ThrowsAsync<DataGenerationManagerException>(() => profiles.AddSubscriptionLinkAsync("unused", "https://example.test/unused", CancellationToken.None));

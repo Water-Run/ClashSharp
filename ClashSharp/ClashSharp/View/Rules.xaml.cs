@@ -20,7 +20,7 @@ public sealed partial class Rules : Page
     /// <summary>Bindable view model for this page.</summary>
     private readonly RulesViewModel _viewModel;
 
-    private readonly PageLoadSession _loadSession = new();
+    private readonly PageLoadSession _loadSession;
     private readonly PageDataChangeSession _dataChanges;
 
     /// <summary>Initializes the page from an explicit composition contract.</summary>
@@ -28,6 +28,7 @@ public sealed partial class Rules : Page
     {
         ArgumentNullException.ThrowIfNull(dependencies);
         _viewModel = dependencies.ViewModel;
+        _loadSession = new PageLoadSession(dependencies.ErrorSink, "rules-page-load");
         _dataChanges = new(dependencies.SubscribeToDataChanges, action => DispatcherQueue.TryEnqueue(() => action()),
             [_loadSession.Cancel], ReloadChangedDataAsync, dependencies.ErrorSink, "rules-data-change");
         InitializeComponent();

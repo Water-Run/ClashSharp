@@ -10,6 +10,9 @@ public static class MihomoServiceIpcProtocol
     /// <summary>Gets the only protocol version accepted by this build.</summary>
     public const int CurrentVersion = 4;
 
+    /// <summary>Allows a bounded child stop, startup observation and readiness check within one lifecycle command.</summary>
+    public static TimeSpan LifecycleTimeout => TimeSpan.FromSeconds(25);
+
     /// <summary>Gets the maximum encoded request or response size.</summary>
     public const int MaximumFrameBytes = 1024 * 1024;
 

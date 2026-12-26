@@ -226,8 +226,8 @@ public sealed partial class LogStorageService
                 or InvalidOperationException)
             {
                 // No caller is waiting. Keep the entries; the next synchronous writer retries them (a repeated
-                // failure only drops and counts that writer's own entry), and disposal makes a final attempt
-                // that propagates.
+                // failure only drops and counts that writer's own entry). Disposal makes a final
+                // attempt before recording any loss and releasing the database.
                 lock (_pendingGate) { _pendingFailure = failure; }
             }
             finally

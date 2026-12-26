@@ -148,14 +148,14 @@ Clash# 的 [32 个自管键](../../ClashSharp/ClashSharp/Service/MihomoYamlSeman
 
 | 出站 | 经典也有 | 本次检查要点 |
 | --- | :---: | --- |
-| [`ss`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L30) | 有 | 检查传输、UDP 与服务端适配。实测八戒 Shadowsocks、魔戒 VMess 仅覆盖抽样。 |
-| [`ssr`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L37) | 有 | 检查传输、UDP 与服务端适配。实测八戒 Shadowsocks、魔戒 VMess 仅覆盖抽样。 |
-| [`socks5`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L44) | 有 | 绿机 SOCKS5 和合成 HTTP 已有转发对照。代理认证与 HTTP 订阅认证分开。 |
-| [`http`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L51) | 有 | 绿机 SOCKS5 和合成 HTTP 已有转发对照。代理认证与 HTTP 订阅认证分开。 |
-| [`vmess`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L58) | 有 | 检查传输、UDP 与服务端适配。实测八戒 Shadowsocks、魔戒 VMess 仅覆盖抽样。 |
-| [`vless`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L65) | — | 检查传输、UDP 与服务端适配。实测八戒 Shadowsocks、魔戒 VMess 仅覆盖抽样。 |
-| [`snell`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L72) | 有 | 检查传输、UDP 与服务端适配。实测八戒 Shadowsocks、魔戒 VMess 仅覆盖抽样。 |
-| [`trojan`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L79) | 有 | 检查传输、UDP 与服务端适配。实测八戒 Shadowsocks、魔戒 VMess 仅覆盖抽样。 |
+| [`ss`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L30) | 有 | 检查传输、UDP 与服务端适配。实测订阅样本 A Shadowsocks、订阅样本 B VMess 仅覆盖抽样。 |
+| [`ssr`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L37) | 有 | 检查传输、UDP 与服务端适配。实测订阅样本 A Shadowsocks、订阅样本 B VMess 仅覆盖抽样。 |
+| [`socks5`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L44) | 有 | 测试网关 SOCKS5 和合成 HTTP 已有转发对照。代理认证与 HTTP 订阅认证分开。 |
+| [`http`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L51) | 有 | 测试网关 SOCKS5 和合成 HTTP 已有转发对照。代理认证与 HTTP 订阅认证分开。 |
+| [`vmess`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L58) | 有 | 检查传输、UDP 与服务端适配。实测订阅样本 A Shadowsocks、订阅样本 B VMess 仅覆盖抽样。 |
+| [`vless`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L65) | — | 检查传输、UDP 与服务端适配。实测订阅样本 A Shadowsocks、订阅样本 B VMess 仅覆盖抽样。 |
+| [`snell`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L72) | 有 | 检查传输、UDP 与服务端适配。实测订阅样本 A Shadowsocks、订阅样本 B VMess 仅覆盖抽样。 |
+| [`trojan`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L79) | 有 | 检查传输、UDP 与服务端适配。实测订阅样本 A Shadowsocks、订阅样本 B VMess 仅覆盖抽样。 |
 | [`hysteria`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L86) | — | TCP 端口探测不能代表这类传输可用。Hysteria2 已有反例。 |
 | [`hysteria2`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L93) | — | TCP 端口探测不能代表这类传输可用。Hysteria2 已有反例。 |
 | [`wireguard`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L100) | — | 核对驱动、路由、依赖、状态目录和构建标签。此处没有建立各类隧道。 |
@@ -177,7 +177,7 @@ Clash# 的 [32 个自管键](../../ClashSharp/ClashSharp/Service/MihomoYamlSeman
 | [`zerotier`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L212) | — | 核对驱动、路由、依赖、状态目录和构建标签。此处没有建立各类隧道。 |
 | [`easytier`](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/adapter/parser.go#L219) | — | 核对驱动、路由、依赖、状态目录和构建标签。此处没有建立各类隧道。 |
 
-[入站解析器](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/listener/parse.go#L23-L182)列出 `socks`、`http`、`tproxy`、`redir`、`mixed`、`tunnel`、`tun`、`shadowsocks`、`snell`、`vmess`、`vless`、`trojan`、`hysteria2`、`hysteria2-realm`、`tuic`、`shadowquic`、`anytls`、`mieru`、`sudoku`、`trusttunnel`。这些类型属于内核入站模型。Clash# 固定回环混合入口，管理自己的 TUN，移除订阅的 listeners。用户拿本机当服务端与用户通过绿机上网是两个不同场景。
+[入站解析器](https://github.com/MetaCubeX/mihomo/blob/0455d0d28c4526937380505153e65a843d8612e8/listener/parse.go#L23-L182)列出 `socks`、`http`、`tproxy`、`redir`、`mixed`、`tunnel`、`tun`、`shadowsocks`、`snell`、`vmess`、`vless`、`trojan`、`hysteria2`、`hysteria2-realm`、`tuic`、`shadowquic`、`anytls`、`mieru`、`sudoku`、`trusttunnel`。这些类型属于内核入站模型。Clash# 固定回环混合入口，管理自己的 TUN，移除订阅的 listeners。用户拿本机当服务端与用户通过测试网关上网是两个不同场景。
 
 | 组类型 | 经典 | 随包内核 `-t` | 应用接入 |
 | --- | --- | --- | --- |

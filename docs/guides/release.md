@@ -8,7 +8,7 @@
 
 1. `main` 上待发布提交的[完整 CI](https://github.com/Water-Run/ClashSharp/actions/workflows/ci.yml) 通过，[CodeQL](https://github.com/Water-Run/ClashSharp/actions/workflows/codeql.yml) 和[定期安全审计](https://github.com/Water-Run/ClashSharp/actions/workflows/security-audit.yml) 没有未处理的结果。
 2. 单独扫描内置内核：`gh workflow run release-preflight.yml --ref main -f security_only=true`，等待运行通过。
-3. 对照[发布前检验](../reviews/2026-12-20-pre-release-validation.md)及[暂停检查点](../reviews/2026-12-10-pause-checkpoint-and-gaps.md)，用长期签名身份构建的包完成剩余真机验收，结果记入[执行账本](../reviews/1.0.0-execution-ledger.md)。
+3. 对照[最新修复和待验项目](../reviews/2026-12-26-release-validation.md)、[上一轮签名验收](../reviews/2026-12-20-pre-release-validation.md)和[暂停检查点](../reviews/2026-12-10-pause-checkpoint-and-gaps.md)，用长期签名身份构建的包完成剩余真机验收，结果记入[执行账本](../reviews/1.0.0-execution-ledger.md)。
 
 ## 2. 定版
 
@@ -69,4 +69,6 @@
 
 1. 在 CHANGELOG 顶部新增下一版本的 `## [x.y.z] - Unreleased` 段落。
 2. 同时修改 `Directory.Build.props` 的 `VersionPrefix`、`AssemblyVersion`、`FileVersion` 和 `ClashSharp/ClashSharp/Package.appxmanifest` 的包版本，`AppResourcePackagingTests` 要求四者一致。
-3. 在执行账本中记录发布提交、资产摘要和 Release 链接。
+3. 同步更新 `ClashSharp/Installer/release-inputs.json`、`source-materials.json`、`ThirdParty/catalog.json` 及其中的输入摘要。核对 `Tools/Get-ReleaseInputs.ps1`、`Get-MihomoSourceMaterials.ps1`、`ClashSharp/Installer/build.ps1`、`ThirdPartyNotices.psm1` 和 `SourceMaterials.psm1` 的版本与缓存路径。
+4. 检查 `eng/ProductCiRun.psm1`、`ProductCiArtifacts.psm1`、安装器的 `Candidate*.psm1`、`Tools/Invoke-CandidateInstallationAudit.ps1`、升级演练脚本及 `.github/workflows/` 内的版本和包文件名。用 `git grep -n -F '1.0.0' -- Tools eng ClashSharp/Installer .github/workflows` 复查当前版本的引用，保留历史测试样例。重跑打包契约和升级演练。
+5. 在执行账本中记录发布提交、资产摘要和 Release 链接。

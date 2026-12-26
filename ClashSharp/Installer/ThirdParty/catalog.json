@@ -10,7 +10,7 @@
     },
     {
       "file": "yamldotnet-license.txt",
-      "sourceUrl": "https://raw.githubusercontent.com/aaubry/YamlDotNet/748334a8fa7c227740018b284b71ad95cc6b7fc7/LICENSE.txt",
+      "sourceUrl": "https://raw.githubusercontent.com/aaubry/YamlDotNet/96e95091cd4f554fe0e6b5adfdd78032aed87272/LICENSE.txt",
       "length": 1110,
       "sha256": "daea8b7f1b2bab48ea12ad50b0ce91634669d99d7dd0cb64aed8dffeeef69ed3"
     },
@@ -25,36 +25,6 @@
       "sourceUrl": "https://download.microsoft.com/download/0/F/F/0FF2B061-47DD-4F55-89B6-FD1D8C44F14D/sdk_license.rtf",
       "length": 246945,
       "sha256": "dd07eb178e00c6bba4148457fc00ff77cd4887eb521d504186fe59c9ec8bbe62"
-    },
-    {
-      "file": "geodata-license.txt",
-      "sourceUrl": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/4178770badecb1b349fbcd62c737e0d7a2079729/LICENSE",
-      "length": 35149,
-      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
-    },
-    {
-      "file": "geodata-readme.md",
-      "sourceUrl": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/4178770badecb1b349fbcd62c737e0d7a2079729/README.md",
-      "length": 11360,
-      "sha256": "f8331ea1270bab8df1be58c6bd36064eacb80b4c98d1a243266617d5b544dd4a"
-    },
-    {
-      "file": "geodata-generation.yml.txt",
-      "sourceUrl": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/4178770badecb1b349fbcd62c737e0d7a2079729/.github/workflows/run.yml",
-      "length": 22364,
-      "sha256": "37813dea8ae503e580582698fc3fe31ff40695882e9699b8b285b770c2a9dbe8"
-    },
-    {
-      "file": "geodata-loyalsoldier-geoip-license.txt",
-      "sourceUrl": "https://raw.githubusercontent.com/Loyalsoldier/geoip/1503074d8aee4c623791210e90c04d586c86c8f7/LICENSE",
-      "length": 20137,
-      "sha256": "5e436ff8ffbb77d8607220e9bce20c8915d860010feeb6c1ebef5a85688e9b39"
-    },
-    {
-      "file": "geodata-xishang-geoip-license.txt",
-      "sourceUrl": "https://raw.githubusercontent.com/xishang0128/geoip/3ff39f1128a3fe93b34d8981d6921990951e63a8/LICENSE",
-      "length": 20137,
-      "sha256": "5e436ff8ffbb77d8607220e9bce20c8915d860010feeb6c1ebef5a85688e9b39"
     },
     {
       "file": "mcp-sdk-license.txt",
@@ -97,6 +67,18 @@
       "sourceUrl": "https://raw.githubusercontent.com/unicode-org/cldr-json/a4b67247b446fd51b475991017a2481911210c60/LICENSE",
       "length": 2033,
       "sha256": "220ba0e1c43b99530d2d5bdb892a99dca0989414f51ab695ecd90163eaa1ec3b"
+    },
+    {
+      "file": "geodata-dbip-attribution.txt",
+      "sourceUrl": "https://db-ip.com/db/lite.php",
+      "length": 765,
+      "sha256": "552dafe9d2299049e58773fe239d9a7428cac907a5a7cad03eb1bc2f9b82571e"
+    },
+    {
+      "file": "geodata-v2fly-license.txt",
+      "sourceUrl": "https://raw.githubusercontent.com/v2fly/domain-list-community/2c22408bf551d648cad456c14499ca7a508e8952/LICENSE",
+      "length": 1067,
+      "sha256": "b9d84a22870d3f21c91a4c6e410c9cc51d00902f5233ad0c84011479244bf7d2"
     }
   ],
   "packageLicenseSupplements": [
@@ -541,7 +523,7 @@
     },
     {
       "id": "YamlDotNet",
-      "version": "18.1.0",
+      "version": "18.1.2",
       "licenseType": "expression",
       "licenseValue": "MIT",
       "document": "yamldotnet-license.txt"
@@ -575,15 +557,14 @@
     }
   ],
   "geoDataEvidence": {
-    "dataCommit": "8b2495481407ab931fbc201a245f1982b60b5a70",
-    "sourceCommit": "4178770badecb1b349fbcd62c737e0d7a2079729",
+    "dbIpMonth": "2026-12",
+    "geoSiteRelease": "20261225104325",
+    "geoSiteCommit": "2c22408bf551d648cad456c14499ca7a508e8952",
+    "releaseInputsSha256": "d35664fcb395e7a864585819c09b2968bd072aaed3e5138e652479d84cd5dcc5",
     "documents": [
-      "geodata-license.txt",
-      "geodata-readme.md",
-      "geodata-generation.yml.txt",
-      "geodata-loyalsoldier-geoip-license.txt",
-      "geodata-xishang-geoip-license.txt"
+      "geodata-dbip-attribution.txt",
+      "geodata-v2fly-license.txt"
     ],
-    "upstreamInputRevisionsRecorded": false
+    "upstreamInputRevisionsRecorded": true
   }
 }

@@ -177,7 +177,13 @@
                         <Button Content="{Binding SetActiveProfileText}" Click="SetActiveProfileButton_Click" Visibility="{Binding CanUseImportedProfile, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     </InfoBar.ActionButton>
                     <InfoBar.Content>
-                        <Button Content="{Binding RetryImportText}" Click="RetrySubscriptionButton_Click" IsEnabled="{Binding CanImport}" Visibility="{Binding CanRetrySubscriptionImport, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <StackPanel Spacing="4">
+                            <Button Content="{Binding RetryImportText}" Click="RetrySubscriptionButton_Click" IsEnabled="{Binding CanImport}" Visibility="{Binding CanRetrySubscriptionImport, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            <Button x:Name="AddProfileFilesButton" Click="AddProfileFilesButton_Click" IsEnabled="{Binding CanImport}"
+                                    Visibility="{Binding CanAddProfileFiles, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBlock Text="{Binding AddProfileFilesText}" TextWrapping="Wrap" />
+                            </Button>
+                        </StackPanel>
                     </InfoBar.Content>
                 </InfoBar>
             </Grid>

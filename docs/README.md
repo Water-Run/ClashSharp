@@ -2,11 +2,11 @@
 
 **Windows 原生Mihomo代理客户端**
 
-当前手验包由 `71f35ffd` 构建，包含安装器切换简繁中文时读屏名称的刷新修复。旧包的证书选项和无预装证书验证见[部署准备记录](reviews/2026-12-20-deployment-preparation.md)。[第二轮发布前检查](reviews/2026-12-20-adversarial-validation.md)记录 Windows 环境还原、配置丢失、备份歧义、更新缓存，以及大字、高对比度和多语言交互。
+1.0.0 正在进行发布前验证。请先看[本轮修复和验证记录](reviews/2026-12-26-release-validation.md)和[执行账本](reviews/1.0.0-execution-ledger.md)。[12 月 25 日的审查](reviews/2026-12-25-pre-release-audit.md)记录了本次修复前的状态。早期验收文档中的测试主机、账号和订阅名称使用代称。
 
 更新产品介绍和演示素材时，先读[README 配图与录屏规范](guides/readme-media.md)，逐项核对沙盒桌面、完整窗口、托盘入口和操作结果。
 
-1.0.0 尚未公开发布。请先看[发布前检验](reviews/2026-12-20-pre-release-validation.md)中的候选身份、实测范围和剩余手验项。多次试装沿用同一版本号，请按提交和 SHA-256 区分安装包。追加的原生备份测试发现 GeoData 缓存超过导出上限，更新后的导入与导出会跳过运行缓存，保留用户配置和提供者文件。
+1.0.0 尚未公开发布。此前的手验包由 `71f35ffd` 构建，见[发布前检验](reviews/2026-12-20-pre-release-validation.md)中的候选身份、实测范围和剩余手验项。多次试装沿用同一版本号，请按提交和 SHA-256 区分安装包。追加的原生备份测试发现 GeoData 缓存超过导出上限，更新后的导入与导出会跳过运行缓存，保留用户配置和提供者文件。
 
 内核沿用 12 月 19 日的安全更新，历史签名包仅用于匹配维护。可用 `gh workflow run release-preflight.yml --ref main -f security_only=true` 独立扫描内核。分阶段记录见[开发执行账本](reviews/1.0.0-execution-ledger.md)。
 
@@ -20,8 +20,8 @@
 | [磁贴、关于页与当前冻结](reviews/2026-11-03-tile-reorder-and-about.md) | 当前包、数据保护、用户暂停及未验收项目 |
 | [手验反馈与通知覆盖清单](reviews/2026-11-02-manual-feedback-and-notification-matrix.md) | 当前修复范围、四档通知事件矩阵、实现和候选验证进度 |
 | [干净环境 Setup 启动与指引](reviews/2026-11-02-installer-clean-start-and-guidance.md) | 当前修正版、无证书准备的实际安装及干净解压目录交接 |
-| [蓝机卸载与空间清理](reviews/2026-11-02-blue-uninstall-and-cleanup.md) | 当前未安装状态、唯一原始安装包及 C 盘空间 |
-| [蓝机部署与实机回归](reviews/2026-11-02-blue-deployment-acceptance.md) | 清理前的 17 项实机检查、真实修复与历史数据保护 |
+| [验收机卸载与空间清理](reviews/2026-11-02-blue-uninstall-and-cleanup.md) | 当前未安装状态、唯一原始安装包及 C 盘空间 |
+| [验收机部署与实机回归](reviews/2026-11-02-blue-deployment-acceptance.md) | 清理前的 17 项实机检查、真实修复与历史数据保护 |
 | [安装选项风格统一](reviews/2026-11-01-installer-options-style.md) | 最新安装器布局、通知名称、推荐设置恢复与实机交付 |
 | [基础导入与通知系统修正](reviews/2026-11-01-basic-workflows-and-notifications.md) | 本轮基础兼容、导入体验、通知级别覆盖与 Mihomo 升级进展 |
 | [当前实现与开发计划](reviews/2026-11-01-development-status-and-plan.md) | 当前源码、已验候选、模块实现、验证结果、优先级和完成标准 |

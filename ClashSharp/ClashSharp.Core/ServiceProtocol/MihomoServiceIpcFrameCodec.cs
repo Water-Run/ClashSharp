@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Unicode;
 
 namespace ClashSharp.ServiceProtocol;
 
@@ -11,11 +13,19 @@ public static class MihomoServiceIpcFrameCodec
 
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
     {
+        Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
         AllowDuplicateProperties = false,
         PropertyNameCaseInsensitive = false,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         MaxDepth = 16,
     };
+
+    /// <summary>Checks a controller payload using the wire encoder with space reserved for its response envelope.</summary>
+    public static bool FitsControllerFrame(MihomoServiceIpcProxyRuntimeSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        return JsonSerializer.SerializeToUtf8Bytes(snapshot, SerializerOptions).Length <= MihomoServiceIpcProtocol.MaximumFrameBytes - 64 * 1024;
+    }
 
     /// <summary>Writes one request frame and flushes the supplied stream.</summary>
     /// <param name="stream">Connected duplex pipe stream.</param>

@@ -105,7 +105,12 @@
                         <TextBlock x:Name="AuthorTitleText" Grid.Row="5" Text="{Binding AuthorTitleText}" Style="{StaticResource AboutSpecLabelStyle}" />
                         <TextBlock x:Name="AuthorValueText" Grid.Row="5" Grid.Column="1" Text="{Binding AuthorValueText}" Style="{StaticResource AboutSpecValueStyle}" />
                         <TextBlock x:Name="LicenseTitleText" Grid.Row="6" Text="{Binding LicenseTitleText}" Style="{StaticResource AboutSpecLabelStyle}" />
-                        <TextBlock x:Name="LicenseValueText" Grid.Row="6" Grid.Column="1" Text="{Binding LicenseValueText}" Style="{StaticResource AboutSpecValueStyle}" />
+                        <StackPanel Grid.Row="6" Grid.Column="1" Spacing="4">
+                            <HyperlinkButton x:Name="LicenseValueText" Command="{Binding OpenLicenseCommand}"
+                                             Content="{Binding LicenseValueText}" Padding="0" HorizontalAlignment="Left" />
+                            <TextBlock Text="{Binding LicenseNoticeText}" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
                     </Grid>
                 </Grid>
 

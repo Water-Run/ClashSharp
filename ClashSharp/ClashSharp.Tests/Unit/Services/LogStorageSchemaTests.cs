@@ -31,6 +31,36 @@ public sealed class LogStorageSchemaTests
         Assert.Equal(1, command.ExecuteNonQuery());
     }
 
+    [Fact]
+    public void FailedLateMigration_RollsBackAllSchemaEditsAndAllowsARetry()
+    {
+        using SqliteConnection connection = OpenInMemoryConnection();
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = """
+            CREATE TABLE Logs (Id INTEGER PRIMARY KEY, CreatedAtUnixTime INTEGER, Level TEXT, Source TEXT, Message TEXT, Detail TEXT);
+            INSERT INTO Logs VALUES (1, 1, 'Info', 'test', 'preserved', NULL);
+            CREATE TABLE NodeHealthStats (NodeName TEXT PRIMARY KEY, LatencyMilliseconds INTEGER, UpdatedAtUnixTime INTEGER);
+            INSERT INTO NodeHealthStats VALUES ('Exit', 39, 123);
+            """;
+        command.ExecuteNonQuery();
+
+        Assert.Throws<SqliteException>(() => LogStorageSchema.EnsureCreated(connection));
+        Assert.False(ColumnExists(connection, "Logs", "SessionEpoch"));
+        Assert.False(TableExists(connection, "NodeHealthStatsLegacy"));
+        Assert.False(TableExists(connection, "Connections"));
+        command.CommandText = "SELECT Message FROM Logs WHERE Id=1;";
+        Assert.Equal("preserved", command.ExecuteScalar());
+        command.CommandText = "SELECT LatencyMilliseconds FROM NodeHealthStats WHERE NodeName='Exit';";
+        Assert.Equal(39L, command.ExecuteScalar());
+
+        command.CommandText = "ALTER TABLE NodeHealthStats ADD COLUMN RegionCode TEXT;";
+        command.ExecuteNonQuery();
+        LogStorageSchema.EnsureCreated(connection);
+        Assert.True(ColumnExists(connection, "Logs", "SessionEpoch"));
+        command.CommandText = "SELECT LatencyMilliseconds FROM NodeHealthStats WHERE ProfileId='' AND NodeName='Exit';";
+        Assert.Equal(39L, command.ExecuteScalar());
+    }
+
     /// <summary>Verifies schema creation creates every table used by log storage.</summary>
     [Fact]
     public void EnsureCreated_EmptyDatabase_CreatesExpectedTables()

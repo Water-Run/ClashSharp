@@ -1,7 +1,6 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using ClashSharp.Model;
 using ClashSharp.Presentation.Composition;
 using ClashSharp.Presentation.Dialogs;
 using ClashSharp.Presentation.Lifecycle;
@@ -22,7 +21,7 @@ public sealed partial class Links : Page
     /// <summary>Bindable view model for this page.</summary>
     private readonly LinksViewModel _viewModel;
 
-    private readonly PageLoadSession _loadSession = new();
+    private readonly PageLoadSession _loadSession;
 
     private readonly PageOperationSession _operations;
     private readonly PageDataChangeSession _dataChanges;
@@ -38,6 +37,7 @@ public sealed partial class Links : Page
     {
         ArgumentNullException.ThrowIfNull(dependencies);
         _viewModel = dependencies.ViewModel;
+        _loadSession = new PageLoadSession(dependencies.ErrorSink, "links-page-load");
         _getString = dependencies.GetString;
         _operations = new PageOperationSession(dependencies.ErrorSink, "links-page-action");
         _dataChanges = new(dependencies.SubscribeToDataChanges, action => DispatcherQueue.TryEnqueue(() => action()),
@@ -190,15 +190,6 @@ public sealed partial class Links : Page
                 OnContent = _getString("Master.Status.On"),
                 OffContent = _getString("Master.Status.Off"),
             };
-            void RefreshSchedule()
-            {
-                bool temporary = LanSubscription.IsTemporary(uriBox.Text.Trim());
-                if (temporary) { enabledSwitch.IsOn = false; }
-                enabledSwitch.IsEnabled = !temporary;
-                intervalBox.IsEnabled = !temporary;
-            }
-            uriBox.TextChanged += (_, _) => RefreshSchedule();
-            RefreshSchedule();
             StackPanel content = new() { Spacing = 12 };
             content.Children.Add(nameBox);
             content.Children.Add(uriBox);

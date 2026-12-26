@@ -94,6 +94,7 @@ internal sealed class WindowsPackageProcessInspector : IWindowsPackageProcessIns
 internal sealed class WindowsPackageProcessCatalog : IWindowsPackageProcessCatalog
 {
     private const uint ProcessQueryLimitedInformation = 0x0000_1000;
+    private const int ErrorInvalidParameter = 87;
     private const int ErrorInsufficientBuffer = 122;
     private const int AppModelErrorNoPackage = 15_700;
 
@@ -133,7 +134,7 @@ internal sealed class WindowsPackageProcessCatalog : IWindowsPackageProcessCatal
             foreach (Process process in processes)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                observations.Add(ObserveProcess(process));
+                if (ObserveProcess(process) is { } observation) { observations.Add(observation); }
             }
 
             return observations;
@@ -147,7 +148,7 @@ internal sealed class WindowsPackageProcessCatalog : IWindowsPackageProcessCatal
         }
     }
 
-    private static WindowsPackageProcessObservation ObserveProcess(Process process)
+    private static WindowsPackageProcessObservation? ObserveProcess(Process process)
     {
         int processId;
         try
@@ -165,7 +166,9 @@ internal sealed class WindowsPackageProcessCatalog : IWindowsPackageProcessCatal
             processId);
         if (handle.IsInvalid)
         {
-            return Uncertain();
+            // A positive PID returned by the snapshot may already have exited. Inaccessible
+            // processes and every other error still block package mutation.
+            return processId > 0 && Marshal.GetLastPInvokeError() == ErrorInvalidParameter ? null : Uncertain();
         }
 
         uint length = 0;

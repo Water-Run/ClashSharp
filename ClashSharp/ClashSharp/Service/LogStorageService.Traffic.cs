@@ -35,7 +35,16 @@ public sealed partial class LogStorageService
     internal int AppendTrafficSnapshot(MihomoTrafficSnapshot snapshot)
     {
         int inserted = AppendTrafficSnapshotCore(snapshot);
-        PruneConnectionHistoryIfDue(DateTimeOffset.UtcNow);
+        try
+        {
+            _ = PruneConnectionHistoryIfDue(DateTimeOffset.UtcNow);
+        }
+        catch (Exception failure) when (failure is SqliteException or System.IO.IOException or UnauthorizedAccessException)
+        {
+            // The sample and its baselines already committed. Retention has a separate retry
+            // schedule and must not turn a durable sample into a reported failure.
+            System.Diagnostics.Debug.WriteLine($"Clash# retention deferred ({failure.GetType().Name}).");
+        }
         return inserted;
     }
 
@@ -53,7 +62,16 @@ public sealed partial class LogStorageService
             return 0;
         }
 
-        return PruneConnectionHistory(now);
+        try
+        {
+            return PruneConnectionHistory(now);
+        }
+        catch
+        {
+            // Retry failed maintenance after a short delay without racing a newer reservation.
+            Interlocked.CompareExchange(ref _nextConnectionPruneUnixTime, current + 60, next);
+            throw;
+        }
     }
 
     /// <summary>Deletes raw connection rows older than the retention window and compacts large reclaimed space.</summary>

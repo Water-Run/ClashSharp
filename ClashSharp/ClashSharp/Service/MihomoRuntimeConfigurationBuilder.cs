@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
+using ClashSharp.MihomoService;
 using ClashSharp.Model;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
@@ -90,6 +90,15 @@ internal static class MihomoRuntimeConfigurationBuilder
             configurationText,
             nameof(configurationText));
         ExpandMergeKeys(importedRoot, nameof(configurationText));
+        return BuildFromExpandedProfile(importedRoot, mixedPort, mode, transparentProxyEnabled, controllerSecret);
+    }
+
+    /// <summary>Builds from the already-expanded profile snapshot acquired for this activation.</summary>
+    internal static string BuildFromExpandedProfile(YamlMappingNode importedRoot, int mixedPort, ClashSharpMode mode,
+        bool transparentProxyEnabled, string controllerSecret)
+    {
+        ValidateMixedPort(mixedPort);
+        ValidateControllerSecret(controllerSecret);
         YamlMappingNode managedRoot = new();
         AddManagedRuntimeFields(
             managedRoot,
@@ -119,15 +128,20 @@ internal static class MihomoRuntimeConfigurationBuilder
             ConfineDnsListenerToLoopback(managedRoot);
         }
 
-        ClashSharp.MihomoService.MihomoServiceConfigurationTrustValidator.AssignUniqueAnchorNames(managedRoot);
-        YamlStream managedStream = new(new YamlDocument(managedRoot));
-        using StringWriter writer = new(CultureInfo.InvariantCulture);
-        // The generated text is parsed again by the semantic validator below. YamlDotNet 18 writes
-        // anchors whenever repeated scalars appear, and its own parser rejects an anchored value
-        // inside a flow mapping that continues with another pair. Imported aliases are already
-        // materialized as shared nodes, so emitting without anchors preserves the same meaning.
-        managedStream.Save(writer, assignAnchors: false);
-        string managedConfigurationText = NormalizeConfigurationText(writer.ToString());
+        string managedConfigurationText;
+        try
+        {
+            managedConfigurationText = NormalizeConfigurationText(MihomoServiceConfigurationTrustValidator.SerializeBounded(
+                managedRoot, MihomoServiceConfigurationTrustValidator.MaximumConfigurationBytes));
+        }
+        catch (MihomoServiceConfigurationTrustException failure)
+        {
+            if (transparentProxyEnabled)
+            {
+                throw new StableRuntimeDiagnosticException(RuntimeFailureDiagnostics.TunPolicyUnsupported, failure.Message);
+            }
+            throw new ArgumentException("The expanded profile is too large.", nameof(importedRoot), failure);
+        }
         MihomoYamlSemanticValidator.ValidateManagedRuntimeConfiguration(
             managedConfigurationText,
             mixedPort,
@@ -136,8 +150,12 @@ internal static class MihomoRuntimeConfigurationBuilder
             controllerSecret);
         if (transparentProxyEnabled)
         {
-            try { ClashSharp.MihomoService.MihomoServiceConfigurationTrustValidator.ValidatePolicyText(managedConfigurationText); }
-            catch (ClashSharp.MihomoService.MihomoServiceConfigurationTrustException failure)
+            if (System.Text.Encoding.UTF8.GetByteCount(managedConfigurationText) > MihomoServiceConfigurationTrustValidator.MaximumConfigurationBytes)
+            {
+                throw new StableRuntimeDiagnosticException(RuntimeFailureDiagnostics.TunPolicyUnsupported, "The prepared service configuration exceeds its byte limit.");
+            }
+            try { MihomoServiceConfigurationTrustValidator.ValidatePolicyText(managedConfigurationText); }
+            catch (MihomoServiceConfigurationTrustException failure)
             {
                 throw new StableRuntimeDiagnosticException(RuntimeFailureDiagnostics.TunPolicyUnsupported, failure.Message);
             }
@@ -215,13 +233,15 @@ internal static class MihomoRuntimeConfigurationBuilder
     internal static void ExpandMergeKeys(YamlMappingNode root, string parameterName)
     {
         HashSet<YamlNode> expanded = new(ReferenceEqualityComparer.Instance);
+        int remaining = 100_000;
         foreach (YamlNode value in root.Children.Values)
         {
-            ExpandMergeKeys(value, expanded, parameterName);
+            ExpandMergeKeys(value, expanded, parameterName, ref remaining);
         }
+        NormalizeProviderFields(root, parameterName);
     }
 
-    private static void ExpandMergeKeys(YamlNode node, HashSet<YamlNode> expanded, string parameterName)
+    private static void ExpandMergeKeys(YamlNode node, HashSet<YamlNode> expanded, string parameterName, ref int remaining)
     {
         // Imported aliases are shared nodes, so each one is resolved once; recursive aliases were rejected on load.
         if (!expanded.Add(node))
@@ -233,7 +253,7 @@ internal static class MihomoRuntimeConfigurationBuilder
         {
             foreach (YamlNode child in sequence.Children)
             {
-                ExpandMergeKeys(child, expanded, parameterName);
+                ExpandMergeKeys(child, expanded, parameterName, ref remaining);
             }
 
             return;
@@ -246,7 +266,7 @@ internal static class MihomoRuntimeConfigurationBuilder
 
         foreach (YamlNode value in mapping.Children.Values)
         {
-            ExpandMergeKeys(value, expanded, parameterName);
+            ExpandMergeKeys(value, expanded, parameterName, ref remaining);
         }
 
         YamlNode? mergeKey = null;
@@ -285,11 +305,47 @@ internal static class MihomoRuntimeConfigurationBuilder
             StringComparer.Ordinal);
         foreach (YamlMappingNode source in sources)
         {
+            // Charge the entire scan, including duplicates suppressed by precedence. A small
+            // list of repeated aliases can otherwise consume unbounded CPU without adding keys.
+            remaining -= source.Children.Count + 1;
+            if (remaining < 0)
+            {
+                throw new ArgumentException("The YAML merge expansion exceeds the profile safety limit.", parameterName);
+            }
             foreach ((YamlNode key, YamlNode value) in source.Children)
             {
                 if (key is YamlScalarNode { Value: { } name } && present.Add(name))
                 {
                     mapping.Children.Add(key, value);
+                }
+            }
+        }
+    }
+
+    private static void NormalizeProviderFields(YamlMappingNode root, string parameterName)
+    {
+        foreach (string section in new[] { "proxy-providers", "rule-providers" })
+        {
+            if (!root.Children.TryGetValue(section, out YamlNode? node) || node is not YamlMappingNode providers) { continue; }
+            foreach (YamlMappingNode provider in providers.Children.Values.OfType<YamlMappingNode>())
+            {
+                Dictionary<string, YamlNode> fields;
+                try { fields = MihomoServiceConfigurationTrustValidator.ReadProviderFields(provider); }
+                catch (MihomoServiceConfigurationTrustException failure)
+                {
+                    throw new ArgumentException("The profile contains ambiguous provider fields.", parameterName, failure);
+                }
+                foreach ((string name, YamlNode value) in fields)
+                {
+                    if (name == "type" && value is YamlScalarNode { Value: { } type })
+                    {
+                        MihomoServiceConfigurationTrustValidator.SetProviderField(provider, name, new YamlScalarNode(type.ToLowerInvariant()));
+                    }
+                    else if (name is "path" or "url" or "format" or "payload" or "header" or "proxy" or "size-limit" or "age-secret-key"
+                        && !provider.Children.ContainsKey(name))
+                    {
+                        MihomoServiceConfigurationTrustValidator.SetProviderField(provider, name, value);
+                    }
                 }
             }
         }
@@ -463,7 +519,7 @@ internal static class MihomoRuntimeConfigurationBuilder
         int separator = address.LastIndexOf(':');
         if (separator < 0
             || !int.TryParse(address.AsSpan(separator + 1), NumberStyles.None, CultureInfo.InvariantCulture, out int port)
-            || port is < 1 or > 65535)
+            || port is < 0 or > 65535)
         {
             return;
         }
@@ -495,9 +551,10 @@ internal static class MihomoRuntimeConfigurationBuilder
         dns.Children.Remove(PlainScalar("listen"));
         dns.Children.Remove(PlainScalar("listen-routing-mark"));
 
-        if (!TryGetScalarKeyValue(dns, "enable", out _))
+        if (!TryGetScalarKeyValue(dns, "enable", out YamlNode? enable)
+            || enable is YamlScalarNode { Value: { } flag } && flag.ToLowerInvariant() is "true" or "yes" or "on")
         {
-            dns.Add(PlainScalar("enable"), PlainScalar("true"));
+            dns.Children[PlainScalar("enable")] = PlainScalar("true");
         }
 
         if (!TryGetScalarKeyValue(dns, "enhanced-mode", out _))

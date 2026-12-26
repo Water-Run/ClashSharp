@@ -19,9 +19,24 @@ public sealed class DashboardNetworkProbe
     /// <summary>Creates a probe with a fresh connection pool for each user-requested check.</summary>
     public DashboardNetworkProbe(Func<HttpClient>? createClient = null, TimeSpan? timeout = null)
     {
-        _createClient = createClient ?? (() => new HttpClient());
+        _createClient = createClient ?? (() => CreateClient(true, null));
         _timeout = timeout ?? TimeSpan.FromSeconds(8);
         if (_timeout <= TimeSpan.Zero) { throw new ArgumentOutOfRangeException(nameof(timeout)); }
+    }
+
+    /// <summary>Checks the selected destination itself, without forwarding cookies or following redirects.</summary>
+    public static HttpClient CreateClient(bool useProxy, string? proxyServer)
+    {
+        HttpClientHandler handler = new() { UseProxy = useProxy, UseCookies = false, AllowAutoRedirect = false };
+        if (useProxy && !string.IsNullOrWhiteSpace(proxyServer) && !proxyServer.Contains(';'))
+        {
+            string endpoint = proxyServer.Contains("://", StringComparison.Ordinal) ? proxyServer : $"http://{proxyServer}";
+            if (Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? address) && address.Scheme is "http" or "https" or "socks5")
+            {
+                handler.Proxy = new WebProxy(address);
+            }
+        }
+        return new HttpClient(handler);
     }
 
     /// <summary>Checks an HTTP(S) destination without downloading the response body.</summary>

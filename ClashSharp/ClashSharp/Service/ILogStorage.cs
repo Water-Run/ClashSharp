@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using ClashSharp.Model;
 
 namespace ClashSharp.Service;
@@ -21,6 +22,8 @@ internal interface ILogStorage
     IReadOnlyList<TrafficStatisticRow> GetNodeTrafficRows(int limit);
 
     void UpsertNodeHealth(string nodeName, string regionCode, int? latencyMilliseconds);
+
+    void StoreNodeHealth(string profileId, IReadOnlyList<ProxyNode> nodes, CancellationToken cancellationToken);
 
     int? GetNodeLatencyMilliseconds(string nodeName);
 

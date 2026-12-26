@@ -55,6 +55,11 @@ internal sealed class RecoveryWatchdogRunner(
 
             await parent.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
         }
+        catch (Win32Exception failure) when (failure.NativeErrorCode is 5 or 87)
+        {
+            // A recycled PID can identify a protected process. The lifetime lock and exact
+            // lease are checked again before recovery, including when identity is unavailable.
+        }
         catch (ArgumentException)
         {
             // The exact parent already exited before the helper attached.

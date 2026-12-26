@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -81,13 +80,7 @@ internal static class MasterControlPageComposition
         DashboardNetworkProbe networkProbe = new(() =>
         {
             WindowsProxyState proxy = context.WindowsProxy.GetCurrentState();
-            HttpClientHandler handler = new() { UseProxy = proxy.IsEnabled };
-            if (proxy.IsEnabled && !proxy.ProxyServer.Contains(';', StringComparison.Ordinal)
-                && Uri.TryCreate($"http://{proxy.ProxyServer}", UriKind.Absolute, out Uri? address))
-            {
-                handler.Proxy = new WebProxy(address);
-            }
-            return new HttpClient(handler);
+            return DashboardNetworkProbe.CreateClient(proxy.IsEnabled, proxy.ProxyServer);
         });
         MasterControlViewModel viewModel = new(
             new MasterControlLocalizationAdapter(localization, context.CreateDisplayFormatter()),

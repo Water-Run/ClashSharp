@@ -9,9 +9,10 @@ namespace ClashSharp.Tests.Unit.MihomoService;
 public sealed class MihomoServiceCommandAndPipeTests
 {
     [Fact]
-    public void PipeServer_UsesFiveSecondWholeConnectionTimeout()
+    public void PipeServer_ReservesLongerDeadlineOnlyForLifecycleCommands()
     {
         Assert.Equal(TimeSpan.FromSeconds(5), MihomoServicePipeServer.ConnectionTimeout);
+        Assert.InRange(MihomoServiceIpcProtocol.LifecycleTimeout, TimeSpan.FromSeconds(16), TimeSpan.FromSeconds(30));
     }
 
     /// <summary>Verifies authentication is required before service state or version is disclosed.</summary>

@@ -23,7 +23,7 @@ internal static class LogStorageServiceFactory
     }
 
     /// <summary>Creates one database service for an explicit data root without opening or creating files.</summary>
-    public static LogStorageService CreateForDirectory(string dataDirectory, Func<string> getActiveProfileId)
+    public static LogStorageService CreateForDirectory(string dataDirectory, Func<string> getActiveProfileId, Func<string>? getHealthProfileId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
         if (!Path.IsPathFullyQualified(dataDirectory))
@@ -33,6 +33,6 @@ internal static class LogStorageServiceFactory
 
         return new LogStorageService(
             Path.Combine(Path.GetFullPath(dataDirectory), "ClashSharpLogs.sqlite3"),
-            getActiveProfileId);
+            getActiveProfileId, getHealthProfileId);
     }
 }

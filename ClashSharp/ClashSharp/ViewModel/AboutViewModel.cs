@@ -37,6 +37,7 @@ internal sealed class AboutViewModel : ObservableObject, ILocalizedPresentation
         OnPropertyChanged(nameof(ProtocolValueText));
         OnPropertyChanged(nameof(LicenseTitleText));
         OnPropertyChanged(nameof(LicenseValueText));
+        OnPropertyChanged(nameof(LicenseNoticeText));
         OnPropertyChanged(nameof(GitHubTitleText));
         OnPropertyChanged(nameof(GitHubDescriptionText));
         OnPropertyChanged(nameof(GitHubButtonText));
@@ -64,6 +65,8 @@ internal sealed class AboutViewModel : ObservableObject, ILocalizedPresentation
 
     /// <summary>Clash# repository URL.</summary>
     private static readonly Uri GitHubUri = new("https://github.com/Water-Run/ClashSharp");
+
+    private static readonly Uri LicenseUri = new("https://github.com/Water-Run/ClashSharp/blob/main/LICENSE");
 
     /// <summary>mihomo upstream repository URL.</summary>
     private static readonly Uri MihomoUri = new("https://github.com/MetaCubeX/mihomo");
@@ -127,6 +130,10 @@ internal sealed class AboutViewModel : ObservableObject, ILocalizedPresentation
             (_, token) => _launcher.LaunchAsync(GitHubUri, token),
             errorSink,
             operationName: "about-open-github");
+        OpenLicenseCommand = new AsyncRelayCommand(
+            (_, token) => _launcher.LaunchAsync(LicenseUri, token),
+            errorSink,
+            operationName: "about-open-license");
         OpenMihomoCommand = new AsyncRelayCommand(
             (_, token) => _launcher.LaunchAsync(MihomoUri, token),
             errorSink,
@@ -207,6 +214,9 @@ internal sealed class AboutViewModel : ObservableObject, ILocalizedPresentation
     /// <summary>Gets the license value text.</summary>
     /// <value>Localized license value.</value>
     public string LicenseValueText => _localization.GetString("About.Protocol.Value");
+
+    /// <summary>Gets the short license notice displayed with the link to its full terms.</summary>
+    public string LicenseNoticeText => _localization.GetString("About.License.Notice");
 
     /// <summary>Gets the GitHub title text.</summary>
     /// <value>Localized GitHub title.</value>
@@ -334,6 +344,9 @@ internal sealed class AboutViewModel : ObservableObject, ILocalizedPresentation
     /// <value>Asynchronous URI launch command.</value>
     public AsyncRelayCommand OpenGitHubCommand { get; }
 
+    /// <summary>Opens the license in the project's repository.</summary>
+    public AsyncRelayCommand OpenLicenseCommand { get; }
+
     /// <summary>Gets the command that opens the upstream mihomo repository.</summary>
     /// <value>Asynchronous URI launch command.</value>
     public AsyncRelayCommand OpenMihomoCommand { get; }
@@ -360,12 +373,14 @@ internal sealed class AboutViewModel : ObservableObject, ILocalizedPresentation
         try
         {
             string versionText = CoreVersionDisplayFormatter.Format(await _core.GetVersionTextAsync(cancellationToken));
+            cancellationToken.ThrowIfCancellationRequested();
             _coreVersion = versionText;
             _coreProbeFinished = true;
             RefreshCoreStatusText();
         }
         catch (Exception exception) when (
-            exception is FileNotFoundException or InvalidOperationException or OperationCanceledException
+            exception is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
+                or TimeoutException or InvalidOperationException or OperationCanceledException
             && !ExceptionGraphClassifier.IsProcessFatal(exception)
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
@@ -389,6 +404,7 @@ internal sealed class AboutViewModel : ObservableObject, ILocalizedPresentation
             result = ApplicationUpdateCheckResult.Unavailable();
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         _updateResult = result;
         RefreshUpdateStatusText();
         if (result.Availability == ApplicationUpdateAvailability.UpdateAvailable)

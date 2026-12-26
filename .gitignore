@@ -41,6 +41,8 @@ packages/
 **/packages/*
 !**/packages/build/
 !**/packages/repositories.config
+!ClashSharp/ClashSharp.Installer.Core/Packages/
+!ClashSharp/ClashSharp.Installer.Core/Packages/**
 !ClashSharp/ClashSharp.Installer.Windows/Packages/
 !ClashSharp/ClashSharp.Installer.Windows/Packages/**
 

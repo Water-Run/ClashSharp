@@ -13,7 +13,7 @@
 - 最终 Release/x64 全解决方案构建成功，0 警告、0 错误，耗时 11.94 秒；格式及差异检查通过。
 - 最终构建使用 `--no-build --no-restore` 全量运行：3865 项，3864 通过，1 失败，0 跳过，约 2 分 40 秒。唯一失败仍是 `SettingsAuthorityArchitectureTests.ProductionApp_DoesNotActivateEnvelopeBesideLocalSettingsAuthority`，整体迁移门禁保持有效。
 - 新增 12 项回归，覆盖立即撤销、等待已接受操作、连续目录变化、旧访问回调、卸载排空、取消失败、刷新失败、调度被拒绝，以及配置行、代理节点、连接行和内存日志的失效处理。定向检查含依赖契约共 28 项通过。
-- 同一批 12 项使用最终构建在蓝色服务器 `WIN-07OBU2PV8C6` 全部通过。检查的是页面会话和视图模型逻辑，尚不是实际桌面渲染与交互验收；本机未运行产品或修改其设置。
+- 同一批 12 项使用最终构建在蓝色服务器 `VALIDATION-SRV` 全部通过。检查的是页面会话和视图模型逻辑，尚不是实际桌面渲染与交互验收；本机未运行产品或修改其设置。
 - 服务器前后已有服务仍为 PID 29180、会话 0。21 个源文件无哈希漂移；5 个关键程序集在本地、冻结记录和服务器上哈希一致。
 
 最终证据位于 `artifacts/verification/page-data-refresh-20261001`，使用 `main-final.trx`、`server-results-final/page-refresh.trx`、`test-checks.json`、`new-regressions.json` 和 `format-checks-final.json`。初始编译和流程检查记录保留。最终测试包 SHA-256：`33AF61C2CF9F1F1F0C8040AFA4D5E9C7C13C050CAF673CF00EDC3081685F17C3`。

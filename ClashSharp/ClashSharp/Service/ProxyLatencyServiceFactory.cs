@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
+using ClashSharp.Model;
 
 namespace ClashSharp.Service;
 
@@ -27,10 +29,8 @@ internal static class ProxyLatencyServiceFactory
 
 internal sealed class ProxyLatencyStorageAdapter(ILogStorage logStorage) : IProxyLatencyStorage
 {
-    public void UpsertNodeHealth(string name, string regionCode, int? latencyMilliseconds)
-    {
-        logStorage.UpsertNodeHealth(name, regionCode, latencyMilliseconds);
-    }
+    public void StoreNodeHealth(string profileId, IReadOnlyList<ProxyNode> nodes, CancellationToken cancellationToken) =>
+        logStorage.StoreNodeHealth(profileId, nodes, cancellationToken);
 }
 
 internal sealed class TcpProxyLatencyProbe : IProxyLatencyProbe

@@ -81,9 +81,11 @@ public sealed class CoreConfigurationValidatorTests
         await File.AppendAllTextAsync(fixture.Configuration, "# process-probe: validation-failure\n");
         string before = await File.ReadAllTextAsync(fixture.Configuration);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => new CoreConfigurationValidator(FindProbeExecutable(), fixture.Assets)
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => new CoreConfigurationValidator(FindProbeExecutable(), fixture.Assets)
             .ValidateAsync(fixture.Working, fixture.Configuration, CancellationToken.None));
 
+        Assert.DoesNotContain("private-validation-detail", failure.ToString(), StringComparison.Ordinal);
+        Assert.True(failure.Message.Length < 256);
         AssertNoTemporaryAssets(fixture);
         Assert.Equal(before, await File.ReadAllTextAsync(fixture.Configuration));
     }

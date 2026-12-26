@@ -84,6 +84,26 @@ public sealed partial class LogStorageServiceTests
         Assert.Empty(ReadConnectionHosts(database.Path));
     }
 
+    [Fact]
+    public async Task FailedRetentionDoesNotFailCommittedSampleAndRetriesBeforeTheNormalInterval()
+    {
+        using TempDatabase database = new();
+        await using LogStorageService storage = new(database.Path, static () => "profile-a");
+        storage.AppendLog("Info", "Retention", "initialize", null);
+        InsertConnectionRows(database.Path, 1_000_000_000, 1, "expired.example");
+        using SqliteConnection connection = new($"Data Source={database.Path};Pooling=False");
+        connection.Open();
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "CREATE TRIGGER reject_cleanup BEFORE DELETE ON Connections BEGIN SELECT RAISE(ABORT, 'refused'); END;";
+        command.ExecuteNonQuery();
+        storage.AppendTrafficSnapshot(new MihomoTrafficSnapshot(Guid.NewGuid(), 100, 200, []));
+        Assert.Equal(1, storage.GetTrafficStatisticsSummary().SnapshotCount);
+        Assert.Single(ReadConnectionHosts(database.Path));
+        command.CommandText = "DROP TRIGGER reject_cleanup;";
+        command.ExecuteNonQuery();
+        Assert.Equal(1, storage.PruneConnectionHistoryIfDue(DateTimeOffset.UtcNow.AddMinutes(2)));
+    }
+
     /// <summary>Verifies the sampling write path runs the first retention pass of a lifetime itself.</summary>
     [Fact]
     public async Task AppendTrafficSnapshot_RunsTheFirstRetentionPassOfALifetime()

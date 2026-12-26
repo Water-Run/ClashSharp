@@ -15,6 +15,9 @@ namespace ClashSharp.Tests.Integration;
 /// <summary>Crosses real proxy recovery, native validation, profile files and catalog restart boundaries.</summary>
 public sealed class SubscriptionNativeImportTests
 {
+    private static readonly string[] OperatorNames =
+        ["CLOUDFLARE", "FACEBOOK", "FASTLY", "GOOGLE", "NETFLIX", "TELEGRAM", "TWITTER"];
+
     private const string Profile = "proxies:\n  - name: Import smoke node\n    type: direct\nproxy-groups:\n  - name: Import smoke group\n    type: select\n    proxies: [Import smoke node]\nrules:\n  - MATCH,Import smoke group\n";
 
     [Fact]
@@ -97,6 +100,91 @@ public sealed class SubscriptionNativeImportTests
         }
     }
 
+    [Theory]
+    [InlineData("false")]
+    [InlineData("true")]
+    public async Task BundledGeoDataSupportsCountryPrivateDomainAndAsnRulesOffline(string mode)
+    {
+        using ScratchDirectory scratch = new("native-geodata");
+        string bin = Path.Combine(AppContext.BaseDirectory, "Binaries");
+        string path = scratch.Combine("config.yaml");
+        string operatorRules = mode == "true"
+            ? string.Join("\n", OperatorNames.Select(name => $"  - GEOIP,{name},DIRECT"))
+            : string.Empty;
+        await File.WriteAllTextAsync(path, $$"""
+            geodata-mode: {{mode}}
+            geo-auto-update: false
+            rules:
+              - GEOSITE,cn,DIRECT
+              - GEOSITE,geolocation-!cn,DIRECT
+              - GEOSITE,category-ads-all,REJECT
+              - GEOSITE,google,DIRECT
+              - GEOIP,CN,DIRECT
+              - GEOIP,PRIVATE,DIRECT
+              - GEOIP,US,DIRECT
+              - IP-ASN,15169,DIRECT
+            {{operatorRules}}
+              - MATCH,DIRECT
+            """);
+        await new CoreConfigurationValidator(Path.Combine(bin, "mihomo.exe"), Path.Combine(bin, "GeoData"))
+            .ValidateRuntimeAsync(scratch.Path, path, CancellationToken.None);
+        foreach (string asset in new[] { "Country.mmdb", "ASN.mmdb", "GeoIP.dat", "GeoSite.dat" })
+        {
+            Assert.Equal(new FileInfo(Path.Combine(bin, "GeoData", asset)).Length, new FileInfo(scratch.Combine(asset)).Length);
+        }
+    }
+
+    [Fact]
+    public async Task NestedLocalBundle_RequiresEachSelectionEvenWhenTheReferencedFilesExist()
+    {
+        using ScratchDirectory scratch = new("nested-import");
+        string bin = Path.Combine(AppContext.BaseDirectory, "Binaries");
+        var configuration = new CoreConfigurationService(scratch.Combine("mihomo"), new Settings(),
+            new FixedControllerCredentialProvider(), new Metrics(),
+            new CoreConfigurationValidator(Path.Combine(bin, "mihomo.exe"), Path.Combine(bin, "GeoData")), static key => key);
+        Directory.CreateDirectory(scratch.Combine("nodes"));
+        Directory.CreateDirectory(scratch.Combine("rules"));
+        string main = scratch.Combine("team.yaml");
+        string nodes = Path.Combine(scratch.Path, "nodes", "office.yaml");
+        string rules = Path.Combine(scratch.Path, "rules", "work.yml");
+        string other = scratch.Combine("other.yml");
+        await File.WriteAllTextAsync(main, """
+            proxy-providers:
+              office: {type: file, path: ./nodes/office.yaml}
+            rule-providers:
+              work: {type: file, behavior: domain, path: ./rules/work.yml}
+            proxy-groups:
+              - {name: Main, type: select, use: [office]}
+            rules:
+              - RULE-SET,work,Main
+              - MATCH,DIRECT
+            """);
+        await File.WriteAllTextAsync(nodes, """
+            proxies:
+              - {name: Office, type: http, server: 127.0.0.1, port: 33333}
+            """);
+        await File.WriteAllTextAsync(rules, "payload: [office.example]\n");
+        await File.WriteAllTextAsync(other, "payload: [unrelated.example]\n");
+        await using var catalog = new ProfileCatalogService(scratch.Combine("catalog.json"), scratch.Combine("history"),
+            new CatalogSettingsFake(), new NativeCore(configuration), new CatalogRuntimeFake(new CatalogSourceStore()),
+            new CatalogLogFake(), static key => key, UncoordinatedProfileCatalogMutationCoordinator.Instance);
+        var first = await Assert.ThrowsAsync<ProfileDependencyException>(() => catalog.ImportLocalProfileAsync(main, default));
+        Assert.True(first.CanAddFiles);
+        var second = await Assert.ThrowsAsync<ProfileDependencyException>(() => catalog.ImportLocalBundleAsync([main, nodes], default));
+        Assert.True(second.CanAddFiles);
+        var invalid = await Assert.ThrowsAsync<ProfileDependencyException>(() => catalog.ImportLocalBundleAsync([main, nodes, other], default));
+        Assert.False(invalid.CanAddFiles);
+        ProfileImportResult result = await catalog.ImportLocalBundleAsync([main, nodes, rules], default);
+        string stored = await File.ReadAllTextAsync(result.ConfigPath);
+        Assert.Contains("office.example", stored, StringComparison.Ordinal);
+        Assert.DoesNotContain("office.yaml", stored, StringComparison.Ordinal);
+        Assert.DoesNotContain("work.yml", stored, StringComparison.Ordinal);
+        File.Delete(rules);
+        File.Delete(nodes);
+        Assert.Equal(1, (await configuration.ValidateImportedProfileAsync(result.ProfileId, default)).NodeCount);
+        Assert.Single(catalog.GetProfileHistory(result.ProfileId));
+    }
+
     [Fact]
     public async Task LocalBundle_RequiresExplicitFilesAndKeepsInlineMembersAcrossRestart()
     {
@@ -109,7 +197,7 @@ public sealed class SubscriptionNativeImportTests
         var nodes = scratch.Combine("nodes.yaml");
         await File.WriteAllTextAsync(file, """
             proxy-providers:
-              office: {type: file, path: ./nodes.yaml}
+              office: {Type: File, Path: ./nodes.yaml}
             proxy-groups:
               - {name: Main, type: select, use: [office]}
             rules:

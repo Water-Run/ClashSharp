@@ -26,8 +26,8 @@ internal static class RuntimeDnsConfigurationReader
                 foreach (YamlNode item in rules.Children)
                 {
                     if (item is YamlScalarNode { Value: string value }
-                        && value.TrimStart().StartsWith("MATCH", StringComparison.Ordinal)
-                        && MihomoRuleSyntax.TryParse(value, out ParsedMihomoRule parsed) && parsed.Type == "MATCH")
+                        && value.TrimStart().StartsWith("MATCH", StringComparison.OrdinalIgnoreCase)
+                        && MihomoRuleSyntax.TryParse(value, out ParsedMihomoRule parsed) && parsed.Type.Equals("MATCH", StringComparison.OrdinalIgnoreCase))
                     {
                         ruleFallback = parsed.Action;
                         break;

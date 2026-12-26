@@ -272,9 +272,8 @@ internal sealed class MihomoServicePipeServer
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                // Each connection gets a new single instance, so the name is briefly free. Another process
-                // that takes it, or an instance still closing, must not end the service: the client checks
-                // the server process against SCM and never talks to an impostor, so waiting is enough.
+                // An occupied name at startup or a broken server handle is retried with backoff.
+                // Healthy connections never release the first instance.
                 creationFailures++;
                 if (creationFailures == 1 || creationFailures % 30 == 0)
                 {
@@ -304,20 +303,32 @@ internal sealed class MihomoServicePipeServer
             await using NamedPipeServerStream pipe = createdPipe;
             try
             {
-                await pipe.WaitForConnectionAsync(stoppingToken).ConfigureAwait(false);
-                await ServeConnectionAsync(pipe, stoppingToken).ConfigureAwait(false);
+                while (!stoppingToken.IsCancellationRequested)
+                {
+                    await pipe.WaitForConnectionAsync(stoppingToken).ConfigureAwait(false);
+                    try
+                    {
+                        await ServeConnectionAsync(pipe, stoppingToken).ConfigureAwait(false);
+                    }
+                    catch (Exception exception) when (!stoppingToken.IsCancellationRequested && IsRecoverableConnectionFailure(exception))
+                    {
+                        _logs.Append("ipc", exception is OperationCanceledException
+                            ? "Pipe connection exceeded its operation deadline."
+                            : $"Pipe connection rejected ({exception.GetType().Name}).");
+                    }
+
+                    // This also resets a broken client after an incomplete frame. Keep the same
+                    // first-instance handle so no other process can acquire the name between calls.
+                    pipe.Disconnect();
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 break;
             }
-            catch (Exception exception) when (IsRecoverableConnectionFailure(exception))
+            catch (Exception exception) when (IsRecoverableConnectionFailure(exception) || exception is InvalidOperationException)
             {
-                _logs.Append(
-                    "ipc",
-                    exception is OperationCanceledException
-                        ? "Pipe connection exceeded the 5-second frame/operation timeout."
-                        : $"Pipe connection rejected ({exception.GetType().Name}).");
+                _logs.Append("ipc", $"Pipe listener was reset ({exception.GetType().Name}).");
             }
         }
 
@@ -356,12 +367,29 @@ internal sealed class MihomoServicePipeServer
         MihomoServiceIpcRequest request = await MihomoServiceIpcFrameCodec
             .ReadRequestAsync(pipe, timeout.Token)
             .ConfigureAwait(false);
+        if (request.Command is MihomoServiceIpcCommand.Start or MihomoServiceIpcCommand.Reload or MihomoServiceIpcCommand.Stop)
+        {
+            timeout.CancelAfter(MihomoServiceIpcProtocol.LifecycleTimeout);
+        }
         MihomoServiceIpcResponse response = await _processor
             .ProcessAsync(request, timeout.Token)
             .ConfigureAwait(false);
         await MihomoServiceIpcFrameCodec
             .WriteResponseAsync(pipe, response, timeout.Token)
             .ConfigureAwait(false);
+
+        // Disconnect discards unread bytes on Windows. The client normally closes immediately
+        // after reading its response. Never block shutdown on an unbounded WaitForPipeDrain.
+        using CancellationTokenSource drain = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        drain.CancelAfter(TimeSpan.FromMilliseconds(750));
+        try
+        {
+            _ = await pipe.ReadAsync(new byte[1], drain.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested && drain.IsCancellationRequested)
+        {
+            // A client retaining its end after a single response does not own another command slot.
+        }
     }
 
     /// <summary>Drops a connection whose client is neither in the installed package family nor elevated, before reading any bytes.</summary>
@@ -378,10 +406,10 @@ internal sealed class MihomoServicePipeServer
             return;
         }
 
-        string? actual = _clientIdentity.ReadPackageFamilyName(pipe);
+        (string? actual, bool elevatedAdministrator) = _clientIdentity.ReadIdentity(pipe);
         // An elevated administrator, such as Setup checking the service it just deployed, can already stop,
         // reconfigure or replace this service through SCM, so answering it widens nothing.
-        if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase) && !_clientIdentity.IsElevated(pipe))
+        if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase) && !elevatedAdministrator)
         {
             _logs.Append("ipc", actual is null
                 ? "Pipe client rejected: the process has no package identity."
@@ -397,6 +425,7 @@ internal sealed class MihomoServicePipeServer
         // frame must cost only its own connection, never the serial loop that serves all later commands.
         return exception is IOException
             or UnauthorizedAccessException
+            or System.Security.SecurityException
             or TimeoutException
             or OperationCanceledException
             or InvalidDataException;

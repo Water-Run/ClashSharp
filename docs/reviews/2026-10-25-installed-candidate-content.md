@@ -1,6 +1,6 @@
 # 已安装候选的独立内容核验
 
-用户恢复开发后，从3f094fc暂停记录及原40a／b370候选接续。服务器身份仍为WIN-07OBU2PV8C6、Windows Server 2025／ProductType3／X64；Administrator桌面在线，服务Auto／Running／PID3496，没有应用、内核或构建进程。C盘首次观察可用168.22GiB，该数值包含暂停期间的外部变化，不全部归因于此前清理。
+用户恢复开发后，从3f094fc暂停记录及原40a／b370候选接续。服务器身份仍为VALIDATION-SRV、Windows Server 2025／ProductType3／X64；Administrator桌面在线，服务Auto／Running／PID3496，没有应用、内核或构建进程。C盘首次观察可用168.22GiB，该数值包含暂停期间的外部变化，不全部归因于此前清理。
 
 ## 实现
 

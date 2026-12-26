@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace ClashSharp.Model;
 
 /// <summary>Represents one proxy node prepared for the proxy node list.</summary>
@@ -27,4 +31,27 @@ public readonly record struct ProxyNode(
 
     /// <summary>Returns the controller provider identity for a provider-scoped node.</summary>
     public string? ProviderName { get; init; }
+
+    /// <summary>Resolves a catalog provider into the same provider-scoped node identities on every page.</summary>
+    internal static IReadOnlyList<ProxyNode> ExpandProviderMembers(
+        IReadOnlyList<ProxyNode> nodes, IReadOnlyList<MihomoProviderResource> providers)
+    {
+        List<ProxyNode> expanded = [];
+        foreach (ProxyNode node in nodes)
+        {
+            if (node.Protocol.StartsWith("PROVIDER/", StringComparison.Ordinal)
+                && providers.FirstOrDefault(p => p.Kind == MihomoProviderKind.Proxy && p.Name == node.Name).Members is { Count: > 0 } members)
+            {
+                foreach (var member in members)
+                {
+                    expanded.Add(new ProxyNode(member.Name, member.Type.ToUpperInvariant(), node.Region, null)
+                    {
+                        ProviderName = node.Name,
+                    });
+                }
+            }
+            else { expanded.Add(node); }
+        }
+        return expanded;
+    }
 }

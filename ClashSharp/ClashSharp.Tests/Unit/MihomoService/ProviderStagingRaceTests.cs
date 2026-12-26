@@ -1,4 +1,7 @@
+using System.IO.Pipes;
+using System.Security.Principal;
 using ClashSharp.MihomoService;
+using ClashSharp.ServiceProtocol;
 using YamlDotNet.RepresentationModel;
 
 namespace ClashSharp.Tests.Unit.MihomoService;
@@ -117,6 +120,141 @@ public sealed class ProviderStagingRaceTests
         {
             Assert.Null(failure);
         }
+    }
+
+    [Fact]
+    public async Task StagingRejectsOversizedConfigurationBeforeHashComparison()
+    {
+        using MihomoServiceTemporaryDirectory temp = new();
+        var options = MihomoServiceTestSupport.CreateOptions(temp.Path);
+        await using (FileStream file = File.Create(options.ConfigPath))
+        {
+            file.SetLength(8 * 1024 * 1024 + 1);
+        }
+        MihomoGenerationStore store = new(options, protectDirectory: false);
+        await Assert.ThrowsAsync<MihomoServiceConfigurationTrustException>(() =>
+            store.StageAsync(1, MihomoServiceTestSupport.ComputeHash("different"), default));
+        Assert.Empty(Directory.EnumerateFiles(options.ServiceDataDirectory));
+    }
+
+    [Fact]
+    public async Task PipeReloadRejectsALinkedSourceWithACorrelatedReplyAndKeepsTheLastChild()
+    {
+        using WindowsIdentity identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
+        SecurityIdentifier user = Assert.IsType<SecurityIdentifier>(identity.User);
+        if (user.IsWellKnown(WellKnownSidType.LocalSystemSid)) { return; }
+
+        await using MihomoChildSupervisorTestContext context = new([new("first", 123), new("replacement", 124)]);
+        string token = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        var endpoint = MihomoServiceTestSupport.CreateOptions(Path.GetDirectoryName(context.Options.ConfigPath)!, user, token);
+        MihomoServiceCommandProcessor processor = new(endpoint, context.Supervisor, context.Logs, context.ControllerBroker);
+        MihomoServicePipeServer server = new(endpoint, processor, context.Logs);
+        using CancellationTokenSource stopping = new(TestTimeouts.Completion);
+        Task run = server.RunAsync(stopping.Token);
+        try
+        {
+            MihomoServiceIpcResponse hello = await ExchangeAsync(MihomoServiceIpcCommand.Hello);
+            string original = context.WriteConfiguration("mixed-port: 7801\n");
+            Assert.True((await ExchangeAsync(MihomoServiceIpcCommand.Start, 1, original)).Succeeded);
+
+            string update = context.WriteConfiguration("mixed-port: 7802\n");
+            string link = context.Options.ConfigPath + ".second-name";
+            Assert.True(CreateHardLink(link, context.Options.ConfigPath, 0));
+            var rejected = await ExchangeAsync(MihomoServiceIpcCommand.Reload, 2, update);
+            Assert.False(rejected.Succeeded);
+            Assert.Equal("service.child.configuration_untrusted", rejected.ErrorCode);
+            var current = await ExchangeAsync(MihomoServiceIpcCommand.Status);
+            Assert.Equal(hello.Snapshot!.SessionId, current.Snapshot!.SessionId);
+            Assert.Equal(1, current.Snapshot.ActiveGeneration);
+            Assert.Equal(original, current.Snapshot.ActiveConfigurationHash);
+            Assert.Single(context.Launcher.Requests);
+
+            File.Delete(link);
+            var accepted = await ExchangeAsync(MihomoServiceIpcCommand.Reload, 2, update);
+            Assert.True(accepted.Succeeded);
+            Assert.Equal(2, accepted.Snapshot!.ActiveGeneration);
+            Assert.True((await ExchangeAsync(MihomoServiceIpcCommand.Stop)).Succeeded);
+        }
+        finally
+        {
+            stopping.Cancel();
+            await run.WaitAsync(TestTimeouts.Completion);
+        }
+
+        async Task<MihomoServiceIpcResponse> ExchangeAsync(MihomoServiceIpcCommand command, long? generation = null, string? hash = null)
+        {
+            using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
+            await using NamedPipeClientStream pipe = new(".", endpoint.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            await pipe.ConnectAsync(deadline.Token);
+            MihomoServiceIpcRequest request = new()
+            {
+                ProtocolVersion = MihomoServiceIpcProtocol.CurrentVersion,
+                AuthenticationToken = token,
+                RequestId = Guid.NewGuid(),
+                Command = command,
+                Generation = generation,
+                ConfigurationHash = hash,
+            };
+            await MihomoServiceIpcFrameCodec.WriteRequestAsync(pipe, request, deadline.Token);
+            var response = await MihomoServiceIpcFrameCodec.ReadResponseAsync(pipe, deadline.Token);
+            Assert.Null(response.ValidateFor(request));
+            return response;
+        }
+    }
+
+    [Fact]
+    public async Task StagingRejectsHardLinkedConfigurations()
+    {
+        using MihomoServiceTemporaryDirectory temp = new();
+        var options = MihomoServiceTestSupport.CreateOptions(temp.Path);
+        string original = Path.Combine(temp.Path, "original.yaml");
+        string text = MihomoServiceTestSupport.BuildManagedServiceConfiguration("mixed-port: 7890\n");
+        await File.WriteAllTextAsync(original, text);
+        Assert.True(CreateHardLink(options.ConfigPath, original, 0));
+        MihomoGenerationStore store = new(options, protectDirectory: false);
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.StageAsync(1, MihomoServiceTestSupport.ComputeHash(text), default));
+        Assert.Empty(Directory.EnumerateFiles(options.ServiceDataDirectory));
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", ExactSpelling = true,
+        CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    private static extern bool CreateHardLink(string link, string existing, nint securityAttributes);
+
+    [Theory]
+    [InlineData("proxies: [{name: Test, type: ssh, private-key: file}]")]
+    [InlineData("proxies: [{name: Test, type: tailscale, State_Dir: file}]")]
+    [InlineData("proxies: [{name: Test, type: easytier, listeners: []}]")]
+    [InlineData("proxies: [{name: Test, type: ss, cert-file: file}]")]
+    [InlineData("proxies: [{name: Test, type: ss, <<: {udp: true}}]")]
+    [InlineData("proxies: [plain]")]
+    [InlineData("not-a-proxy-document")]
+    public async Task LocalProviderIsValidatedBeforeAnyCopy(string payload)
+    {
+        using MihomoServiceTemporaryDirectory temp = new();
+        string runtime = Directory.CreateDirectory(Path.Combine(temp.Path, "runtime")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(temp.Path, "nodes.yaml"), payload);
+        MihomoRuntimeAssetStager stager = new(null, temp.Path, false);
+        var source = Load("proxy-providers: {p: {Type: File, Path: nodes.yaml}}");
+        await Assert.ThrowsAsync<MihomoServiceConfigurationTrustException>(() =>
+            stager.PrepareAsync(source, Path.Combine(temp.Path, "config.yaml"), runtime, default));
+        Assert.Empty(Directory.EnumerateFiles(runtime, "*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task LocalProviderPublishesOnlyCheckedInlineEntries()
+    {
+        using MihomoServiceTemporaryDirectory temp = new();
+        string runtime = Directory.CreateDirectory(Path.Combine(temp.Path, "runtime")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(temp.Path, "nodes.yaml"), "proxies: [{name: Exit, type: http, server: example.invalid, port: 80}]");
+        MihomoRuntimeAssetStager stager = new(null, temp.Path, false);
+        var source = Load("proxy-providers: {p: {Type: File, Path: nodes.yaml}}");
+        Assert.Empty(await stager.PrepareAsync(source, Path.Combine(temp.Path, "config.yaml"), runtime, default));
+        var provider = Assert.IsType<YamlMappingNode>(source["proxy-providers"]["p"]);
+        Assert.Equal("inline", provider["type"].ToString());
+        Assert.Equal("Exit", provider["payload"][0]["name"].ToString());
+        Assert.False(provider.Children.ContainsKey("Path"));
+        Assert.False(provider.Children.ContainsKey("path"));
     }
 
     private static YamlMappingNode Load(string text)

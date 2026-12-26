@@ -282,6 +282,97 @@ public sealed partial class ProfileAndLinkLifecycleViewModelTests
     }
 
     [Fact]
+    public async Task LocalFilePicker_AddsFromSeveralFoldersAndNeverFallsBackToUnselectedPaths()
+    {
+        List<string[]> batches = [];
+        FakeProfileManagementCatalog catalog = new()
+        {
+            ImportLocalProfile = (_, _) => throw new ProfileDependencyException(canAddFiles: true),
+            ImportLocalBundle = (files, _) =>
+            {
+                batches.Add([.. files]);
+                if (files.Count < 3) { throw new ProfileDependencyException(canAddFiles: true); }
+                return Task.FromResult(CreateImportResult("imported"));
+            },
+        };
+        ProfilesViewModel model = CreateProfilesViewModel(catalog, new RecordingPageLog());
+        List<string> progress = [];
+        model.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ProfilesViewModel.ImportProgressText)) { progress.Add(model.ImportProgressText); }
+        };
+        await model.ImportLocalProfileAsync("team.yaml", default);
+        Assert.True(model.CanAddProfileFiles);
+        Assert.False(model.CanRetrySubscriptionImport);
+        Assert.Equal(PageStatusSeverity.Informational, model.StatusSeverity);
+        Assert.Equal("Profiles.Dependency.Continue.Format", model.StatusText);
+        Assert.Contains("Profiles.Import.LocalProgress", progress);
+        Assert.Equal("Profiles.Import.Progress", model.ImportProgressText);
+        await model.AddProfileFilesAsync([], default);
+        await model.AddProfileFilesAsync(["TEAM.YAML"], default);
+        Assert.Empty(batches);
+        await model.AddProfileFilesAsync(["assets/nodes.yaml"], default);
+        Assert.True(model.CanAddProfileFiles);
+        Assert.Equal(["team.yaml", "assets/nodes.yaml"], Assert.Single(batches));
+        await model.AddProfileFilesAsync(["assets/nodes.yaml", "rules/a.yaml"], default);
+        Assert.False(model.CanAddProfileFiles);
+        Assert.Equal(PageStatusSeverity.Success, model.StatusSeverity);
+        Assert.Equal(["team.yaml", "assets/nodes.yaml", "rules/a.yaml"], batches[1]);
+        await model.AddProfileFilesAsync(["unrelated.yaml"], default);
+        Assert.Equal(2, batches.Count);
+    }
+
+    [Theory]
+    [InlineData("navigation")]
+    [InlineData("data-replacement")]
+    [InlineData("new-file")]
+    [InlineData("invalid-drop")]
+    [InlineData("too-many")]
+    public async Task LocalFilePicker_ForgetsSelectionAfterTheAttemptEnds(string action)
+    {
+        FakeProfileManagementCatalog catalog = new()
+        {
+            ImportLocalProfile = (file, _) => throw new ProfileDependencyException(canAddFiles: file == "first.yaml"),
+            ImportLocalBundle = (_, _) => throw new NotSupportedException("A previous selection must not be reused."),
+        };
+        ProfilesViewModel model = CreateProfilesViewModel(catalog, new RecordingPageLog());
+        await model.ImportLocalProfileAsync("first.yaml", default);
+        Assert.True(model.CanAddProfileFiles);
+        switch (action)
+        {
+            case "navigation": model.CancelPendingLocalImport(); break;
+            case "data-replacement": await model.ReloadForDataChangeAsync(default); break;
+            case "new-file": await model.ImportLocalProfileAsync("invalid.yaml", default); break;
+            case "invalid-drop": model.ReportInvalidDroppedFile(); break;
+            case "too-many":
+                await model.AddProfileFilesAsync([.. Enumerable.Range(1, 64).Select(index => $"nodes{index}.yaml")], default);
+                Assert.Equal("Profiles.Dependency.TooMany", model.StatusText);
+                break;
+        }
+        Assert.False(model.CanAddProfileFiles);
+        await model.AddProfileFilesAsync(["unrelated.yaml"], default);
+    }
+
+    [Fact]
+    public async Task LocalFilePicker_CancellationCannotReopenTheAdditionalPickerOnALaterVisit()
+    {
+        using CancellationTokenSource lifetime = new();
+        FakeProfileManagementCatalog catalog = new()
+        {
+            ImportLocalProfile = (_, _) =>
+            {
+                lifetime.Cancel();
+                throw new ProfileDependencyException(canAddFiles: true);
+            },
+        };
+        ProfilesViewModel model = CreateProfilesViewModel(catalog, new RecordingPageLog());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => model.ImportLocalProfileAsync("team.yaml", lifetime.Token));
+        Assert.False(model.CanAddProfileFiles);
+        Assert.False(model.HasStatusText);
+        Assert.False(model.IsImporting);
+    }
+
+    [Fact]
     public async Task ImportLocalProfileAsync_WhenLifetimeEnds_DoesNotApplyStaleReload()
     {
         TaskCompletionSource started =
@@ -652,6 +743,12 @@ public sealed partial class ProfileAndLinkLifecycleViewModelTests
 
         public Func<string, CancellationToken, Task<ProfileImportResult>> ImportLocalProfile { get; set; } =
             static (_, _) => throw new NotSupportedException();
+
+        public Func<IReadOnlyList<string>, CancellationToken, Task<ProfileImportResult>> ImportLocalBundle { get; set; } =
+            static (_, _) => throw new NotSupportedException();
+
+        public Task<ProfileImportResult> ImportLocalBundleAsync(IReadOnlyList<string> files, CancellationToken cancellationToken) =>
+            ImportLocalBundle(files, cancellationToken);
 
         public Func<string, CancellationToken, Task<bool>> SetActiveProfile { get; set; } =
             static (_, _) => throw new NotSupportedException();

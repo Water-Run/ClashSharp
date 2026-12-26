@@ -263,7 +263,8 @@ public partial class App : Microsoft.UI.Xaml.Application
     {
         MainWindowComposition composition = MainWindowComposition.CreateStartupShell(
             AppSettingsService.Instance,
-            LocalizationService.Instance);
+            LocalizationService.Instance,
+            static () => WindowsProxyService.Instance.RestoreOwnedProxyForEndingSession());
         return new MainWindow(_lifetimeRequests, composition);
     }
 

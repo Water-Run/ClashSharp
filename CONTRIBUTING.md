@@ -19,6 +19,7 @@ Thank you for helping. Bug reports, translation corrections and focused pull req
 
 ```powershell
 dotnet restore ClashSharp/ClashSharp.slnx --locked-mode
+./Tools/Get-ReleaseInputs.ps1 -StageGeoData
 dotnet build   ClashSharp/ClashSharp.slnx -c Release -p:Platform=x64 --no-restore
 dotnet test    ClashSharp/ClashSharp.Tests/ClashSharp.Tests.csproj -c Release -p:Platform=x64 --no-build
 dotnet test    ClashSharp/ClashSharp.Installer.Tests/ClashSharp.Installer.Tests.csproj -c Release -p:Platform=AnyCPU --no-build
@@ -26,7 +27,7 @@ dotnet test    ClashSharp/ClashSharp.Installer.Presentation.Tests/ClashSharp.Ins
 dotnet test    ClashSharp/ClashSharp.Installer.Windows.Tests/ClashSharp.Installer.Windows.Tests.csproj -c Release -p:Platform=x64 --no-build
 ```
 
-Release builds treat warnings as errors. Some integration tests need the pinned GeoData; stage it once with `./Tools/Get-ReleaseInputs.ps1 -StageGeoData`.
+Release builds treat warnings as errors. The staging step verifies the offline GeoData before the build copies it into the native integration tests.
 
 Before you open a pull request, also run:
 

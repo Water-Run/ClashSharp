@@ -1,7 +1,6 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -46,7 +45,7 @@ internal sealed class MihomoRuntimeAssetException : MihomoServiceConfigurationTr
 /// </remarks>
 internal static class MihomoServiceConfigurationTrustValidator
 {
-    private const long MaximumConfigurationBytes = 8L * 1024 * 1024;
+    internal const long MaximumConfigurationBytes = 8L * 1024 * 1024;
 
     private const int MaximumYamlNodeCount = 100_000;
 
@@ -112,15 +111,6 @@ internal static class MihomoServiceConfigurationTrustValidator
         "rule-providers",
     };
 
-    private static readonly string[] GeodataRuleTypes =
-    [
-        "GEOIP",
-        "SRC-GEOIP",
-        "GEOSITE",
-        "IP-ASN",
-        "SRC-IP-ASN",
-    ];
-
     private static readonly HashSet<string> ForbiddenControllerKeys = new(StringComparer.Ordinal)
     {
         "external-controller-cors",
@@ -134,7 +124,12 @@ internal static class MihomoServiceConfigurationTrustValidator
         "ca-file",
         "cert-file",
         "certificate",
+        "client-auth-cert",
         "client-cert",
+        "custom-certifactes",
+        "custom-certificates",
+        "ech-key",
+        "override-expr",
         "client-certificate",
         "client-key",
         "identity-file",
@@ -216,6 +211,11 @@ internal static class MihomoServiceConfigurationTrustValidator
         RejectKnownLocalSystemSurfaces(root);
 
         Dictionary<string, YamlNode> rootItems = ReadUniqueMapping(root, "root mapping");
+        if (rootItems.TryGetValue("tls", out YamlNode? tls) && tls is YamlMappingNode tlsFields
+            && tlsFields.Children.Keys.OfType<YamlScalarNode>().Any(key => key.Value is "key"))
+        {
+            throw new MihomoServiceConfigurationTrustException("Service TLS key paths are not permitted.");
+        }
         ValidateRootControllerAuthority(rootItems);
         ValidateManagedServiceAuthority(rootItems);
         foreach (string forbiddenKey in ForbiddenExternalUiKeys)
@@ -278,19 +278,17 @@ internal static class MihomoServiceConfigurationTrustValidator
                         $"Provider '{providerName}' must be a mapping.");
                 }
 
-                Dictionary<string, YamlNode> fields = ReadUniqueMapping(
-                    provider,
-                    $"provider '{providerName}'");
+                Dictionary<string, YamlNode> fields = ReadProviderFields(provider);
                 string providerType = ReadRequiredScalar(
                     fields,
                     "type",
                     $"provider '{providerName}'");
                 if (providerType.Equals("inline", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (fields.ContainsKey("path"))
+                    if (fields.ContainsKey("path") || fields.ContainsKey("url"))
                     {
                         throw new MihomoServiceConfigurationTrustException(
-                            $"Inline provider '{providerName}' cannot select a local path.");
+                            $"Inline provider '{providerName}' cannot select a path or URL.");
                     }
 
                     continue;
@@ -300,6 +298,11 @@ internal static class MihomoServiceConfigurationTrustValidator
                 {
                     string url = ReadRequiredScalar(fields, "url", $"provider '{providerName}'");
                     ValidateHttpProviderUrl(providerName, url);
+                    if (sectionKey == "proxy-providers")
+                    {
+                        throw new MihomoServiceConfigurationTrustException(
+                            "Remote proxy providers must be resolved and validated before service activation.");
+                    }
                     if (fields.TryGetValue("path", out YamlNode? httpPathNode))
                     {
                         ValidateProviderRelativePath(
@@ -328,6 +331,47 @@ internal static class MihomoServiceConfigurationTrustValidator
         }
     }
 
+    /// <summary>Decodes a YAML proxy list with the same structural and LocalSystem policy as the main document.</summary>
+    internal static YamlSequenceNode ReadProxyPayload(string document)
+    {
+        YamlMappingNode root = LoadUniqueRoot(document);
+        RejectMergeKeys(root);
+        RejectKnownLocalSystemSurfaces(root);
+        Dictionary<string, YamlNode> fields = ReadUniqueMapping(root, "proxy provider document");
+        if (!fields.TryGetValue("proxies", out YamlNode? node) || node is not YamlSequenceNode proxies
+            || proxies.Children.Count == 0 || proxies.Children.Any(static proxy => proxy is not YamlMappingNode))
+        {
+            throw new MihomoServiceConfigurationTrustException("A proxy provider must contain a nonempty list of proxy mappings.");
+        }
+        return proxies;
+    }
+
+    /// <summary>Provider field names follow the core's structure decoder. Provider names themselves stay case-sensitive.</summary>
+    internal static Dictionary<string, YamlNode> ReadProviderFields(YamlMappingNode provider)
+    {
+        Dictionary<string, YamlNode> fields = new(StringComparer.Ordinal);
+        foreach ((YamlNode key, YamlNode value) in provider.Children)
+        {
+            string name = NormalizeStructureKey(ReadScalar(key, "provider key"));
+            if (!fields.TryAdd(name, value))
+            {
+                throw new MihomoServiceConfigurationTrustException("Provider fields must have unique names after normalization.");
+            }
+        }
+        return fields;
+    }
+
+    /// <summary>Replaces equivalent spellings, including explicitly tagged keys, with a single canonical key.</summary>
+    internal static void SetProviderField(YamlMappingNode provider, string name, YamlNode? value)
+    {
+        foreach (YamlNode key in provider.Children.Keys.Where(key =>
+                     key is YamlScalarNode { Value: { } text } && NormalizeStructureKey(text) == name).ToArray())
+        {
+            provider.Children.Remove(key);
+        }
+        if (value is not null) { provider.Add(new YamlScalarNode(name), value); }
+    }
+
     private static void ValidateHttpProviderUrl(string providerName, string url)
     {
         if (url.Length > 4096
@@ -339,234 +383,6 @@ internal static class MihomoServiceConfigurationTrustValidator
             throw new MihomoServiceConfigurationTrustException(
                 $"HTTP provider '{providerName}' must use an absolute http/https URL without userinfo.");
         }
-    }
-
-    private static void RejectUnstagedGeodataConsumers(
-        IReadOnlyDictionary<string, YamlNode> rootItems)
-    {
-        if (rootItems.TryGetValue("rules", out YamlNode? rulesNode))
-        {
-            RejectGeodataRuleSequence(rulesNode, "'rules' section");
-        }
-
-        if (rootItems.TryGetValue("sub-rules", out YamlNode? subRulesNode)
-            && subRulesNode is YamlMappingNode subRules)
-        {
-            foreach ((string subRuleName, YamlNode subRuleNode) in ReadUniqueMapping(
-                         subRules,
-                         "'sub-rules' section"))
-            {
-                RejectGeodataRuleSequence(
-                    subRuleNode,
-                    $"sub-rule '{subRuleName}'");
-            }
-        }
-
-        if (rootItems.TryGetValue("dns", out YamlNode? dnsNode)
-            && dnsNode is YamlMappingNode dns)
-        {
-            RejectDnsGeodataConsumers(ReadUniqueMapping(dns, "'dns' section"));
-        }
-
-        if (rootItems.TryGetValue("sniffer", out YamlNode? snifferNode)
-            && snifferNode is YamlMappingNode sniffer)
-        {
-            Dictionary<string, YamlNode> fields = ReadUniqueMapping(
-                sniffer,
-                "'sniffer' section");
-            RejectPrefixedScalarSequence(fields, "force-domain", "geosite:");
-            RejectPrefixedScalarSequence(fields, "skip-domain", "geosite:");
-            RejectPrefixedScalarSequence(fields, "skip-src-address", "geoip:");
-            RejectPrefixedScalarSequence(fields, "skip-dst-address", "geoip:");
-        }
-    }
-
-    private static void RejectDnsGeodataConsumers(
-        IReadOnlyDictionary<string, YamlNode> fields)
-    {
-        RejectGeositePolicyKeys(fields, "nameserver-policy");
-        RejectGeositePolicyKeys(fields, "proxy-server-nameserver-policy");
-
-        if (fields.TryGetValue("enhanced-mode", out YamlNode? enhancedModeNode)
-            && enhancedModeNode is YamlScalarNode enhancedMode
-            && enhancedMode.Value?.Equals("fake-ip", StringComparison.OrdinalIgnoreCase) == true
-            && fields.TryGetValue("fake-ip-filter", out YamlNode? fakeIpFilterNode)
-            && fakeIpFilterNode is YamlSequenceNode fakeIpFilter)
-        {
-            foreach (YamlNode item in fakeIpFilter.Children)
-            {
-                if (item is YamlScalarNode { Value: string value }
-                    && (StartsWithGeodataReference(value, "geosite:")
-                        || ContainsGeodataRuleExpression(value)))
-                {
-                    ThrowUnstagedGeodataConsumer("'dns.fake-ip-filter'");
-                }
-            }
-        }
-
-        if (!fields.TryGetValue("fallback", out YamlNode? fallbackNode)
-            || fallbackNode is not YamlSequenceNode { Children.Count: > 0 })
-        {
-            return;
-        }
-
-        if (!fields.TryGetValue("fallback-filter", out YamlNode? fallbackFilterNode))
-        {
-            throw CreateUnstagedGeodataConsumerException(
-                "'dns.fallback' with its default GeoIP filter");
-        }
-
-        YamlMappingNode fallbackFilter = fallbackFilterNode as YamlMappingNode
-            ?? throw CreateUnstagedGeodataConsumerException("'dns.fallback-filter'");
-
-        Dictionary<string, YamlNode> fallbackFields = ReadUniqueMapping(
-            fallbackFilter,
-            "'dns.fallback-filter' section");
-        if (!fallbackFields.TryGetValue("geoip", out YamlNode? geoIpNode)
-            || !IsExplicitFalseScalar(geoIpNode))
-        {
-            ThrowUnstagedGeodataConsumer("'dns.fallback-filter.geoip'");
-        }
-
-        if (fallbackFields.TryGetValue("geosite", out YamlNode? geoSiteNode)
-            && geoSiteNode is YamlSequenceNode { Children.Count: > 0 })
-        {
-            ThrowUnstagedGeodataConsumer("'dns.fallback-filter.geosite'");
-        }
-    }
-
-    private static void RejectGeositePolicyKeys(
-        IReadOnlyDictionary<string, YamlNode> dnsFields,
-        string policyKey)
-    {
-        if (!dnsFields.TryGetValue(policyKey, out YamlNode? policyNode)
-            || policyNode is not YamlMappingNode policy)
-        {
-            return;
-        }
-
-        foreach (YamlNode keyNode in policy.Children.Keys)
-        {
-            if (keyNode is YamlScalarNode { Value: string key }
-                && key.Split(',').Any(segment =>
-                    StartsWithGeodataReference(segment, "geosite:")))
-            {
-                ThrowUnstagedGeodataConsumer($"'dns.{policyKey}'");
-            }
-        }
-    }
-
-    private static void RejectInlineRuleProviderGeodata(
-        string providerName,
-        IReadOnlyDictionary<string, YamlNode> fields)
-    {
-        if (!fields.TryGetValue("behavior", out YamlNode? behaviorNode)
-            || behaviorNode is not YamlScalarNode behavior
-            || !string.Equals(behavior.Value, "classical", StringComparison.OrdinalIgnoreCase)
-            || !fields.TryGetValue("payload", out YamlNode? payloadNode))
-        {
-            return;
-        }
-
-        RejectGeodataRuleSequence(payloadNode, $"rule provider '{providerName}'");
-    }
-
-    private static void RejectGeodataRuleSequence(YamlNode node, string description)
-    {
-        if (node is not YamlSequenceNode sequence)
-        {
-            return;
-        }
-
-        foreach (YamlNode item in sequence.Children)
-        {
-            if (item is YamlScalarNode { Value: string rule }
-                && ContainsGeodataRuleExpression(rule))
-            {
-                ThrowUnstagedGeodataConsumer(description);
-            }
-        }
-    }
-
-    private static void RejectPrefixedScalarSequence(
-        IReadOnlyDictionary<string, YamlNode> fields,
-        string key,
-        string prefix)
-    {
-        if (!fields.TryGetValue(key, out YamlNode? node)
-            || node is not YamlSequenceNode sequence)
-        {
-            return;
-        }
-
-        foreach (YamlNode item in sequence.Children)
-        {
-            if (item is YamlScalarNode { Value: string value }
-                && StartsWithGeodataReference(value, prefix))
-            {
-                ThrowUnstagedGeodataConsumer($"'sniffer.{key}'");
-            }
-        }
-    }
-
-    private static bool StartsWithGeodataReference(string value, string prefix)
-    {
-        return value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool ContainsGeodataRuleExpression(string rule)
-    {
-        int candidateOffset = 0;
-        while (candidateOffset <= rule.Length)
-        {
-            int typeOffset = candidateOffset;
-            while (typeOffset < rule.Length && char.IsWhiteSpace(rule[typeOffset]))
-            {
-                typeOffset++;
-            }
-
-            foreach (string ruleType in GeodataRuleTypes)
-            {
-                if (!rule.AsSpan(typeOffset).StartsWith(ruleType, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                int separatorOffset = typeOffset + ruleType.Length;
-                while (separatorOffset < rule.Length && char.IsWhiteSpace(rule[separatorOffset]))
-                {
-                    separatorOffset++;
-                }
-
-                if (separatorOffset < rule.Length && rule[separatorOffset] == ',')
-                {
-                    return true;
-                }
-            }
-
-            int parenthesisOffset = rule.IndexOf('(', candidateOffset);
-            if (parenthesisOffset < 0)
-            {
-                return false;
-            }
-
-            candidateOffset = parenthesisOffset + 1;
-        }
-
-        return false;
-    }
-
-    [DoesNotReturn]
-    private static void ThrowUnstagedGeodataConsumer(string description)
-    {
-        throw CreateUnstagedGeodataConsumerException(description);
-    }
-
-    private static MihomoServiceConfigurationTrustException
-        CreateUnstagedGeodataConsumerException(string description)
-    {
-        return new MihomoServiceConfigurationTrustException(
-            $"The {description} requires geodata assets that were not staged by the service.");
     }
 
     private static void ValidateRootControllerAuthority(
@@ -907,6 +723,44 @@ internal static class MihomoServiceConfigurationTrustValidator
         }
     }
 
+    /// <summary>Stops expansion at the byte limit, before a large shared scalar can exhaust memory.</summary>
+    internal static string SerializeBounded(YamlMappingNode root, long maximumBytes)
+    {
+        AssignUniqueAnchorNames(root);
+        using BoundedYamlStream buffer = new(maximumBytes);
+        using (StreamWriter writer = new(buffer, new UTF8Encoding(false, true), 4096, leaveOpen: true))
+        {
+            writer.NewLine = "\n";
+            // Assigning anchors to repeated scalars makes some flow mappings unreadable by
+            // YamlDotNet. Keep explicit aliases only and cap the expanded representation.
+            new YamlStream(new YamlDocument(root)).Save(writer, assignAnchors: false);
+        }
+        return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, checked((int)buffer.Length));
+    }
+
+    private sealed class BoundedYamlStream(long maximumBytes) : MemoryStream
+    {
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            RequireCapacity(buffer.Length);
+            base.Write(buffer);
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            RequireCapacity(count);
+            base.Write(buffer, offset, count);
+        }
+
+        private void RequireCapacity(int count)
+        {
+            if (count > maximumBytes - Length)
+            {
+                throw new MihomoServiceConfigurationTrustException("The expanded configuration exceeds the byte limit.");
+            }
+        }
+    }
+
     /// <summary>Gives every anchored node a distinct anchor name before the graph is emitted without anchor assignment.</summary>
     /// <remarks>
     /// YAML lets a later anchor reuse an earlier name, and an alias refers to the latest definition.
@@ -1078,10 +932,17 @@ internal static class MihomoServiceConfigurationTrustValidator
             switch (current)
             {
                 case YamlMappingNode mapping:
-                    bool isSshMapping = mapping.Children.Any(pair =>
-                        pair.Key is YamlScalarNode { Value: "type" }
-                        && pair.Value is YamlScalarNode type
-                        && string.Equals(type.Value, "ssh", StringComparison.OrdinalIgnoreCase));
+                    bool isSshMapping = HasProxyType(mapping, "ssh");
+                    if (HasProxyType(mapping, "easytier"))
+                    {
+                        Dictionary<string, YamlNode> fields = ReadProviderFields(mapping);
+                        if (fields.ContainsKey("listeners") || fields.ContainsKey("mapped-listeners")
+                            || !fields.TryGetValue("no-listener", out YamlNode? disabled)
+                            || disabled is not YamlScalarNode flag || !string.Equals(flag.Value, "true", StringComparison.OrdinalIgnoreCase))
+                        {
+                            throw new MihomoServiceConfigurationTrustException("EasyTier listeners are not permitted for LocalSystem.");
+                        }
+                    }
                     foreach ((YamlNode keyNode, YamlNode valueNode) in mapping.Children)
                     {
                         if (keyNode is YamlScalarNode { Value: string rawKey })
@@ -1146,6 +1007,10 @@ internal static class MihomoServiceConfigurationTrustValidator
             }
         }
     }
+
+    private static bool HasProxyType(YamlMappingNode mapping, string name) =>
+        mapping.Children.Any(pair => pair.Key is YamlScalarNode { Value: { } key } && NormalizeStructureKey(key) == "type"
+            && pair.Value is YamlScalarNode type && string.Equals(type.Value, name, StringComparison.OrdinalIgnoreCase));
 
     private static bool IsExplicitFalseScalar(YamlNode node)
     {

@@ -24,7 +24,7 @@ internal sealed class NamedPipeMihomoServiceIpcClient : IMihomoServiceIpcClient
 
     private readonly string _pipeName;
     private readonly IMihomoServicePipeServerIdentityVerifier _serverIdentityVerifier;
-    private readonly TimeSpan _operationTimeout;
+    private readonly TimeSpan? _operationTimeout;
 
     /// <summary>Initializes a client for one deployment-specific pipe.</summary>
     internal NamedPipeMihomoServiceIpcClient(
@@ -42,7 +42,7 @@ internal sealed class NamedPipeMihomoServiceIpcClient : IMihomoServiceIpcClient
         _pipeName = pipeName;
         _serverIdentityVerifier = serverIdentityVerifier
             ?? throw new ArgumentNullException(nameof(serverIdentityVerifier));
-        _operationTimeout = timeout;
+        _operationTimeout = operationTimeout;
     }
 
     /// <inheritdoc />
@@ -62,7 +62,10 @@ internal sealed class NamedPipeMihomoServiceIpcClient : IMihomoServiceIpcClient
         cancellationToken.ThrowIfCancellationRequested();
         using CancellationTokenSource timeout =
             CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(_operationTimeout);
+        bool lifecycle = request.Command is MihomoServiceIpcCommand.Start or MihomoServiceIpcCommand.Reload or MihomoServiceIpcCommand.Stop;
+        timeout.CancelAfter(_operationTimeout ?? (lifecycle
+            ? MihomoServiceIpcProtocol.LifecycleTimeout + DefaultOperationTimeout
+            : DefaultOperationTimeout));
         try
         {
             // CurrentUserOnly cannot be used here: the Windows service runs as

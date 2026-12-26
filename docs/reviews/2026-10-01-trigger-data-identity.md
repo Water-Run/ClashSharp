@@ -13,7 +13,7 @@
 - 最终 Release/x64 全解决方案构建成功，0 警告、0 错误，耗时 16.94 秒；格式及差异检查通过。
 - 最终构建使用 `--no-build --no-restore` 全量运行：3853 项，3852 通过，1 失败，0 跳过，约 2 分 53 秒。唯一失败仍是 `SettingsAuthorityArchitectureTests.ProductionApp_DoesNotActivateEnvelopeBesideLocalSettingsAuthority`，整体迁移门禁保持有效。
 - 新增 12 项回归，覆盖真实目录替换后的相同数字版本、旧草稿和行对象、四种列表修改、过期删除确认、无偏好变化时的目录通知、观察者失败、保存期间的刷新等待和取消。初轮定向检查的事件白名单已补入实际绑定的 `OnUnloaded`，普通辅助方法仍不得使用 `async void`。
-- 同一批 12 项在蓝色服务器 `WIN-07OBU2PV8C6` 全部通过，0 跳过。仓库及视图模型为实际代码，原生效果使用替身；本轮没有执行实际桌面渲染验收，也未在本机运行产品或修改其设置。
+- 同一批 12 项在蓝色服务器 `VALIDATION-SRV` 全部通过，0 跳过。仓库及视图模型为实际代码，原生效果使用替身；本轮没有执行实际桌面渲染验收，也未在本机运行产品或修改其设置。
 - 服务器前后已有服务仍为 PID 29180、会话 0。16 个源文件无哈希漂移，5 个关键程序集在本地、冻结记录和服务器上哈希一致。
 
 证据目录为 `artifacts/verification/trigger-data-identity-20261001`，最终结果使用 `main.trx`、`server-results/trigger-identity.trx`、`test-checks.json`、`new-regressions.json` 和 `format-checks.json`。测试包 SHA-256：`E11ACA01944213EE4E3F428F39903D27492659AA5A38C6FF5B11ACBEEF0578E9`。

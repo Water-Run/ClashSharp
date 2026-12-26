@@ -54,7 +54,7 @@ When the core starts, Clash# generates a separate runtime configuration from the
 | `log-level` | Always `info`. |
 | `tun` | Written only when transparent proxy is on. |
 
-If transparent proxy is on and the profile does not specify DNS, Clash# adds `fake-ip` mode and default upstream servers. Anything the profile does specify is kept.
+Transparent proxy fills in missing DNS settings with defaults, including `fake-ip` mode and upstream resolvers. It removes the separate `dns.listen` socket. In system proxy mode the DNS listener binds to loopback only. These adjustments apply to the running configuration.
 
 ## Recovery you do not have to think about
 

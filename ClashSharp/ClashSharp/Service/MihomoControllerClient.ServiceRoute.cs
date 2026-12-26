@@ -12,12 +12,16 @@ public sealed partial class MihomoControllerClient
 {
     /// <summary>Reports a confirmed active owner or confirmed idle state without contacting a controller.</summary>
     /// <remarks>Unknown ownership, failed service observation and conflicting owners remain failures.</remarks>
-    internal async Task<bool> IsRuntimeActiveAsync(CancellationToken cancellationToken)
+    internal async Task<bool> IsRuntimeActiveAsync(CancellationToken cancellationToken) =>
+        (await GetProbeRouteAsync(cancellationToken).ConfigureAwait(false)).Active;
+
+    /// <summary>Observes ownership once so the batch can respect the service's single command pipe.</summary>
+    internal async Task<(bool Active, bool ViaService)> GetProbeRouteAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ControllerRoute route = await ResolveRouteAsync(cancellationToken, allowInactive: true).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        return !route.IsInactive;
+        return (!route.IsInactive, route.ServiceBinding is not null);
     }
 
     /// <summary>Resolves exactly one controller owner and fails closed on ambiguity.</summary>

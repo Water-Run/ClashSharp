@@ -19,8 +19,8 @@ internal static class InstallerTestData
     internal const string CertificateHash = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
     internal const string DependencyHash = "1111111111111111111111111111111111111111111111111111111111111111";
     internal const string PackageName = "67dc1dc3-13fd-46c5-84f4-2932d94b566f";
-    internal const string PackagePublisher = "CN=linzh";
-    internal const string PackagePublisherId = "vj7sjtzkt239a";
+    internal const string PackagePublisher = "CN=ClashSharp Fixture";
+    internal const string PackagePublisherId = "9sr9ef7vggkxc";
     internal const string DependencyName = "Microsoft.WindowsAppRuntime.1.8";
     internal const string DependencyPublisher =
         "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US";

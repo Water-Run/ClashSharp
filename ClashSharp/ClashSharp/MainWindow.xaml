@@ -128,7 +128,7 @@
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>
 
-            <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
+            <Grid RowDefinitions="Auto,Auto,Auto,*">
                 <InfoBar
                     Margin="24,12,24,0"
                     IsOpen="{Binding IsExitFailureVisible, Mode=TwoWay}"
@@ -148,15 +148,7 @@
                          IsOpen="{Binding IsInstallationPinUnavailableVisible, Mode=TwoWay}"
                          Visibility="{Binding IsInstallationPinUnavailableVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
                          Title="{Binding InstallationPinTitleText}" Message="{Binding InstallationPinUnavailableText}" />
-                <InfoBar Grid.Row="3" Margin="24,12,24,0" IsClosable="True" Severity="Informational"
-                         IsOpen="{Binding IsLanPortalVisible, Mode=TwoWay}"
-                         Visibility="{Binding IsLanPortalVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
-                         Title="{Binding LanPortalTitle}" Message="{Binding LanPortalDescription}">
-                    <InfoBar.ActionButton>
-                        <HyperlinkButton Content="{Binding LanPortalAction}" NavigateUri="{Binding LanPortal}" />
-                    </InfoBar.ActionButton>
-                </InfoBar>
-                <Frame x:Name="ContentFrame" Grid.Row="4" />
+                <Frame x:Name="ContentFrame" Grid.Row="3" />
             </Grid>
         </NavigationView>
 

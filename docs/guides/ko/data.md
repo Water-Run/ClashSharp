@@ -18,7 +18,7 @@
 
 백업에 구독 주소와 인증 정보가 들어 있을 수 있으므로 안전하게 보관하세요. Clash#는 가져오기 확인을 요청하기 전에 파일 구조를 검사합니다. 시작할 때 실행 구성을 확인할 수 없다면 먼저 데이터를 백업하고 기존 데이터를 보존한 채 다시 시작하는 옵션을 선택하세요. 기존 폴더는 별도로 옮겨지고 기본 설정을 담은 새 폴더가 만들어집니다.
 
-가져오면 해당하는 설정과 파일을 덮어쓰므로 먼저 현재 상태를 내보내 두는 것이 좋다. 백업에는 트리거, 통계, MCP 서버의 스위치·권한·토큰이 들어 있지 않으므로 컴퓨터를 바꾼 뒤에는 다시 설정해야 한다.
+먼저 현재 상태를 내보낸다. 설정만 가져오면 기존 구독과 프로필이 유지된다. 프록시 구성을 포함한 백업을 가져오면 구독, 프로필, 기록 전체가 교체되며 백업 이후 추가한 항목은 남지 않는다. 백업에는 트리거, 통계, MCP 서버의 스위치·권한·토큰이 포함되지 않는다.
 
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/ko/statistics.night.webp"><img src="../../assets/screenshots/ko/statistics.png" width="49%" alt="통계"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/ko/settings-data.night.webp"><img src="../../assets/screenshots/ko/settings-data.png" width="49%" alt="데이터 설정"></picture>

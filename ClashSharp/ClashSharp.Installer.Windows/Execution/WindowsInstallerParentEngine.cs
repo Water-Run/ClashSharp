@@ -217,6 +217,18 @@ public sealed class WindowsInstallerParentEngine : IInstallerRuntimeBackend, IIn
             cancellationToken.ThrowIfCancellationRequested();
             using IDisposable applicationLease = _applicationLock.Acquire(_targetSid, cancellationToken)
                 ?? throw new InstallerProtocolException("installer.application_lock.lease_missing");
+            if (_preferences is not null)
+            {
+                var request = new InstallerRequest(InstallerOperation.Uninstall, _targetSid, false,
+                    _manifest.ExpectedPackageVersion, _manifest.InstallerPayloadSha256);
+                InstallerRuntimeInspection inspection = await _inspector.InspectAsync(request, cancellationToken).ConfigureAwait(false);
+                ValidateInspection(inspection);
+                if (inspection.Environment.IsApplicationRunning)
+                {
+                    return new(InstallerExecutionOutcome.Blocked, "installer.application_running", null, false);
+                }
+                if (await PrepareNetworkRemovalAsync(inspection, cancellationToken).ConfigureAwait(false) is { } blocked) { return blocked; }
+            }
             WindowsInstallerPreferencesPlan? preferences = _preferences?.Prepare(InstallerOperation.Uninstall, null, null);
             InstallerExecutionResult result = await retired.UninstallRetiredAccountAsync(progress, cancellationToken).ConfigureAwait(false);
             if (result.Outcome == InstallerExecutionOutcome.Succeeded && _preferences is not null && preferences is not null)
@@ -419,18 +431,10 @@ public sealed class WindowsInstallerParentEngine : IInstallerRuntimeBackend, IIn
                 {
                     return new(InstallerExecutionOutcome.Blocked, "installer.application_running", null, false);
                 }
-                if (operation == InstallerOperation.Uninstall && inspection.Environment is { IsSupported: true, InstalledPackageVersion: not null })
+                if (operation == InstallerOperation.Uninstall
+                    && await PrepareNetworkRemovalAsync(inspection, cancellationToken).ConfigureAwait(false) is { } blocked)
                 {
-                    try
-                    {
-                        await _preferences.RestoreNetworkBeforeRemovalAsync(cancellationToken).ConfigureAwait(false);
-                    }
-                    catch (Exception failure) when (!InstallerExceptionPolicy.IsProcessFatal(failure)
-                        && !cancellationToken.IsCancellationRequested)
-                    {
-                        return new(InstallerExecutionOutcome.Blocked, "installer.preferences.network_restore_unconfirmed",
-                            null, inspection.DurableTransaction is not null);
-                    }
+                    return blocked;
                 }
                 preferencePlan = _preferences.Prepare(operation, selected, inspection.DurableTransaction?.Journal);
                 // An interrupted uninstall must finish with the original user's choice.
@@ -557,6 +561,22 @@ public sealed class WindowsInstallerParentEngine : IInstallerRuntimeBackend, IIn
         lock (_lifetimeSync)
         {
             _active = false;
+        }
+    }
+
+    /// <summary>Runs under the application lease before either removal session can erase the current user's LocalState.</summary>
+    private async Task<InstallerExecutionResult?> PrepareNetworkRemovalAsync(InstallerRuntimeInspection inspection, CancellationToken cancellationToken)
+    {
+        if (_preferences is null || inspection.Environment is not { IsSupported: true, InstalledPackageVersion: not null }) { return null; }
+        try
+        {
+            await _preferences.RestoreNetworkBeforeRemovalAsync(cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception failure) when (!InstallerExceptionPolicy.IsProcessFatal(failure) && !cancellationToken.IsCancellationRequested)
+        {
+            return new(InstallerExecutionOutcome.Blocked, "installer.preferences.network_restore_unconfirmed",
+                null, inspection.DurableTransaction is not null);
         }
     }
 

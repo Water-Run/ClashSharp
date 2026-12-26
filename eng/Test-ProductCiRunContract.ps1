@@ -98,10 +98,17 @@ Assert-Rejected { param($f) $f.Artifacts.artifacts[1].id = $f.Artifacts.artifact
 $workflowPath = Join-Path (Split-Path -Parent (Split-Path -Parent $ModulePath)) '.github/workflows/ci.yml'
 $yaml = Get-Content -LiteralPath $workflowPath -Raw
 foreach ($entry in (Get-ClashSharpRequiredProductCiSteps).GetEnumerator()) {
-    Assert-Condition ($yaml.Contains('name: ' + $entry.Key)) 'Required job missing from workflow.'
+    $job = [regex]::Match($yaml, '(?ms)^    name: ' + [regex]::Escape($entry.Key) + '\r?\n(?<body>.*?)(?=^  [a-z-]+:\r?$|\z)')
+    Assert-Condition $job.Success ('Required job missing from workflow: ' + $entry.Key)
+    $jobBody = $job.Groups['body'].Value
+    $steps = @([regex]::Matches($jobBody, '(?m)^      - name: ([^\r\n]+)') |
+        ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -cne 'Explain review-only CI' })
+    Assert-Condition ($steps.Count -eq $entry.Value.Count) ('CI step inventory drifted: ' + $entry.Key)
     foreach ($step in $entry.Value) {
-        Assert-Condition ($yaml.Contains('- name: ' + $step)) ('Required step missing from workflow: ' + $step)
+        Assert-Condition (@($steps | Where-Object { $_ -ceq $step }).Count -eq 1) ('Required step missing or repeated in job: ' + $step)
     }
+    Assert-Condition ($jobBody -cmatch '(?m)^    timeout-minutes: [1-9][0-9]?\r?$') 'Product jobs require a bounded timeout.'
+    Assert-Condition ($jobBody.Contains('persist-credentials: false')) 'Checkout must not retain credentials.'
 }
 # A caller cannot weaken the next invocation by editing a previously returned policy.
 $mutable = Get-ClashSharpRequiredProductCiSteps

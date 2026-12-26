@@ -12,7 +12,9 @@ public static class MihomoUserFilePolicy
         string normalized = relativePath.Replace('\\', '/');
         string[] parts = normalized.Split('/');
         if (parts.Any(part => part.Length == 0 || part is "." or ".." || part.Contains(':'))
-            || parts[0].Equals("runtime-generations", StringComparison.OrdinalIgnoreCase))
+            || parts[0].Equals("runtime-generations", StringComparison.OrdinalIgnoreCase)
+            || parts.Length > 1 && parts[0].Equals("history", StringComparison.OrdinalIgnoreCase)
+                && parts[1].Equals(".pending", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }

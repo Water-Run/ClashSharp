@@ -12,6 +12,8 @@ internal static class ReparseSafeFile
     private const uint CreateNew = 1;
     private const uint OpenExisting = 3;
     private const uint OpenAlways = 4;
+    // SECURITY_ANONYMOUS is zero. Explicit SQOS prevents a named endpoint impersonating this caller.
+    private const uint SecuritySqosPresent = 0x00100000;
     private const uint FileAttributeNormal = 0x00000080;
     private const uint FileFlagOpenReparsePoint = 0x00200000;
     private const uint FileFlagBackupSemantics = 0x02000000;
@@ -38,7 +40,7 @@ internal static class ReparseSafeFile
     {
         if (!OperatingSystem.IsWindows()) { throw new PlatformNotSupportedException("Pinned directory cleanup requires Windows."); }
         SafeFileHandle handle = CreateFile(path, GenericRead, (uint)FileShare.Read, 0, OpenExisting,
-            FileFlagBackupSemantics | FileFlagOpenReparsePoint, 0);
+            FileFlagBackupSemantics | FileFlagOpenReparsePoint | SecuritySqosPresent, 0);
         if (handle.IsInvalid)
         {
             int error = Marshal.GetLastPInvokeError();
@@ -72,12 +74,12 @@ internal static class ReparseSafeFile
 
     /// <summary>Opens a directory itself, never a link target, and keeps it from being renamed or deleted while open.</summary>
     /// <param name="path">Directory to pin.</param>
-    /// <returns>A handle that shares reading and writing but not deletion; the caller validates and disposes it.</returns>
+    /// <returns>A read-shared handle. The caller validates and disposes it.</returns>
     internal static SafeFileHandle OpenDirectoryPinned(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        SafeFileHandle handle = CreateFile(path, GenericRead, (uint)FileShare.ReadWrite, 0, OpenExisting,
-            FileFlagBackupSemantics | FileFlagOpenReparsePoint, 0);
+        SafeFileHandle handle = CreateFile(path, GenericRead, (uint)FileShare.Read, 0, OpenExisting,
+            FileFlagBackupSemantics | FileFlagOpenReparsePoint | SecuritySqosPresent, 0);
         if (handle.IsInvalid)
         {
             int error = Marshal.GetLastPInvokeError();
@@ -197,7 +199,7 @@ internal static class ReparseSafeFile
             FileAccess.ReadWrite => GenericRead | GenericWrite,
             _ => throw new ArgumentOutOfRangeException(nameof(access), access, null),
         };
-        uint flags = FileAttributeNormal | FileFlagOpenReparsePoint;
+        uint flags = FileAttributeNormal | FileFlagOpenReparsePoint | SecuritySqosPresent;
         if ((options & FileOptions.RandomAccess) != 0)
         {
             flags |= FileFlagRandomAccess;

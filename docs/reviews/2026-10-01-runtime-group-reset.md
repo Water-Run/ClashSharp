@@ -15,7 +15,7 @@
 - 最终 Release/x64 全解决方案构建成功，0 警告、0 错误，耗时 15.47 秒。格式和差异检查通过。
 - 以该构建执行 `dotnet test --no-build --no-restore`：3789 项，3788 通过，1 失败，0 跳过，约 2 分 29 秒。唯一失败仍是 `SettingsAuthorityArchitectureTests.ProductionApp_DoesNotActivateEnvelopeBesideLocalSettingsAuthority`。这个整体迁移门禁未删除、跳过或弱化。
 - 新增 24 项回归：覆盖三个分组和 TUN 能力边界、默认值未变但实际状态漂移、多个失败参与者、取消和数据目录排空、跨目录及过期尝试拒绝、无关失败意图保留，以及生产视图模型的字段、重试和重启提示。三个案例使用真实运行时装配、实际设置仓库和采样/启动/网络参与者，验证目录身份不变且旧设置字典不被写入。
-- 同一批 24 项在蓝色服务器 `WIN-07OBU2PV8C6` 全部通过。这里的系统效果边界使用替身，不是实际 GUI、TUN、系统代理和安装器验收。本轮未在开发机启动产品或安装器、未修改本机产品或系统设置。
+- 同一批 24 项在蓝色服务器 `VALIDATION-SRV` 全部通过。这里的系统效果边界使用替身，不是实际 GUI、TUN、系统代理和安装器验收。本轮未在开发机启动产品或安装器、未修改本机产品或系统设置。
 - 服务器前后现有 `clashsharp.mihomoservice` 仍为 PID 29180、会话 0。25 个源文件/项目/XAML 文件无哈希漂移；5 个关键程序集的本地、冻结记录与服务器哈希一致。
 
 最终证据位于 `artifacts/verification/runtime-group-reset-20261001`，以 `main.trx`、`server-results/runtime-group.trx`、`test-checks.json`、`new-regressions.json` 和 `format-checks.json` 为准。初始编译及定向测试失败记录保留用于追溯。最终测试包 SHA-256 为 `6259C5DC789FC99C85F63C6CAEF6269ABC95C5DC642B0BDFCC1750AEF88E5A83`；服务器证据位于 `C:\ClashSharpValidation\runtime-group-reset-20261001\results`。

@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using ClashSharp.ApplicationModel.Diagnostics;
 using ClashSharp.Model;
 
 namespace ClashSharp.Service;
@@ -13,8 +14,8 @@ namespace ClashSharp.Service;
 /// <summary>Persists measured proxy node health.</summary>
 internal interface IProxyLatencyStorage
 {
-    /// <summary>Upserts node health for a measured node.</summary>
-    void UpsertNodeHealth(string name, string regionCode, int? latencyMilliseconds);
+    /// <summary>Commits a completed batch to the profile that was measured.</summary>
+    void StoreNodeHealth(string profileId, IReadOnlyList<ProxyNode> nodes, CancellationToken cancellationToken);
 }
 
 /// <summary>Measures one TCP endpoint latency.</summary>
@@ -73,14 +74,36 @@ public sealed partial class ProxyLatencyService
     /// <param name="cancellationToken">Cancels remaining latency tests.</param>
     /// <returns>Node rows with updated latency values.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="nodes"/> is null.</exception>
-    public async Task<IReadOnlyList<ProxyNode>> TestNodesAsync(IReadOnlyList<ProxyNode> nodes, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<ProxyNode>> TestNodesAsync(IReadOnlyList<ProxyNode> nodes, CancellationToken cancellationToken) =>
+        TestNodesAsync(nodes, null, cancellationToken);
+
+    internal async Task<IReadOnlyList<ProxyNode>> TestNodesAsync(IReadOnlyList<ProxyNode> nodes,
+        ProxyLatencyProgress? progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(nodes);
 
         cancellationToken.ThrowIfCancellationRequested();
         string profile = _getProfileId();
-        bool route = _controller is not null && await _controller.IsRuntimeActiveAsync(cancellationToken).ConfigureAwait(false);
+        (bool route, bool viaService) = _controller is null
+            ? (false, false)
+            : await _controller.GetProbeRouteAsync(cancellationToken).ConfigureAwait(false);
+        if (route && nodes.Any(node => node.Protocol.StartsWith("PROVIDER/", StringComparison.Ordinal)))
+        {
+            // The dashboard may start with just the catalog. Do not probe a provider's
+            // subscription endpoint or count it as a measured node if the core has members.
+            try
+            {
+                var providers = await _controller!.GetProxyProvidersAsync(cancellationToken).ConfigureAwait(false);
+                nodes = ProxyNode.ExpandProviderMembers(nodes, providers);
+            }
+            catch (Exception failure) when (IsProbeFailure(failure, cancellationToken))
+            {
+                // A failed provider read leaves those entries unavailable. Other nodes still run.
+            }
+        }
+
         ProxyNode[] results = [.. nodes];
+        progress?.Begin(results.Length);
         // For a LAN gateway each username can select a different upstream. Only a TCP
         // reachability check can share a result across distinct names on the same endpoint.
         var batches = Enumerable.Range(0, results.Length).GroupBy(i =>
@@ -89,7 +112,7 @@ public sealed partial class ProxyLatencyService
             return (Name: route || node.ServerPort is null ? node.Name : string.Empty, Provider: route ? node.ProviderName : null, node.ServerHost, node.ServerPort,
                 Direct: string.Equals(node.Protocol, "DIRECT", StringComparison.OrdinalIgnoreCase));
         });
-        ParallelOptions options = new() { MaxDegreeOfParallelism = 6, CancellationToken = cancellationToken };
+        ParallelOptions options = new() { MaxDegreeOfParallelism = viaService ? 1 : 6, CancellationToken = cancellationToken };
         await Parallel.ForEachAsync(batches, options, async (batch, token) =>
         {
             ProxyNode first = results[batch.First()];
@@ -106,18 +129,18 @@ public sealed partial class ProxyLatencyService
                     IsRouteLatency = viaNode,
                 };
             }
+            progress?.CompleteRows(batch.Count());
         }).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         Dictionary<MeasurementKey, ProxyNode> measurements = new();
         foreach (ProxyNode node in results)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (profile != _getProfileId()) { throw new InvalidOperationException("Profile changed during measurement."); }
-            string identity = node.ProviderName is null ? node.Name : $"{node.ProviderName} / {node.Name}";
-            _storage.UpsertNodeHealth(identity, node.Region.RegionCode, node.LatencyMilliseconds);
             measurements[MeasurementKey.For(profile, node)] = node;
         }
 
+        if (profile != _getProfileId()) { throw new InvalidOperationException("Profile changed during measurement."); }
+        _storage.StoreNodeHealth(profile, results, cancellationToken);
         Volatile.Write(ref _latestMeasurements, measurements);
         return results;
     }
@@ -125,12 +148,16 @@ public sealed partial class ProxyLatencyService
     private async Task<int?> TestRouteAsync(ProxyNode node, CancellationToken token)
     {
         try { return await _controller!.ProbeDelayAsync(node.Name, node.ProviderName, token).ConfigureAwait(false); }
-        catch (Exception failure) when (!token.IsCancellationRequested && failure is HttpRequestException
-            or IOException or InvalidDataException or InvalidOperationException or JsonException or OperationCanceledException or ArgumentException)
+        catch (Exception failure) when (IsProbeFailure(failure, token))
         {
             return null;
         }
     }
+
+    private static bool IsProbeFailure(Exception failure, CancellationToken token) =>
+        !token.IsCancellationRequested && !ExceptionGraphClassifier.IsProcessFatal(failure)
+        && failure is HttpRequestException or TimeoutException or IOException or InvalidDataException
+            or InvalidOperationException or JsonException or OperationCanceledException or ArgumentException;
 
     /// <summary>Tests one proxy node TCP endpoint.</summary>
     /// <param name="node">Node to test.</param>

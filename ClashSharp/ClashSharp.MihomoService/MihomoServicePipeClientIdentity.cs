@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using Microsoft.Win32.SafeHandles;
 
 namespace ClashSharp.MihomoService;
@@ -8,16 +9,8 @@ namespace ClashSharp.MihomoService;
 /// <summary>Identifies the process at the client end of a connected service pipe.</summary>
 internal interface IMihomoServicePipeClientIdentity
 {
-    /// <summary>Reads the package family of the connected client process.</summary>
-    /// <param name="pipe">A connected server pipe.</param>
-    /// <returns>The client's package family name, or null when it runs without package identity or cannot be inspected.</returns>
-    /// <exception cref="IOException">The client process identifier could not be read from the pipe.</exception>
-    string? ReadPackageFamilyName(NamedPipeServerStream pipe);
-
-    /// <summary>Reports whether the connected client process runs with an elevated administrator token.</summary>
-    /// <param name="pipe">A connected server pipe.</param>
-    /// <returns>True only when the client's token is elevated; false when it is not or cannot be inspected.</returns>
-    bool IsElevated(NamedPipeServerStream pipe) => false;
+    /// <summary>Checks package and administrator status against a single pinned client process.</summary>
+    (string? Family, bool ElevatedAdministrator) ReadIdentity(NamedPipeServerStream pipe);
 }
 
 /// <summary>Rejects a pipe client that is not a process of the installed Clash# package.</summary>
@@ -37,6 +30,7 @@ internal sealed class MihomoServicePipeClientRejectedException : UnauthorizedAcc
 internal sealed class WindowsMihomoServicePipeClientIdentity : IMihomoServicePipeClientIdentity
 {
     private const uint ProcessQueryLimitedInformation = 0x00001000;
+    private const uint TokenDuplicate = 0x0002;
     private const uint TokenQuery = 0x0008;
     private const int TokenElevationClass = 20;
     private const int ErrorSuccess = 0;
@@ -50,7 +44,7 @@ internal sealed class WindowsMihomoServicePipeClientIdentity : IMihomoServicePip
     }
 
     /// <inheritdoc />
-    public string? ReadPackageFamilyName(NamedPipeServerStream pipe)
+    public (string? Family, bool ElevatedAdministrator) ReadIdentity(NamedPipeServerStream pipe)
     {
         ArgumentNullException.ThrowIfNull(pipe);
         if (!GetNamedPipeClientProcessIdNative(pipe.SafePipeHandle, out uint processId) || processId == 0)
@@ -61,11 +55,12 @@ internal sealed class WindowsMihomoServicePipeClientIdentity : IMihomoServicePip
         }
 
         using SafeProcessHandle process = OpenProcessNative(ProcessQueryLimitedInformation, false, processId);
-        if (process.IsInvalid)
-        {
-            return null;
-        }
+        if (process.IsInvalid) { return (null, false); }
+        return (ReadPackageFamilyName(process), IsElevatedAdministrator(process));
+    }
 
+    private static string? ReadPackageFamilyName(SafeProcessHandle process)
+    {
         uint length = 0;
         int result = GetPackageFamilyNameNative(process, ref length, null);
         if (result == AppModelErrorNoPackage || result != ErrorInsufficientBuffer || length is 0 or > 256)
@@ -78,25 +73,24 @@ internal sealed class WindowsMihomoServicePipeClientIdentity : IMihomoServicePip
         return result == ErrorSuccess && length > 0 ? new string(buffer, 0, (int)length - 1) : null;
     }
 
-    /// <inheritdoc />
-    public bool IsElevated(NamedPipeServerStream pipe)
+    private static bool IsElevatedAdministrator(SafeProcessHandle process)
     {
-        ArgumentNullException.ThrowIfNull(pipe);
-        if (!GetNamedPipeClientProcessIdNative(pipe.SafePipeHandle, out uint processId) || processId == 0)
-        {
-            return false;
-        }
-
-        using SafeProcessHandle process = OpenProcessNative(ProcessQueryLimitedInformation, false, processId);
-        if (process.IsInvalid || !OpenProcessTokenNative(process, TokenQuery, out SafeAccessTokenHandle token))
+        if (!OpenProcessTokenNative(process, TokenQuery | TokenDuplicate, out SafeAccessTokenHandle token))
         {
             return false;
         }
 
         using (token)
         {
-            return GetTokenInformationNative(token, TokenElevationClass, out int elevated, sizeof(int), out _)
-                && elevated != 0;
+            if (!GetTokenInformationNative(token, TokenElevationClass, out int elevated, sizeof(int), out _) || elevated == 0)
+            {
+                return false;
+            }
+
+            // WindowsPrincipal checks enabled group membership rather than accepting a deny-only SID.
+            // WindowsIdentity duplicates the handle within this scope. Never impersonate the client.
+            using WindowsIdentity identity = new(token.DangerousGetHandle());
+            return identity.IsSystem || new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
         }
     }
 

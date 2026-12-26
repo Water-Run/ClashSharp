@@ -13,7 +13,7 @@
 
 ## 测试服务器最终状态
 
-服务器为用户指定的 `Administrator@192.168.10.104:26222`，Server 2025 Desktop 26100。测试账户仍为 `CshAT260922`，同一 SID，交互会话 7，1600×1000、96 DPI。
+服务器为用户指定的 `tester@validation.example.invalid`，Server 2025 Desktop 26100。测试账户仍为 `ValidationUser`，同一 SID，交互会话 7，1600×1000、96 DPI。
 
 当前安装 `1.0.0.0`，应用程序集 SHA-256 为 `C70C54B5D942257182623238529DE5C0D2271EB581A03553B914A5C440C74C75`。应用、内核、看门狗及 Installer 均已退出；`ClashSharpMihomo` 为 Auto/Running，最后观察 PID `10836`。公共事务不存在，私有完成记录为 `CandidateClearReady` 第 3 代。PID 只是检查点观察值，恢复时重新查询。
 

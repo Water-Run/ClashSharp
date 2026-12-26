@@ -27,7 +27,7 @@ When Clash# exits abnormally, the recovery process immediately restores the syst
 <summary><b>Transparent proxy does not start with my subscription</b></summary>
 <br />
 
-The transparent-proxy service runs the core with its own GeoData files and a fixed set of safe options, so it never takes download addresses, extra listening ports or credentials from a profile. Clash# leaves out the harmless GeoData download address (`geox-url`) automatically and tells you, with a support code, if a profile sets something that cannot be hosted, such as a DNS listener or an extra port. Remove that entry, or turn off transparent proxy to use the system proxy instead.
+Transparent proxy uses the bundled GeoData. Clash# ignores `geox-url` and removes `dns.listen` from the running configuration. You can leave the subscription intact. If activation still fails, check for local key files, additional listeners or [unsupported proxy lists](./subscriptions.md). You can switch to the system proxy while troubleshooting.
 </details>
 
 <details>
@@ -55,7 +55,7 @@ Look at the tray icon first. Purple means that transparent proxy is running and 
 <summary><b>Latency looks fine, but web pages do not open</b></summary>
 <br />
 
-A latency test only confirms that the node's server can be reached. It does not visit websites through the proxy. The server can be reachable while the account has expired, the data has run out or the exit is restricted. Check site by site with the connection test on Master Control, then compare with another node.
+A good result confirms one check. With the core stopped, it confirms a TCP connection to the server. With the core running, it confirms access to the test URL through that node. A website may follow another rule or restrict the exit IP. Run the connection test on Master Control and check the actual route under Connections.
 </details>
 
 <details>

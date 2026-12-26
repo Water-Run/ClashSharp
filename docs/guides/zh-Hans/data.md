@@ -18,7 +18,7 @@
 
 备份可能包含订阅地址和凭据，请妥善保管。程序会在确认导入前检查文件结构。若启动时无法核实运行配置，请先备份现有数据，再选择“保留现有数据并重新开始”。原目录会被移到一旁，新目录使用默认设置。
 
-导入会覆盖对应的设置与文件，建议先导出一份当前状态。备份不包含触发器任务、统计数据，以及 MCP 服务器的开关、授权与令牌，更换计算机后需要重新设置。
+导入前请先导出当前状态。仅导入设置会保留现有订阅和配置。导入含代理配置的备份会整体替换订阅、配置和历史，备份之后新增的内容不会合并。备份不包含触发器、统计数据，以及 MCP 服务器的开关、授权与令牌。
 
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hans/statistics.night.webp"><img src="../../assets/screenshots/zh-Hans/statistics.png" width="49%" alt="统计数据"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hans/settings-data.night.webp"><img src="../../assets/screenshots/zh-Hans/settings-data.png" width="49%" alt="数据设置"></picture>

@@ -95,6 +95,9 @@ internal static class RuntimeDataServices
 
         public void UpsertNodeHealth(string nodeName, string regionCode, int? latencyMilliseconds) => RequireOwner().Logs.UpsertNodeHealth(nodeName, regionCode, latencyMilliseconds);
 
+        public void StoreNodeHealth(string profileId, IReadOnlyList<ProxyNode> nodes, CancellationToken cancellationToken) =>
+            RequireOwner().Logs.StoreNodeHealth(profileId, nodes, cancellationToken);
+
         public int? GetNodeLatencyMilliseconds(string nodeName) => RequireOwner().Logs.GetNodeLatencyMilliseconds(nodeName);
 
         public void EnsureRuleHitRows(IEnumerable<RulePreview> rules) => RequireOwner().Logs.EnsureRuleHitRows(rules);

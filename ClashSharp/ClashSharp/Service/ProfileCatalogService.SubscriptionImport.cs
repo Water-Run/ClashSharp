@@ -328,8 +328,7 @@ public sealed partial class ProfileCatalogService
         ArgumentNullException.ThrowIfNull(request);
 
         HttpResponseMessage response = await _subscriptionTransport.SendAsync(request.Method, request.RequestUri!, cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode is not (HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented or HttpStatusCode.Forbidden)
-            || LanSubscription.IsTemporary(request.RequestUri!))
+        if (response.StatusCode is not (HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented or HttpStatusCode.Forbidden))
         {
             return response;
         }

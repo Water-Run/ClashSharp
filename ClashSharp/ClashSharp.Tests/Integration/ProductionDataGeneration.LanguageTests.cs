@@ -41,7 +41,7 @@ public sealed partial class ProductionDataGenerationTests
             supportedLanguages: UiService.LocalizationService.GetSupportedLanguages().ToArray(),
             isDisplayLanguageRestartPending: language => language != localization.CurrentLanguage);
         page.Load();
-        using var binding = UiComposition.MainWindowComposition.CreateStartupShell(settings, localization)
+        using var binding = UiComposition.MainWindowComposition.CreateStartupShell(settings, localization, static () => throw new InvalidOperationException())
             .BindCurrentPageLocalization(() => page);
         using UiView.MainWindowViewModel shell = new(new UiAdapter.ShellLocalizationAdapter(localization));
         string navigation = shell.SettingsText;

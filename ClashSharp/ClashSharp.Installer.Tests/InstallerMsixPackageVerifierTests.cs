@@ -15,7 +15,7 @@ public sealed class InstallerMsixPackageVerifierTests
         <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
                  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10">
           <Identity Name="67dc1dc3-13fd-46c5-84f4-2932d94b566f"
-                    Publisher="CN=linzh"
+                    Publisher="CN=ClashSharp Fixture"
                     Version="1.2.3.4"
                     ProcessorArchitecture="x64" />
           <Properties>
@@ -78,7 +78,7 @@ public sealed class InstallerMsixPackageVerifierTests
     [InlineData(
         "Name=\"67dc1dc3-13fd-46c5-84f4-2932d94b566f\"",
         "Name=\"Contoso.Other\"")]
-    [InlineData("Publisher=\"CN=linzh\"", "Publisher=\"CN=Someone Else\"")]
+    [InlineData("Publisher=\"CN=ClashSharp Fixture\"", "Publisher=\"CN=Someone Else\"")]
     [InlineData("Version=\"1.2.3.4\"", "Version=\"1.2.3.5\"")]
     [InlineData("ProcessorArchitecture=\"x64\"", "ProcessorArchitecture=\"arm64\"")]
     [InlineData("Id=\"App\"", "Id=\"Other\"")]

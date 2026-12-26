@@ -46,7 +46,7 @@ internal sealed class AppDataGenerationRepositories : IServiceProvider, IAsyncDi
         Configuration = new(Path.Combine(session.Generation.RootPath, "mihomo"), settings, credentials, metrics, validator, getString,
             dataGenerationId: session.Generation.GenerationId);
         Logs = LogStorageServiceFactory.CreateForDirectory(session.Generation.RootPath, () => Configuration.ObserveRuntimeConfigurationIntegrity() is { IsKnown: true, AppliedPlan: { } plan }
-            ? plan.ProfileId : "unknown");
+            ? plan.ProfileId : "unknown", () => settings.ActiveProfileId);
         _trafficContext = new SqliteTriggerTrafficContextSource(Logs.DatabasePath);
         _profileRuntime = createProfileRuntime(Configuration, session);
         Profiles = ProfileCatalogServiceFactory.CreateForDirectory(session.Generation.RootPath, settings,

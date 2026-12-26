@@ -17,9 +17,12 @@ jobs:
   dotnet:
     name: .NET build, format, and test
     runs-on: windows-2025
+    timeout-minutes: 60
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
 
       - name: Verify CI scope contract (Windows PowerShell 5.1)
         shell: powershell
@@ -47,6 +50,16 @@ jobs:
         if: steps.scope.outputs.product != 'false'
         shell: pwsh
         run: ./eng/Test-PowerShellSyntax.ps1
+
+      - name: Verify localized README media (Windows PowerShell 5.1)
+        if: steps.scope.outputs.product != 'false'
+        shell: powershell
+        run: ./eng/Test-ReadmeMedia.ps1
+
+      - name: Verify localized README media (PowerShell 7)
+        if: steps.scope.outputs.product != 'false'
+        shell: pwsh
+        run: ./eng/Test-ReadmeMedia.ps1
 
       - name: Verify .NET evidence contract (Windows PowerShell 5.1)
         if: steps.scope.outputs.product != 'false'
@@ -187,6 +200,7 @@ jobs:
         if: steps.scope.outputs.product != 'false'
         env:
           Platform: x64
+          EnableWinUIDesignTimeGeneratedXamlCompileItems: 'false'
         run: dotnet format ClashSharp/ClashSharp.slnx --verify-no-changes --no-restore
 
       - name: Verify Sandbox report contract (Windows PowerShell 5.1)
@@ -331,9 +345,12 @@ jobs:
   installer-package:
     name: Offline Installer package
     runs-on: windows-2025
+    timeout-minutes: 60
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
 
       - name: Verify CI scope contract (Windows PowerShell 5.1)
         shell: powershell

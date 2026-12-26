@@ -37,9 +37,8 @@ Rules decide which strategy group handles a connection, and the group decides wh
 | **Auto latency test** | The core tests the nodes regularly and uses the one with the lowest latency. |
 | **Failover** | The first available node in the list is used. |
 | **Load balancing** | Connections are spread over several nodes. |
-| **Proxy chain** | Traffic passes through the nodes in the group one after another. |
 
-A latency test measures how long a TCP connection to the node's server takes, waiting up to 3 seconds for each node. It shows only whether the server can be reached. It does not show how fast websites open, let alone the bandwidth. To check whether a website is reachable, use the connection test on Master Control.
+With the core running, the latency test requests `https://www.gstatic.com/generate_204` through each node and expects HTTP 204. With the core stopped, it measures the TCP connection to the node's server. Each probe has a three-second timeout. One timeout leaves the other results intact. Use the connection test on Master Control to check a particular site.
 
 ## Retry a failed download
 
@@ -68,6 +67,10 @@ Automatic updates and the update interval are set separately for each subscripti
 A new profile is downloaded first and then validated. It replaces the old one only after everything passes, so a failure along the way does not affect the profile in use. Up to 20 versions are kept for each profile. Open the profile history on the Profiles page, compare the node and rule counts, and restore the one you need.
 
 If you do not have a subscription link, import a file, or drag a YAML file onto the Profiles page.
+
+For a local profile with `type: file`, select the main YAML file. You can select its referenced YAML proxy or rule files at the same time, or use **Choose referenced files** to add them one folder at a time. You can select up to 64 files in total. Clash# only reads files you select and saves the nodes and rules inside the profile. Remote subscriptions cannot read local provider files.
+
+With transparent proxy enabled, the app downloads and checks HTTP proxy lists each time you apply the profile. All lists together have a 4 MiB download limit and a 30-second deadline. Use YAML lists at public URLs. The service uses the checked snapshot until you apply the profile again. For encrypted lists, other formats or a specific download proxy, use system proxy mode.
 
 ## Moving from another client
 

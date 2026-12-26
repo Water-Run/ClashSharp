@@ -18,6 +18,28 @@ namespace ClashSharp.Tests.Integration;
 public sealed partial class ProductionDataGenerationTests
 {
     [Fact]
+    public async Task CorruptCurrentPointerOffersRecoveryWithoutMovingOrRecreatingUserData()
+    {
+        await using DataGenerationTestDirectory directory = new();
+        await using (Fixture initial = new(directory)) { _ = await initial.StartAsync(); }
+        string path = new DataGenerationPathPolicy(directory.RootPath).CurrentManifestPath;
+        await File.WriteAllTextAsync(path, "{");
+        await using Fixture fixture = new(directory);
+        ConfigureRealRuntime(fixture, new StartupPlatform(), new AppearanceSurface(), new NetworkSurface());
+        UiService.AppSettingsService settings = new(new Dictionary<string, object>());
+        var data = fixture.CreateDataOpenStep(new RuntimeLifetimeRegistry(), new UiData.GenerationSamplingRuntime(fixture.Manager), settings);
+
+        var result = await new UiStartup.GenerationRecoveryDataStartupStep(directory.Store, data)
+            .ExecuteAsync(new AppLaunchRequest(""), CancellationToken.None);
+
+        Assert.Equal(StartupStepOutcome.Fatal, result.Outcome);
+        Assert.Equal(UiStartup.DataGenerationSetAside.RecoveryRequiredDiagnosticCode, result.DiagnosticCode);
+        Assert.Equal(MutationAdmissionState.RecoveryOnly, fixture.Admission.State);
+        Assert.Equal("{", await File.ReadAllTextAsync(path));
+        Assert.Empty(fixture.Containers);
+    }
+
+    [Fact]
     public async Task NetworkDataIdentity_FirstMigrationStillWaitsForLegacyRecovery()
     {
         await using DataGenerationTestDirectory directory = new();

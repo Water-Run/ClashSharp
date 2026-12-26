@@ -13,7 +13,7 @@
 - 最终 Release/x64 全解决方案构建成功，0 警告、0 错误，耗时 33.58 秒。格式检查和 `git diff --check` 通过。
 - 使用最终构建产物执行 `dotnet test --no-build --no-restore`：3765 项，3764 通过，1 失败，0 跳过，耗时约 2 分 17 秒。唯一失败仍是 `SettingsAuthorityArchitectureTests.ProductionApp_DoesNotActivateEnvelopeBesideLocalSettingsAuthority`；该整体迁移门禁未删除、跳过或弱化。
 - 新增 13 项回归，覆盖真实导入页面操作入口、重置等待和刷新、警告与重启标记、恢复失败及拒绝/异常重启、取消边界、排空期间的快照和释放后的拒绝读取。
-- 在蓝色 Windows Server `WIN-07OBU2PV8C6` 复跑这 13 项，全部通过，0 跳过。服务器使用独立临时数据和原生操作替身；这不等于实际 GUI、TUN、系统代理或安装器验收。
+- 在蓝色 Windows Server `VALIDATION-SRV` 复跑这 13 项，全部通过，0 跳过。服务器使用独立临时数据和原生操作替身；这不等于实际 GUI、TUN、系统代理或安装器验收。
 - 服务器前后现有 `clashsharp.mihomoservice` 均为 PID 29180、会话 0。本轮未运行本机产品或安装器、未修改本机产品设置，也未升级服务器上运行的服务。
 - 最终验证的 27 个源文件/项目/XAML 文件无哈希漂移；5 个关键程序集的本地、冻结记录与服务器 SHA-256 完全一致。
 

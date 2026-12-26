@@ -6,6 +6,28 @@ namespace ClashSharp.Installer.Windows.Tests;
 
 public sealed class WindowsInstallerUserSetupTests
 {
+    [Theory]
+    [InlineData("WindowsNetworkMutationJournal.json")]
+    [InlineData("WindowsProxyMutationJournal.json")]
+    public void EitherJournalRequiresRemovalHandoff(string name)
+    {
+        string directory = Directory.CreateTempSubdirectory("ClashSharp-Removal-").FullName;
+        string path = Path.Combine(directory, name);
+        try
+        {
+            Assert.False(WindowsInstallerUserSetup.HasOwnedNetworkState(directory));
+            File.WriteAllText(path, "unreadable");
+            Assert.True(WindowsInstallerUserSetup.HasOwnedNetworkState(directory));
+            File.Delete(path);
+            Assert.False(WindowsInstallerUserSetup.HasOwnedNetworkState(directory));
+        }
+        finally
+        {
+            File.Delete(path);
+            Directory.Delete(directory);
+        }
+    }
+
     [Fact]
     public void ConsumedDefaultsDoNotDiscardTheOwnedUnfinishedNativeStartupWork()
     {

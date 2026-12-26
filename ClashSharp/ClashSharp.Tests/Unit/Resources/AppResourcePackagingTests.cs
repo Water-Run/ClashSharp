@@ -2576,6 +2576,9 @@ public sealed class AppResourcePackagingTests
         Assert.Contains("Settings.DataImport.SecondConfirm.Title", packagePresenter, StringComparison.Ordinal);
         Assert.Contains("PrepareDataImportAsync", packagePresenter, StringComparison.Ordinal);
         Assert.Contains("FormatDataImportWarning", packagePresenter, StringComparison.Ordinal);
+        Assert.Contains("Settings.DataImport.Warning.ReplaceProfiles", packagePresenter, StringComparison.Ordinal);
+        Assert.Contains("scope == ClashDataPackageScope.SettingsAndProxyConfiguration", packagePresenter, StringComparison.Ordinal);
+        Assert.Contains("FormatImportScope(scope)", packagePresenter, StringComparison.Ordinal);
         Assert.Contains("_operations.ImportDataPackageAsync", packagePresenter, StringComparison.Ordinal);
         Assert.Contains("_operations.ExportDataAsync", packagePresenter, StringComparison.Ordinal);
         Assert.Contains("_dataPackages.ImportAsync", settingsCode, StringComparison.Ordinal);
@@ -3013,7 +3016,12 @@ public sealed class AppResourcePackagingTests
         Assert.Contains("PageItems", trayBuilder, StringComparison.Ordinal);
         Assert.Contains("Tray.Menu.Pages", trayBuilder, StringComparison.Ordinal);
         Assert.Contains("VisibleFeatureIds", trayBuilder, StringComparison.Ordinal);
-        Assert.Contains("AppendMenu(pageMenu", trayService, StringComparison.Ordinal);
+        Assert.Contains("AttachSubmenu(menu, state.PagesMenuLabel)", trayService, StringComparison.Ordinal);
+        Assert.Contains("AppendItem(pageMenu", trayService, StringComparison.Ordinal);
+        Assert.Contains("if (!AppendMenu(menu, flags, id, label))", trayService, StringComparison.Ordinal);
+        Assert.Contains("DestroyMenu(submenu)", trayService, StringComparison.Ordinal);
+        Assert.Contains("DestroyMenu(menu)", trayService, StringComparison.Ordinal);
+        Assert.Contains("if (IsAvailable && commandId != 0)", trayService, StringComparison.Ordinal);
         Assert.Contains("MapPageCommand", trayService, StringComparison.Ordinal);
         Assert.Contains("Action<string> openPage", trayService, StringComparison.Ordinal);
         Assert.Contains("RefreshTrayIcon", trayService, StringComparison.Ordinal);

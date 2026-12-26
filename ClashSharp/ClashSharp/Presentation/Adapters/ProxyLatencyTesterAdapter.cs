@@ -33,6 +33,8 @@ internal sealed class ProxyLatencyTesterAdapter : IProxyLatencyTester
         _notifications = new(notifications);
     }
 
+    public ProxyNode ApplyLastMeasurement(ProxyNode node) => _latency.ApplyLastMeasurement(node);
+
     /// <summary>Tests latency for the supplied nodes.</summary>
     /// <param name="nodes">Nodes to test. Must not be null.</param>
     /// <param name="cancellationToken">Cancels remaining tests when requested.</param>
@@ -43,9 +45,12 @@ internal sealed class ProxyLatencyTesterAdapter : IProxyLatencyTester
     /// </remarks>
     public Task<IReadOnlyList<ProxyNode>> TestNodesAsync(
         IReadOnlyList<ProxyNode> nodes,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) => TestNodesAsync(nodes, null, cancellationToken);
+
+    internal Task<IReadOnlyList<ProxyNode>> TestNodesAsync(
+        IReadOnlyList<ProxyNode> nodes, ProxyLatencyProgress? progress, CancellationToken cancellationToken)
     {
-        return _notifications.ExecuteAsync(() => _latency.TestNodesAsync(nodes, cancellationToken),
+        return _notifications.ExecuteAsync(() => _latency.TestNodesAsync(nodes, progress, cancellationToken),
             "Nav.ProxyNodes", "Notification.Latency.Completed", "Notification.Latency.Incomplete", cancellationToken,
             tested => tested.Count == 0 ? null : tested.All(static node => !node.WasLatencyTested || node.LatencyMilliseconds.HasValue));
     }

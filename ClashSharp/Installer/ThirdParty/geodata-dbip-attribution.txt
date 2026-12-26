@@ -1,0 +1,14 @@
+IP Geolocation by DB-IP (https://db-ip.com)
+Copyright (c) 2026 DB-IP.com
+
+This product includes DB-IP IP to Country Lite and IP to ASN Lite, December 2026.
+Both datasets are licensed under Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+https://db-ip.com/db/download/ip-to-country-lite
+https://db-ip.com/db/download/ip-to-asn-lite
+
+Country.mmdb and ASN.mmdb are unchanged after decompression. ClashSharp converted
+the Country and ASN Lite CSV ranges to the GeoIP.dat CIDR format. This omits
+unassigned ZZ ranges, groups selected network operators by autonomous system,
+and adds a separate PRIVATE list of special-use networks. No endorsement
+by DB-IP is implied. See inventory.json for the source URLs and file digests.

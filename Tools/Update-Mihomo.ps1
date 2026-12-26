@@ -237,13 +237,13 @@ Upstream documentation: https://wiki.metacubex.one/
 License: GPL-3.0. See mihomo-LICENSE.txt in this directory.
 
 Source availability: the upstream release page publishes the corresponding release,
-source archive links, and source-related assets. Clash# redistributes the unmodified
-Windows amd64 mihomo core as a bundled runtime dependency.
+source archive links, and source-related assets. The bundled binary is identified
+by the SHA-256 above. Check the matching source materials for security updates.
 
 Clash# release materials include MIHOMO-SOURCE-MATERIALS.zip. Its manifest binds
-the corresponding source, vendor, patched toolchain and observed public CA input
-to the bundled binary, with an offline compilation script and original licenses.
-These fixed inputs do not claim byte-identical reproduction of the upstream binary.
+the source, vendor archive, security overlay, Go toolchain and public CA input
+to the bundled binary. The archive includes the offline build script and licenses.
+Byte-identical reproduction is not claimed.
 
 Trademark/naming note: Clash# is not affiliated with MetaCubeX and does not use
 "mihomo" in the application name.

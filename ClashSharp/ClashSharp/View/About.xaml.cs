@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using ClashSharp.Presentation.Adapters;
 using ClashSharp.Presentation.Composition;
 using ClashSharp.Presentation.Dialogs;
@@ -28,19 +29,20 @@ public sealed partial class About : Page
 
     private readonly Func<AboutPageComposition.ProxyInformation> _readProxyInformation;
 
-    private readonly PageLoadSession _loadSession = new();
+    private readonly PageLoadSession _loadSession;
 
     /// <summary>Restores the copy button label after its transient confirmation; owned and stopped by this page.</summary>
     private DispatcherQueueTimer? _copyFeedbackTimer;
 
-    /// <summary>Owns the in-flight copy so leaving the page cancels its clipboard retries.</summary>
-    private CancellationTokenSource? _copyOperation;
+    private readonly PageOperationSession _operations;
 
     /// <summary>Initializes the page from an explicit composition contract.</summary>
     internal About(AboutPageComposition.Dependencies dependencies)
     {
         ArgumentNullException.ThrowIfNull(dependencies);
         _viewModel = dependencies.ViewModel;
+        _loadSession = new PageLoadSession(dependencies.ErrorSink, "about-page-load");
+        _operations = new PageOperationSession(dependencies.ErrorSink, "about-page-action");
         _getString = dependencies.GetString;
         _readProxyInformation = dependencies.ReadProxyInformation;
         InitializeComponent();
@@ -65,9 +67,7 @@ public sealed partial class About : Page
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _loadSession.Cancel();
-        _copyOperation?.Cancel();
-        _copyOperation?.Dispose();
-        _copyOperation = null;
+        _operations.Cancel();
         CopyInformationButton.IsEnabled = true;
         _copyFeedbackTimer?.Stop();
         ShowCopyIdleState();
@@ -76,17 +76,19 @@ public sealed partial class About : Page
     /// <summary>Copies non-sensitive application identity lines, then confirms the result on the button itself.</summary>
     private async void CopyInformationButton_Click(object sender, RoutedEventArgs e)
     {
-        _copyOperation?.Cancel();
-        _copyOperation?.Dispose();
-        CancellationTokenSource operation = new();
-        _copyOperation = operation;
+        await _operations.RunAsync(CopyInformationAsync);
+    }
+
+    private async Task CopyInformationAsync(CancellationToken cancellationToken)
+    {
         CopyInformationButton.IsEnabled = false;
         bool copied;
         try
         {
-            copied = await ClipboardTextWriter.WriteAndVerifyAsync(_viewModel.CopyInformationText, isPrivate: false, operation.Token);
+            copied = await ClipboardTextWriter.WriteAndVerifyAsync(_viewModel.CopyInformationText, isPrivate: false, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
         }
-        catch (OperationCanceledException) when (operation.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             return;
         }
@@ -97,9 +99,10 @@ public sealed partial class About : Page
         }
         finally
         {
-            if (ReferenceEquals(_copyOperation, operation)) { CopyInformationButton.IsEnabled = true; }
+            if (!cancellationToken.IsCancellationRequested) { CopyInformationButton.IsEnabled = true; }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         CopyFeedbackGlyph.Glyph = copied ? "\uE73E" : "\uE783";
         CopyFeedbackText.Text = copied ? _viewModel.CopiedText : _viewModel.CopyFailedText;
         CopyIdleContent.Visibility = Visibility.Collapsed;
@@ -125,6 +128,11 @@ public sealed partial class About : Page
     /// <summary>Opens local proxy and core path information in a dialog.</summary>
     private async void OpenProxyInformationButton_Click(object sender, RoutedEventArgs e)
     {
+        await _operations.RunAsync(ShowProxyInformationAsync);
+    }
+
+    private async Task ShowProxyInformationAsync(CancellationToken cancellationToken)
+    {
         ThemedContentDialog dialog = new()
         {
             Title = _viewModel.ProxyInformationTitleText,
@@ -138,7 +146,7 @@ public sealed partial class About : Page
             dialog.CloseButtonText = _getString("Command.Close");
         });
 
-        await dialog.ShowManagedAsync();
+        await dialog.ShowManagedAsync(cancellationToken);
     }
 
     /// <summary>Builds the proxy information dialog content.</summary>

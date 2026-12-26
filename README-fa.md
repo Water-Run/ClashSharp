@@ -261,7 +261,7 @@
 
 ## مجوز
 
-هستهٔ پروکسی [mihomo](https://github.com/MetaCubeX/mihomo) از MetaCubeX است که تحت مجوز GPL-3.0 منتشر می‌شود. داده‌های GeoIP و GeoSite از [meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) تأمین می‌شوند.
+هستهٔ پروکسی [mihomo](https://github.com/MetaCubeX/mihomo) از MetaCubeX است که تحت مجوز GPL-3.0 منتشر می‌شود. داده‌های GeoIP و ASN از [DB-IP Lite](https://db-ip.com/db/lite.php) با مجوز [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) و داده‌های GeoSite از [v2fly/domain-list-community](https://github.com/v2fly/domain-list-community) با مجوز MIT گرفته شده‌اند.
 
 ‏Clash#&lrm; تحت مجوز [AGPL-3.0](./LICENSE) منتشر شده است.
 

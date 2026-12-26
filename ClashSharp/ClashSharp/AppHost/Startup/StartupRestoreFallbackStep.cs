@@ -1,7 +1,7 @@
 using System;
-using System.ComponentModel;
 using System.Threading;
 using System.Threading.Tasks;
+using ClashSharp.ApplicationModel.Diagnostics;
 using ClashSharp.ApplicationModel.Mutations;
 using ClashSharp.ApplicationModel.Network;
 using ClashSharp.ApplicationModel.Startup;
@@ -43,13 +43,14 @@ internal sealed class StartupRestoreFallbackStep(
                     result.ErrorCode);
             }
         }
-        catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or UnauthorizedAccessException)
+        catch (Exception exception) when (!ExceptionGraphClassifier.IsProcessFatal(exception)
+            && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
             logStorage.AppendLog(
                 "Warning",
                 "StartupRestoreFallback",
                 localization.GetString("ProxyRecovery.StartupFailed"),
-                exception.Message);
+                exception.GetType().Name);
         }
 
         return StartupStepResult.ExitRequested();

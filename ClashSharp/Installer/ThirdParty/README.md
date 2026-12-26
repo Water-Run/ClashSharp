@@ -1,9 +1,9 @@
 # Pinned attribution inputs
 
 The catalog binds supplemental license documents to exact NuGet package identities and license
-declarations. Documents are original upstream bytes; Git must not normalize their line endings.
+declarations. Upstream documents retain their original bytes. The DB-IP attribution is written for this distribution. Git must preserve the pinned line endings.
 The Windows SDK RTF is the document resolved from the license URL declared by the SDK packages.
-All other document URLs contain the upstream source commit. No catalog document is executed.
+Source license snapshots use commit URLs. The DB-IP attribution links to the dataset publisher. No catalog document is executed.
 
 Normal packages are bound to the checked-in packages.lock.json and restored project graph.
 SDK download dependencies have exact content hashes here because they are not all represented
@@ -29,20 +29,49 @@ The generated archive intentionally includes production build dependencies as we
 dependencies. It is an attribution/input inventory, not a claim that every package asset is
 distributed. Test-only project dependencies are not included.
 
-GeoData evidence includes the pinned generator README, license, workflow, and released data
-hashes. `release-inputs.json` records byte-matched upstream Git blobs for Country.mmdb,
-GeoIP.dat, and ASN.mmdb. The first two also match the Loyalsoldier release tagged `202609040655`.
-The notices include the GeoIP repositories' license files and MaxMind attribution. Complete
-historical inputs and redistribution terms remain unverified, including the moving GeoSite
-inputs and the terms applicable to the frozen GeoLite snapshots.
-The bundled MMDB metadata identifies GeoLite2-Country built on 2026-09-04 and GeoLite2-ASN
-built on 2026-09-02. The [MaxMind GeoLite EULA](https://www.maxmind.com/en/geolite/eula)
-sets attribution and stale-data requirements. Public release of the frozen data needs a
-documented basis that covers those snapshots. The `biliintl.list` and `sharepoint.list`
-inputs from `xishang0128/rules` also lack a confirmed redistribution license.
+## Offline GeoData
+
+IP Geolocation by [DB-IP](https://db-ip.com). The December 2026 editions of
+[Country Lite](https://db-ip.com/db/download/ip-to-country-lite) and
+[ASN Lite](https://db-ip.com/db/download/ip-to-asn-lite) use
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The packaged attribution
+identifies the conversion. Both MMDBs retain the original decompressed bytes.
+GeoSite is the unmodified `dlc.dat` from the
+[v2fly release](https://github.com/v2fly/domain-list-community/releases/tag/20261225104325).
+Its MIT license is pinned to the release commit.
+
+The four compressed inputs in `../GeoDataInputs/` keep builds independent of
+monthly download availability. Run `./Tools/Get-ReleaseInputs.ps1 -StageGeoData`
+from the repository root. The script verifies the compressed bytes, limits
+decompression to the declared length, and checks each final SHA-256. The cache
+is under `artifacts/release-inputs/1.0.0/geodata`. Use a fresh `-Destination` when
+checking a new snapshot. No Python interpreter is needed for a normal build.
+
+To refresh the data, verify the uncompressed DB-IP downloads against the
+publisher's checksums and the domain list against its release digest. Keep the
+original MMDB archives. Run the following with Python 3.12 or later on the
+Country Lite and ASN Lite CSV archives to regenerate the additional GeoIP format.
+
+```powershell
+python -I Tools/Build-GeoIp.py dbip-country-lite-2026-12.csv.gz dbip-asn-lite-2026-12.csv.gz GeoIP.dat
+```
+
+The converter omits unassigned `ZZ` ranges and adds a fixed `PRIVATE` list.
+It also builds CLOUDFLARE, FACEBOOK, FASTLY, GOOGLE, NETFLIX, TELEGRAM and
+TWITTER from reviewed AS numbers. These describe networks, not every service
+of a company. The script rejects changed or missing operators. CLOUDFRONT
+and TOR are unavailable because an ASN does not uniquely identify either.
+Gzip the converted file and the domain list. Record each original uncompressed
+SHA-256, the converter hash, the compressed and final file hashes and sizes, the
+month, release and commit in `../release-inputs.json`. Update the release-input
+file digest and license documents in `catalog.json`. Check both GeoData modes
+with the bundled core and run `Test-ThirdPartyNoticesContract.ps1`. The final
+MSIX embeds the same notices and CycloneDX inventory as the installer.
+
+## Core source materials
+
 The build additionally emits MIHOMO-SOURCE-MATERIALS.zip from the fixed source-materials.json
 contract. It preserves the exact mihomo source commit, vendor and toolchain archives, observed
 public CA input, original GPL text and offline compilation script. The package is independently
 verified and bound to the bundled executable in payload-provenance.json. This is a pinned
-compilation-input archive; it does not claim byte-identical reproduction. GeoData input
-reconstruction and final release/platform acceptance remain part of release preparation.
+compilation-input archive; it does not claim byte-identical reproduction. Final platform acceptance is recorded separately.

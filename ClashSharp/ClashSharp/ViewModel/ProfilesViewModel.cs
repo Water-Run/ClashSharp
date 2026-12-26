@@ -209,6 +209,11 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
     private void ClearStatus()
     {
         SetSubscriptionRetry(null);
+        if (_pendingLocalFiles is not null)
+        {
+            _pendingLocalFiles = null;
+            OnPropertyChanged(nameof(CanAddProfileFiles));
+        }
         _statusTextFactory = null;
         StatusText = string.Empty;
         StatusSeverity = PageStatusSeverity.Informational;
@@ -376,7 +381,15 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
     {
         ArgumentNullException.ThrowIfNull(filePath);
         if (IsImporting) { return; }
+        cancellationToken.ThrowIfCancellationRequested();
         ClearStatus();
+        if (bundle is { Count: > LocalProfileFiles.MaximumCount })
+        {
+            SetStatus("Profiles.Dependency.TooMany", PageStatusSeverity.Error);
+            return;
+        }
+        _importingLocalFiles = true;
+        OnPropertyChanged(nameof(ImportProgressText));
         IsImporting = true;
         try
         {
@@ -401,10 +414,21 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
             && !ExceptionGraphClassifier.IsProcessFatal(exception)
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
-            _log.Append("Warning", "Profiles", "Local profile import failed.", exception.Message);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (exception is ProfileDependencyException { CanAddFiles: true } && bundle is not { Count: >= LocalProfileFiles.MaximumCount })
+            {
+                RequestLocalFiles(filePath, bundle);
+                return;
+            }
+            _log.Append("Warning", "Profiles", "Local profile import failed.", exception.GetType().Name);
             SetFailure(exception is ProfileDependencyException ? "Profiles.Dependency.Required" : "Profiles.Status.ImportFailed", exception);
         }
-        finally { IsImporting = false; }
+        finally
+        {
+            IsImporting = false;
+            _importingLocalFiles = false;
+            OnPropertyChanged(nameof(ImportProgressText));
+        }
     }
 
     /// <summary>Validates the selected profile and refreshes profile rows.</summary>

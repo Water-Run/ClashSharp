@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
@@ -15,6 +16,8 @@ internal sealed partial class ProfilesViewModel
     private string _subscriptionUri = string.Empty;
     private string _subscriptionName = string.Empty;
     private bool _isImporting;
+    private bool _importingLocalFiles;
+    private string[]? _pendingLocalFiles;
     private SubscriptionImportWorkflow? _retrySubscriptionImport;
     private string? _lastImportedProfileId;
 
@@ -32,7 +35,7 @@ internal sealed partial class ProfilesViewModel
         get => _subscriptionName;
         set { if (SetProperty(ref _subscriptionName, value)) { SetSubscriptionRetry(null); } }
     }
-    /// <summary>Gets whether a subscription import owns the current operation.</summary>
+    /// <summary>Gets whether a file or subscription import owns the current operation.</summary>
     public bool IsImporting { get => _isImporting; private set { if (SetProperty(ref _isImporting, value)) { OnPropertyChanged(nameof(CanImport)); } } }
     /// <summary>Gets whether another import may start.</summary>
     public bool CanImport => !IsImporting;
@@ -48,7 +51,37 @@ internal sealed partial class ProfilesViewModel
     /// <summary>Gets the import action label.</summary>
     public string ImportActionText => _getString("Command.Import");
     /// <summary>Gets the in-progress import label.</summary>
-    public string ImportProgressText => _getString("Profiles.Import.Progress");
+    public string ImportProgressText => _getString(_importingLocalFiles ? "Profiles.Import.LocalProgress" : "Profiles.Import.Progress");
+    public string AddProfileFilesText => _getString("Profiles.Dependency.ChooseMore");
+    public bool CanAddProfileFiles => _pendingLocalFiles is not null;
+
+    /// <summary>Forgets the explicit selection when leaving the page or retiring the underlying data.</summary>
+    public void CancelPendingLocalImport()
+    {
+        if (CanAddProfileFiles) { ClearStatus(); }
+    }
+
+    /// <summary>Combines only picker results, then validates the entire selection again before any commit.</summary>
+    public Task AddProfileFilesAsync(IReadOnlyList<string> files, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (IsImporting || _pendingLocalFiles is not { } selected || files.Count == 0) { return Task.CompletedTask; }
+        string[] combined = [.. selected.Concat(files).Distinct(StringComparer.OrdinalIgnoreCase).Take(LocalProfileFiles.MaximumCount + 1)];
+        if (combined.Length == selected.Length) { return Task.CompletedTask; }
+        return ImportFilesAsync(combined[0], combined, cancellationToken);
+    }
+
+    private void RequestLocalFiles(string filePath, IReadOnlyList<string>? bundle)
+    {
+        _pendingLocalFiles = bundle is null ? [filePath] : [.. bundle];
+        int count = _pendingLocalFiles.Length;
+        OnPropertyChanged(nameof(CanAddProfileFiles));
+        StatusSeverity = PageStatusSeverity.Informational;
+        _statusTextFactory = () => string.Format(CultureInfo.CurrentCulture, _getString("Profiles.Dependency.Continue.Format"), count);
+        StatusText = _statusTextFactory();
+    }
+
     public string RetryImportText => _getString("Subscription.Import.Retry");
     public bool CanRetrySubscriptionImport => _retrySubscriptionImport is not null;
 
@@ -125,9 +158,13 @@ internal sealed partial class ProfilesViewModel
     private void RefreshImportLocalization()
     {
         foreach (string name in new[] { nameof(ImportSubscriptionText), nameof(ImportNameText), nameof(ImportUrlPlaceholderText),
-            nameof(ImportActionText), nameof(ImportProgressText), nameof(RetryImportText) }) { OnPropertyChanged(name); }
+            nameof(ImportActionText), nameof(ImportProgressText), nameof(AddProfileFilesText), nameof(RetryImportText) }) { OnPropertyChanged(name); }
     }
 
     /// <summary>Explains a rejected file drop without opening or modifying the dropped content.</summary>
-    public void ReportInvalidDroppedFile() => SetStatus("Profiles.Import.DropInvalid", PageStatusSeverity.Error);
+    public void ReportInvalidDroppedFile()
+    {
+        ClearStatus();
+        SetStatus("Profiles.Import.DropInvalid", PageStatusSeverity.Error);
+    }
 }

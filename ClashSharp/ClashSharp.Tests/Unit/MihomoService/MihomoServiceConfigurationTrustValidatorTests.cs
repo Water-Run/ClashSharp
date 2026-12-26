@@ -348,7 +348,7 @@ public sealed class MihomoServiceConfigurationTrustValidatorTests
         string runtimeDirectory = CreateRuntimeDirectory(temporaryDirectory.Path);
         string configuration = MihomoServiceTestSupport.BuildManagedServiceConfiguration(
             "mixed-port: 7890\n"
-            + "proxy-providers:\n"
+            + "rule-providers:\n"
             + "  source:\n"
             + "    type: http\n"
             + "    url: https://example.invalid/provider.yaml\n"
@@ -358,28 +358,29 @@ public sealed class MihomoServiceConfigurationTrustValidatorTests
         MihomoServiceConfigurationTrustValidator.ValidateText(configuration, runtimeDirectory);
     }
 
-    /// <summary>Verifies proxy and rule HTTP providers use the mature-client native download model.</summary>
-    [Fact]
-    public void ValidateText_HttpProviders_AreAccepted()
+    [Theory]
+    [InlineData("proxy-providers: {p: {type: http, url: 'https://example.invalid/nodes'}}")]
+    [InlineData("proxy-providers: {p: {Type: HTTP, Url: 'https://example.invalid/nodes'}}")]
+    [InlineData("proxy-providers: {p: {type: file, Path: a, URL: 'https://example.invalid/nodes'}}")]
+    [InlineData("proxy-providers: {p: {type: inline, Path: a, payload: []}}")]
+    [InlineData("rule-providers: {r: {type: http, Url: 'file:///bad'}}")]
+    [InlineData("rule-providers: {r: {type: http, url: 'https://example.invalid/', Path: ../bad}}")]
+    [InlineData("rule-providers: {r: {type: file, path: good, Path: good}}")]
+    [InlineData("rule-providers: {r: {type: file, Type: inline, path: test.yaml}}")]
+    [InlineData("proxies: [{TYPE: ssh, Private_Key: test}]")]
+    [InlineData("proxies: [{type: easytier, listeners: []}]")]
+    [InlineData("proxies: [{type: easytier, No_Listener: false}]")]
+    [InlineData("proxies: [{type: easytier}]")]
+    [InlineData("tls: {custom-certifactes: [test]}")]
+    [InlineData("tls: {ech-key: test}")]
+    [InlineData("tls: {client-auth-cert: test}")]
+    [InlineData("tls: {key: test}")]
+    [InlineData("proxy-providers: {p: {type: inline, override: {Override_Expr: []}}}")]
+    public void ServicePolicyRejectsUnverifiedInputsAndAmbiguousProviderKeys(string body)
     {
-        using MihomoServiceTemporaryDirectory temporaryDirectory = new();
-        string runtimeDirectory = CreateRuntimeDirectory(temporaryDirectory.Path);
-        string configuration = MihomoServiceTestSupport.BuildManagedServiceConfiguration(
-            "mixed-port: 7890\n"
-            + "proxy-providers:\n"
-            + "  proxy-source:\n"
-            + "    type: http\n"
-            + "    url: https://example.invalid/proxies.yaml\n"
-            + "    path: providers/proxy-source.yaml\n"
-            + "    size-limit: 1048576\n"
-            + "rule-providers:\n"
-            + "  rules:\n"
-            + "    type: http\n"
-            + "    url: https://example.invalid/rules.yaml\n"
-            + "    path: rules/rules.yaml\n"
-            + "    size-limit: 1048576\n");
-
-        MihomoServiceConfigurationTrustValidator.ValidateText(configuration, runtimeDirectory);
+        string configuration = MihomoServiceTestSupport.BuildManagedServiceConfiguration("mixed-port: 7890\n" + body + "\n");
+        Assert.Throws<MihomoServiceConfigurationTrustException>(() =>
+            MihomoServiceConfigurationTrustValidator.ValidatePolicyText(configuration));
     }
 
     /// <summary>Verifies native provider downloads cannot be redirected to local files or credentials.</summary>
@@ -393,7 +394,7 @@ public sealed class MihomoServiceConfigurationTrustValidatorTests
         string runtimeDirectory = CreateRuntimeDirectory(temporaryDirectory.Path);
         string configuration = MihomoServiceTestSupport.BuildManagedServiceConfiguration(
             "mixed-port: 7890\n"
-            + "proxy-providers:\n"
+            + "rule-providers:\n"
             + "  source:\n"
             + "    type: http\n"
             + $"    url: '{url}'\n");
@@ -495,7 +496,7 @@ public sealed class MihomoServiceConfigurationTrustValidatorTests
     private static string BuildProviderConfiguration(string path)
     {
         return "mixed-port: 7890\n"
-            + "proxy-providers:\n"
+            + "rule-providers:\n"
             + "  source:\n"
             + "    type: http\n"
             + "    url: https://example.invalid/provider.yaml\n"

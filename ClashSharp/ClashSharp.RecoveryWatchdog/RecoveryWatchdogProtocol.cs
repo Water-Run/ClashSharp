@@ -155,7 +155,7 @@ internal static class RecoveryWatchdogPaths
 
 internal sealed class RecoveryWatchdogLeaseFileStore
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, AllowDuplicateProperties = false };
 
     private readonly string _path;
 
@@ -167,15 +167,13 @@ internal sealed class RecoveryWatchdogLeaseFileStore
 
     internal RecoveryWatchdogLease? Read()
     {
-        if (!File.Exists(_path))
-        {
-            return null;
-        }
+        string? content = DurableAtomicFile.ReadRecoveryText(_path, 16 * 1024);
+        if (content is null) { return null; }
 
         try
         {
             RecoveryWatchdogLease lease = JsonSerializer.Deserialize<RecoveryWatchdogLease>(
-                File.ReadAllText(_path),
+                content,
                 JsonOptions) ?? throw new InvalidDataException("The recovery watchdog lease is empty.");
             lease.Validate();
             return lease;

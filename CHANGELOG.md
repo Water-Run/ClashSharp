@@ -11,7 +11,7 @@ Clash# is a native [Mihomo](https://github.com/MetaCubeX/mihomo) proxy client fo
 ### Added
 
 - **Master Control**: a wall of 74 live tiles for core status, rates, traffic, the current node and its latency, connections, subscription usage and expiry, DNS, core memory and uptime, and the public exit IP. Tiles can run actions, toggle settings, be reordered by dragging and be pinned or unpinned. The tile editor offers searchable selection, built-in layout templates and saved custom templates.
-- **Modes** named by their effect on the network: Disabled, Standby (direct), Rule-based takeover and Take over everything (global). Transparent proxy (TUN) runs through the Mihomo Windows service. When the service is not deployed, takeover uses the Windows system proxy.
+- **Modes** include Disabled, Standby, Rule takeover and Full takeover. Transparent proxy (TUN) runs through the Mihomo Windows service. When the service is not deployed, takeover uses the Windows system proxy.
 - **Recovery**: exiting restores the system proxy that Clash# owns, a recovery process restores it after a crash, leftovers are cleared at the next launch or at sign-in, and the service restarts the core within limits when it stops unexpectedly.
 - **Startup checks and Windows integration**: checks for an external mihomo process, occupied ports, an enabled manual proxy and other TUN or VPN adapters, with safe fixes. Separate diagnoses and reversible fixes for WSL, terminals and Microsoft Store apps.
 - **Windows notifications** with a master switch and three levels, subscription expiry and quota reminders, and failure notices that carry the same reason and support code as the page.
@@ -27,18 +27,28 @@ Clash# is a native [Mihomo](https://github.com/MetaCubeX/mihomo) proxy client fo
 
 ### Fixed
 
+- Full takeover can select an exit from a provider when a direct route is listed first or an automatic group is still checking its members. Explicit saved selections are preserved.
+- A timeout affects only the node being measured. Service probes share the command pipe one at a time. The tray reads measurements from the selected profile without creating empty traffic records.
+- Startup offers to set aside unreadable data when the current pointer or repository cannot be opened. A failed final log write no longer blocks data removal.
+- Uninstall checks for both WinINet proxy ownership and other network changes before removing the current user's package, including after an account handoff.
+- A full backup import replaces the old profile set. Settings-only imports keep it. Uncommitted history is excluded.
 - Terminal and WSL repairs retain local proxy exclusions and restore the original Windows environment variable types. Changes made later by other applications are preserved.
 - Startup detects a missing runtime manifest when generated files remain. Import rejects ambiguous XML sections before confirmation.
 - The update checker discards conflicting cache validators. Large text users can scroll the first-link prompt and select tiles in the editor.
 
 ### Security
 
-- The Mihomo service accepts commands only from processes of the installed Clash# package and runs the core with its own GeoData and a fixed set of safe options. Profiles cannot supply download addresses, extra listeners or credentials to the service.
+- Updated YamlDotNet to 18.1.2. Import limits merge work and expanded YAML size. Local file providers require explicit selection. You can add files from separate folders in several steps.
+- Removed automatic LAN portal discovery and address-specific proxy exceptions. Subscription redirects reject HTTPS downgrades and local cross-origin targets. A configured system proxy resolves remote names on proxied connections.
+- The service retains its named pipe between requests and checks the client package or an elevated administrator token. It reads bounded, single-link configuration files through verified handles. Proxy provider nodes pass the same service checks as inline nodes.
+- Offline GeoData uses DB-IP Lite and v2fly domain-list-community. Compressed inputs and expanded files are checked against their pinned hashes.
 - MCP tokens are encrypted with Windows data protection. The copied MCP client configuration is excluded from clipboard history and cloud sync.
 - The bundled mihomo core is scanned with `govulncheck` before release, NuGet dependencies are audited on every build, and the package ships a CycloneDX software bill of materials with the third-party notices.
 
 ### Known limitations
 
+- Transparent proxy uses a snapshot of each supported remote YAML proxy list. Reapply the profile to refresh these nodes. The lists share a 4 MiB limit and a 30-second deadline. Encrypted lists and custom download proxies require system proxy mode.
+- In GeoData mode the bundled IP lists cover countries, territories, private ranges and selected operators. Profiles that refer to `GEOIP,CLOUDFRONT` or `GEOIP,TOR` need a separate rule source for those networks.
 - The release is signed with a long-lived self-signed certificate, so the administrator prompt shows an unknown publisher. Verify the download as described in [SECURITY.md](./SECURITY.md#verifying-a-download).
 - Clash# is designed for one interactive user per computer and does not isolate traffic between several signed-in users.
 - Internal test packages and CI packages use a different signing identity and cannot be upgraded in place. Back up your data, uninstall them with their own `Setup.exe`, then install the release.

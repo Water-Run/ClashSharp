@@ -8,6 +8,7 @@
 
 ```powershell
 dotnet restore ClashSharp/ClashSharp.slnx --locked-mode
+./Tools/Get-ReleaseInputs.ps1 -StageGeoData
 dotnet build   ClashSharp/ClashSharp.slnx -c Release -p:Platform=x64 --no-restore
 dotnet test    ClashSharp/ClashSharp.Tests/ClashSharp.Tests.csproj -c Release -p:Platform=x64 --no-build
 ```

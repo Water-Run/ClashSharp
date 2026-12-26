@@ -8,6 +8,8 @@ namespace ClashSharp.ViewModel;
 /// <summary>Proxy latency contract required by <see cref="ProxiesViewModel"/>.</summary>
 internal interface IProxyLatencyTester
 {
+    ProxyNode ApplyLastMeasurement(ProxyNode node) => node;
+
     Task<IReadOnlyList<ProxyNode>> TestNodesAsync(
         IReadOnlyList<ProxyNode> nodes,
         CancellationToken cancellationToken);

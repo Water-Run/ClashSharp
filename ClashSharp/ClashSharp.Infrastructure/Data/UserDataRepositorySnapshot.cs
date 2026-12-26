@@ -39,8 +39,18 @@ public sealed class UserDataRepositorySnapshot
     /// <param name="admissionLease">Exclusive ownership retained for the entire snapshot.</param>
     /// <param name="requireExisting">Requires the primary repositories when copying an established generation.</param>
     /// <param name="cancellationToken">Cancels preparation without publishing or deleting either generation.</param>
+    public Task CopyAdmittedAsync(DataGenerationDescriptor candidate, MutationAdmissionLease admissionLease,
+        bool requireExisting, CancellationToken cancellationToken) =>
+        CopyAdmittedAsync(candidate, admissionLease, requireExisting, includeProxyConfiguration: true, cancellationToken);
+
+    /// <summary>Copies the source repositories that a replacement package does not own.</summary>
+    /// <param name="candidate">Unpublished empty destination.</param>
+    /// <param name="admissionLease">Exclusive owner of the drained source.</param>
+    /// <param name="requireExisting">Whether the source must be a complete established generation.</param>
+    /// <param name="includeProxyConfiguration">False when a full package supplies the entire catalog and profile tree.</param>
+    /// <param name="cancellationToken">Cancels the copy before publication.</param>
     public async Task CopyAdmittedAsync(DataGenerationDescriptor candidate, MutationAdmissionLease admissionLease,
-        bool requireExisting, CancellationToken cancellationToken)
+        bool requireExisting, bool includeProxyConfiguration, CancellationToken cancellationToken)
     {
         _admission.EnsureActiveExclusiveLease(admissionLease);
         cancellationToken.ThrowIfCancellationRequested();
@@ -62,9 +72,13 @@ public sealed class UserDataRepositorySnapshot
         }
         foreach (string relativePath in DocumentFiles)
         {
+            if (!includeProxyConfiguration && relativePath == "ProfileCatalog.json") { continue; }
             await CopyDocumentIfPresentAsync(candidate, relativePath, cancellationToken).ConfigureAwait(false);
         }
-        await CopyDirectoryIfPresentAsync(candidate, "mihomo", cancellationToken).ConfigureAwait(false);
+        if (includeProxyConfiguration)
+        {
+            await CopyDirectoryIfPresentAsync(candidate, "mihomo", cancellationToken).ConfigureAwait(false);
+        }
         foreach (string relativePath in DatabaseFiles)
         {
             cancellationToken.ThrowIfCancellationRequested();

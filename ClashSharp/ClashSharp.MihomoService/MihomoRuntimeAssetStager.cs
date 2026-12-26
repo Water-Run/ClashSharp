@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using ClashSharp.Infrastructure.Data;
 using ClashSharp.ServiceProtocol;
 using Microsoft.Win32.SafeHandles;
 using YamlDotNet.RepresentationModel;
@@ -13,7 +12,7 @@ namespace ClashSharp.MihomoService;
 /// Rewrites provider paths and copies installer/profile assets into the protected mihomo runtime.
 /// </summary>
 /// <remarks>
-/// HTTP downloads remain a native mihomo responsibility. The service only chooses their cache path.
+/// Only rule providers may download as the service. Proxy lists must be checked before the core sees them.
 /// Local provider and geodata files are copied from fixed, bounded roots before launch.
 /// </remarks>
 internal sealed class MihomoRuntimeAssetStager
@@ -83,10 +82,8 @@ internal sealed class MihomoRuntimeAssetStager
         string sourceRoot = sourceAssetRootOverride ?? _sourceAssetRoot
             ?? Path.GetDirectoryName(Path.GetFullPath(sourceConfigurationPath))
             ?? throw new InvalidDataException("The source configuration root is unavailable.");
-        EnsureOrdinaryDirectory(sourceRoot, "configuration asset root");
         EnsureOrdinaryDirectory(runtimeDirectory, "protected runtime root");
-        using SafeFileHandle sourceRootHandle = PinConfigurationRoot(sourceRoot);
-        string sourceRootFinalPath = ReparseSafeFile.GetFinalPathOf(sourceRootHandle);
+        using IDisposable sourcePins = PinConfigurationRoot(sourceRoot);
 
         long copiedProviderBytes = 0;
         foreach ((string sectionName, MihomoServiceIpcProviderKind kind) in new[]
@@ -109,7 +106,9 @@ internal sealed class MihomoRuntimeAssetStager
                 YamlMappingNode provider = providerNode as YamlMappingNode
                     ?? throw new MihomoServiceConfigurationTrustException(
                         $"Provider '{providerName}' must be a mapping.");
-                string type = RequireMappingScalar(provider, "type", $"provider '{providerName}'");
+                Dictionary<string, YamlNode> fields = MihomoServiceConfigurationTrustValidator.ReadProviderFields(provider);
+                string type = RequireMappingScalar(fields, "type", $"provider '{providerName}'").ToLowerInvariant();
+                MihomoServiceConfigurationTrustValidator.SetProviderField(provider, "type", new YamlScalarNode(type));
                 if (type.Equals("inline", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
@@ -121,12 +120,16 @@ internal sealed class MihomoRuntimeAssetStager
                     .ToLowerInvariant();
                 if (type.Equals("http", StringComparison.OrdinalIgnoreCase))
                 {
+                    if (kind == MihomoServiceIpcProviderKind.Proxy)
+                    {
+                        throw new MihomoServiceConfigurationTrustException("HTTP proxy providers require an app-prepared snapshot.");
+                    }
                     string relativeCachePath = $"providers/http/{kindName}/{stableName}.yaml";
                     string cachePath = MihomoServiceConfigurationTrustValidator.ValidateProviderPath(
                         runtimeDirectory,
                         relativeCachePath);
                     PrepareOwnedDirectory(Path.GetDirectoryName(cachePath)!);
-                    SetMappingScalar(provider, "path", relativeCachePath);
+                    MihomoServiceConfigurationTrustValidator.SetProviderField(provider, "path", new YamlScalarNode(relativeCachePath));
                     providerPaths.Add(relativeCachePath);
                     continue;
                 }
@@ -138,29 +141,14 @@ internal sealed class MihomoRuntimeAssetStager
                 }
 
                 string sourceRelativePath = RequireMappingScalar(
-                    provider,
+                    fields,
                     "path",
                     $"provider '{providerName}'");
                 string[] components = MihomoServiceConfigurationTrustValidator
                     .ValidateProviderRelativePath(sourceRelativePath);
-                string sourcePath;
-                try
-                {
-                    sourcePath = ResolveUnderRoot(sourceRoot, components);
-                    _ = RequireOrdinaryFile(
-                        sourcePath,
-                        MaximumProviderBytes,
-                        $"file provider '{providerName}'");
-                }
-                catch (MihomoServiceConfigurationTrustException exception)
-                {
-                    throw new MihomoRuntimeAssetException(
-                        "provider.path_invalid",
-                        exception.Message);
-                }
-
+                string sourcePath = ResolveUnderRoot(sourceRoot, components);
                 ProviderPathChecked?.Invoke(sourcePath);
-                using SafeFileHandle sourceHandle = OpenProviderSource(sourcePath, sourceRootFinalPath, providerName);
+                using SafeFileHandle sourceHandle = OpenProviderSource(sourcePath);
                 long sourceLength = RandomAccess.GetLength(sourceHandle);
                 copiedProviderBytes = checked(copiedProviderBytes + sourceLength);
                 if (copiedProviderBytes > MaximumProviderAggregateBytes)
@@ -168,6 +156,32 @@ internal sealed class MihomoRuntimeAssetStager
                     throw new MihomoRuntimeAssetException(
                         "provider.assets_too_large",
                         "Local provider files exceed the aggregate service safety limit.");
+                }
+
+                if (kind == MihomoServiceIpcProviderKind.Proxy)
+                {
+                    // Parse once from the checked handle and emit only the validated mapping sequence.
+                    // No alternate provider format or mutable raw file reaches the privileged child.
+                    byte[] bytes = new byte[checked((int)sourceLength)];
+                    try
+                    {
+                        await using FileStream input = new(sourceHandle, FileAccess.Read, 64 * 1024, isAsync: true);
+                        await input.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+                        string document = new UTF8Encoding(false, true).GetString(bytes).TrimStart('\uFEFF');
+                        YamlSequenceNode payload = MihomoServiceConfigurationTrustValidator.ReadProxyPayload(document);
+                        MihomoServiceConfigurationTrustValidator.SetProviderField(provider, "path", null);
+                        MihomoServiceConfigurationTrustValidator.SetProviderField(provider, "type", new YamlScalarNode("inline"));
+                        MihomoServiceConfigurationTrustValidator.SetProviderField(provider, "payload", payload);
+                    }
+                    catch (DecoderFallbackException failure)
+                    {
+                        throw new MihomoServiceConfigurationTrustException("A proxy provider must be UTF-8.", failure);
+                    }
+                    finally
+                    {
+                        CryptographicOperations.ZeroMemory(bytes);
+                    }
+                    continue;
                 }
 
                 string relativeTargetPath = $"providers/file/{kindName}/{stableName}.yaml";
@@ -186,7 +200,7 @@ internal sealed class MihomoRuntimeAssetStager
                             cancellationToken: cancellationToken)
                         .ConfigureAwait(false);
                 }
-                SetMappingScalar(provider, "path", relativeTargetPath);
+                MihomoServiceConfigurationTrustValidator.SetProviderField(provider, "path", new YamlScalarNode(relativeTargetPath));
                 providerPaths.Add(relativeTargetPath);
             }
         }
@@ -400,84 +414,27 @@ internal sealed class MihomoRuntimeAssetStager
     /// <summary>Test seam: runs after a local provider passed its path checks and before it is opened.</summary>
     internal Action<string>? ProviderPathChecked { get; init; }
 
-    /// <summary>Pins the configuration root for the whole staging pass and proves it is where its name says.</summary>
-    /// <remarks>
-    /// The source configuration chain may hold no reparse point, so the root's final path must equal its
-    /// own full path. The handle denies deletion sharing, so the root cannot be renamed or replaced by a
-    /// link while providers are copied; every provider is then compared with this proven root.
-    /// </remarks>
-    private static SafeFileHandle PinConfigurationRoot(string sourceRoot)
+    private static IDisposable PinConfigurationRoot(string sourceRoot)
     {
-        SafeFileHandle handle;
-        string expected;
         try
         {
-            handle = ReparseSafeFile.OpenDirectoryPinned(sourceRoot);
-            // Short (8.3) names are expanded; links are not, so a linked ancestor still fails the comparison.
-            expected = ReparseSafeFile.GetLongPath(Path.GetFullPath(sourceRoot));
+            return MihomoServiceSourcePaths.PinDirectory(sourceRoot);
         }
-        catch (IOException exception)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            throw new MihomoRuntimeAssetException("provider.path_invalid",
-                "The configuration asset root could not be opened: " + exception.Message);
-        }
-
-        try
-        {
-            if ((File.GetAttributes(handle) & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != FileAttributes.Directory
-                || !string.Equals(ReparseSafeFile.GetFinalPathOf(handle), expected, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new MihomoRuntimeAssetException("provider.path_invalid",
-                    "The configuration asset root is not an ordinary directory at its own path.");
-            }
-
-            return handle;
-        }
-        catch
-        {
-            handle.Dispose();
-            throw;
+            throw new MihomoRuntimeAssetException("provider.path_invalid", "The configuration asset root could not be pinned.");
         }
     }
 
-    /// <summary>Opens a local provider and proves from the handle what was opened.</summary>
-    /// <remarks>
-    /// The path checks before this are by name, and the source tree belongs to the user, so another
-    /// process of the same user could swap a directory for a junction between those checks and the
-    /// open, and the service would copy, as SYSTEM, a file it chose. The handle's final path must stay
-    /// under the pinned configuration root, and the file must be an ordinary, singly linked, bounded
-    /// file. Its bytes are then read from this same handle.
-    /// </remarks>
-    private static SafeFileHandle OpenProviderSource(string sourcePath, string sourceRootFinalPath, string providerName)
+    private static SafeFileHandle OpenProviderSource(string sourcePath)
     {
-        SafeFileHandle handle = File.OpenHandle(
-            sourcePath,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
         try
         {
-            string finalPath = ReparseSafeFile.GetFinalPathOf(handle);
-            string root = Path.TrimEndingDirectorySeparator(sourceRootFinalPath) + Path.DirectorySeparatorChar;
-            long length = RandomAccess.GetLength(handle);
-            if (!finalPath.StartsWith(root, StringComparison.OrdinalIgnoreCase)
-                || (File.GetAttributes(handle) & (FileAttributes.Directory | FileAttributes.ReparsePoint
-                    | FileAttributes.Device)) != 0
-                || ReparseSafeFile.GetLinkCount(handle) != 1
-                || length is < 1 or > MaximumProviderBytes)
-            {
-                throw new MihomoRuntimeAssetException(
-                    "provider.path_invalid",
-                    $"The file provider '{providerName}' did not open as a bounded ordinary file under the configuration root.");
-            }
-
-            return handle;
+            return MihomoServiceSourcePaths.OpenSourceFile(sourcePath, MaximumProviderBytes);
         }
-        catch
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            handle.Dispose();
-            throw;
+            throw new MihomoRuntimeAssetException("provider.path_invalid", "The service could not open a bounded ordinary provider file.");
         }
     }
 
@@ -617,13 +574,6 @@ internal sealed class MihomoRuntimeAssetStager
                 "A local provider escaped the authenticated configuration root.");
         }
 
-        string current = root;
-        foreach (string component in components.Take(components.Count - 1))
-        {
-            current = Path.Combine(current, component);
-            EnsureOrdinaryDirectory(current, "local provider path component");
-        }
-
         return fullPath;
     }
 
@@ -756,11 +706,11 @@ internal sealed class MihomoRuntimeAssetStager
     }
 
     private static string RequireMappingScalar(
-        YamlMappingNode mapping,
+        IReadOnlyDictionary<string, YamlNode> mapping,
         string key,
         string description)
     {
-        return TryGet(mapping, key, out YamlNode? node)
+        return mapping.TryGetValue(key, out YamlNode? node)
             ? RequireScalar(node!, $"{description} '{key}'")
             : throw new MihomoServiceConfigurationTrustException(
                 $"The {description} requires scalar '{key}'.");

@@ -1,7 +1,6 @@
 using ClashSharp.Model;
 using ClashSharp.Service;
 using ClashSharp.Tests.Unit.AppServices;
-using ClashSharp.ViewModel;
 
 namespace ClashSharp.Tests.Unit.Services;
 
@@ -21,13 +20,15 @@ public sealed class ProxyLatencyServiceTests
         var controller = new MihomoControllerClient(client, new Uri(server.Url()));
         var providers = await controller.GetProxyProvidersAsync(default);
         var group = CreateNode("Office A", "PROVIDER/HTTP", "source.example", null);
-        var nodes = ProxiesViewModel.ExpandProviderMembers([group], providers);
+        var nodes = ProxyNode.ExpandProviderMembers([group], providers);
         Assert.Equal(["Alpha", "Beta"], nodes.Select(n => n.Name));
         Assert.Equal("HYSTERIA2", nodes[1].Protocol);
         Assert.All(nodes, node => Assert.Equal("Office A", node.ProviderName));
         var service = new ProxyLatencyService(new FakeProxyLatencyStorage(), new FakeProxyLatencyProbe(), controller);
-        var measured = await service.TestNodesAsync(nodes, default);
+        var progress = new ProxyLatencyProgress();
+        var measured = await service.TestNodesAsync(nodes, progress, default);
         Assert.All(measured, node => Assert.Equal(56, node.LatencyMilliseconds));
+        Assert.Equal((2, 2), (progress.Completed, progress.Total));
         Assert.Equal(3, server.Requests.Count);
         Assert.All(server.Requests.Skip(1), request =>
         {
@@ -38,6 +39,34 @@ public sealed class ProxyLatencyServiceTests
     }
 
     [Fact]
+    public async Task DashboardMeasuresLiveProviderMembersAndCountsTimeoutsWithoutProbingTheSubscriptionHost()
+    {
+        await using LoopbackHttpServer server = new((c, _) => c.Request.Url!.AbsolutePath switch
+        {
+            "/providers/proxies" => Reply.TextAsync(c, 200, """
+                {"providers":{"Source":{"name":"Source","vehicleType":"Inline","proxies":[
+                    {"name":"Alpha","type":"Shadowsocks"},{"name":"Beta","type":"Hysteria2"}]}}}
+                """, "application/json"),
+            "/providers/proxies/Source/Alpha/healthcheck" => Reply.TextAsync(c, 200, "{\"delay\":18}", "application/json"),
+            _ => Reply.TextAsync(c, 504, ""),
+        });
+        using HttpClient client = new(new HttpClientHandler { UseProxy = false });
+        var progress = new ProxyLatencyProgress();
+        var probe = new FakeProxyLatencyProbe();
+        var controller = new MihomoControllerClient(client, new Uri(server.Url()));
+        var service = new ProxyLatencyService(new FakeProxyLatencyStorage(), probe, controller);
+        var measured = await service.TestNodesAsync([CreateNode("Source", "PROVIDER/HTTP", "private.example", null)], progress, default);
+        Assert.Equal(["Alpha", "Beta"], measured.Select(node => node.Name));
+        Assert.Equal(18, measured[0].LatencyMilliseconds);
+        Assert.Null(measured[1].LatencyMilliseconds);
+        Assert.Equal((2, 2), (progress.Completed, progress.Total));
+        Assert.Empty(probe.Requests);
+        Assert.Equal(3, server.Requests.Count);
+        Assert.DoesNotContain(server.Requests, x => x.PathAndQuery.Contains("private.example", StringComparison.Ordinal));
+        Assert.All(measured, node => Assert.True(service.ApplyLastMeasurement(node).WasLatencyTested));
+    }
+
+    [Fact]
     public async Task InactiveCore_ProbesSharedGatewayOnceButPreservesEveryRow()
     {
         var storage = new FakeProxyLatencyStorage();
@@ -45,7 +74,9 @@ public sealed class ProxyLatencyServiceTests
         string profile = "first";
         var service = new ProxyLatencyService(storage, probe, getProfileId: () => profile);
         ProxyNode[] nodes = [.. Enumerable.Range(0, 166).Select(i => CreateNode($"Route {i}", "SOCKS5", "10.1.2.3", 8888))];
-        var measured = await service.TestNodesAsync(nodes, default);
+        var progress = new ProxyLatencyProgress();
+        var measured = await service.TestNodesAsync(nodes, progress, default);
+        Assert.Equal((166, 166), (progress.Completed, progress.Total));
         Assert.Single(probe.Requests);
         Assert.Equal(nodes.Select(n => n.Name), measured.Select(n => n.Name));
         Assert.Equal(166, storage.Entries.Count);
@@ -202,9 +233,9 @@ public sealed class ProxyLatencyServiceTests
     {
         public List<ProxyLatencyStorageEntry> Entries { get; } = [];
 
-        public void UpsertNodeHealth(string name, string regionCode, int? latencyMilliseconds)
+        public void StoreNodeHealth(string profileId, IReadOnlyList<ProxyNode> nodes, CancellationToken cancellationToken)
         {
-            Entries.Add(new ProxyLatencyStorageEntry(name, regionCode, latencyMilliseconds));
+            Entries.AddRange(nodes.Select(node => new ProxyLatencyStorageEntry(node.Name, node.Region.RegionCode, node.LatencyMilliseconds)));
         }
     }
 

@@ -19,7 +19,7 @@ public sealed class InstallerPackagePayloadTests
         <?xml version="1.0" encoding="utf-8"?>
         <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
                  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10">
-          <Identity Name="67dc1dc3-13fd-46c5-84f4-2932d94b566f" Publisher="CN=linzh" Version="1.2.3.4" ProcessorArchitecture="x64" />
+          <Identity Name="67dc1dc3-13fd-46c5-84f4-2932d94b566f" Publisher="CN=ClashSharp Fixture" Version="1.2.3.4" ProcessorArchitecture="x64" />
           <Properties><uap10:PackageIntegrity><uap10:Content Enforcement="on" /></uap10:PackageIntegrity></Properties>
           <Dependencies>
             <PackageDependency Name="Microsoft.WindowsAppRuntime.1.8"
@@ -266,8 +266,8 @@ public sealed class InstallerPackagePayloadTests
             identity with { ApplicationExecutable = "C:ClashSharp.exe" },
             identity with { ApplicationEntryPoint = "Windows..FullTrustApplication" },
             identity with { ApplicationEntryPoint = " " },
-            identity with { Publisher = " CN=linzh" },
-            identity with { Publisher = "CN=linzh\0" },
+            identity with { Publisher = " CN=ClashSharp Fixture" },
+            identity with { Publisher = "CN=ClashSharp Fixture\0" },
             identity with { Publisher = "CN" },
         ];
         foreach (InstallerPackageIdentity candidate in invalid)

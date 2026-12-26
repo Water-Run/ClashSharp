@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using ClashSharp.MihomoService;
 using ClashSharp.Model;
 using YamlDotNet.RepresentationModel;
 
@@ -18,7 +19,7 @@ public sealed partial class ProfileCatalogService
     {
         using IDisposable operation = _operations.Enter();
         ArgumentNullException.ThrowIfNull(files);
-        if (files.Count is < 2 or > 64) { throw new ProfileDependencyException(); }
+        if (files.Count is < 2 or > LocalProfileFiles.MaximumCount) { throw new ProfileDependencyException(); }
         string[] selected = [.. files];
         return await _mutationCoordinator.ExecuteAsync(
             Guid.NewGuid(), async (_, token) =>
@@ -56,22 +57,21 @@ public sealed partial class ProfileCatalogService
         string directory = Path.GetDirectoryName(main)!;
         YamlMappingNode profile = documents[main];
         HashSet<string> used = new(StringComparer.OrdinalIgnoreCase) { main };
+        bool missing = false;
         foreach ((YamlMappingNode provider, string key) in LocalProviders(profile).ToArray())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!provider.Children.TryGetValue("path", out YamlNode? value)
-                || value is not YamlScalarNode { Value: { Length: > 0 } relative }
-                || Path.IsPathRooted(relative) || relative.Contains(':') || relative.Split('/', '\\').Contains("..")
-                || provider.Children.ContainsKey("url") || provider.Children.ContainsKey("payload")
-                || (provider.Children.TryGetValue("format", out YamlNode? format) && format is not YamlScalarNode { Value: "yaml" }))
-            {
-                throw new ProfileDependencyException();
-            }
+            string relative = ProfileRoutePolicy.GetLocalProviderPath(provider);
             // Look up a document the user already selected. Never open the path supplied by the YAML.
             string source = Path.GetFullPath(relative, directory);
-            if (string.Equals(main, source, StringComparison.OrdinalIgnoreCase)
-                || !documents.TryGetValue(source, out YamlMappingNode? asset)
-                || !asset.Children.TryGetValue(key, out YamlNode? payload)
+            if (string.Equals(main, source, StringComparison.OrdinalIgnoreCase)) { throw new ProfileDependencyException(); }
+            if (!documents.TryGetValue(source, out YamlMappingNode? asset))
+            {
+                if (!LocalProfileFiles.AcceptsExtension(Path.GetExtension(relative))) { throw new ProfileDependencyException(); }
+                missing = true;
+                continue;
+            }
+            if (!asset.Children.TryGetValue(key, out YamlNode? payload)
                 || payload is not YamlSequenceNode sequence || sequence.Children.Count == 0)
             {
                 throw new ProfileDependencyException();
@@ -82,11 +82,18 @@ public sealed partial class ProfileCatalogService
             provider.Children["payload"] = sequence;
         }
         if (used.Count != documents.Count) { throw new ProfileDependencyException(); }
+        if (missing) { throw new ProfileDependencyException(files.Length < LocalProfileFiles.MaximumCount); }
 
-        using StringWriter writer = new(System.Globalization.CultureInfo.InvariantCulture);
-        ClashSharp.MihomoService.MihomoServiceConfigurationTrustValidator.AssignUniqueAnchorNames(profile);
-        new YamlStream(new YamlDocument(profile)).Save(writer, assignAnchors: false);
-        string result = MihomoRuntimeConfigurationBuilder.NormalizeConfigurationText(writer.ToString());
+        string result;
+        try
+        {
+            result = MihomoRuntimeConfigurationBuilder.NormalizeConfigurationText(
+                MihomoServiceConfigurationTrustValidator.SerializeBounded(profile, MaxProfileConfigurationBytes));
+        }
+        catch (MihomoServiceConfigurationTrustException)
+        {
+            throw new ProfileDependencyException();
+        }
         if (Encoding.UTF8.GetByteCount(result) > MaxProfileConfigurationBytes) { throw new ProfileDependencyException(); }
         return (main, result);
     }

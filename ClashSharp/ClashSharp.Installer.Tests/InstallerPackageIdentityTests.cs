@@ -14,7 +14,7 @@ public sealed class InstallerPackageIdentityTests
         primary.Validate(InstallerTestData.Version);
         dependency.Validate();
 
-        Assert.Equal("vj7sjtzkt239a", primary.PublisherId);
+        Assert.Equal("9sr9ef7vggkxc", primary.PublisherId);
         Assert.Equal("8wekyb3d8bbwe", dependency.PublisherId);
     }
 

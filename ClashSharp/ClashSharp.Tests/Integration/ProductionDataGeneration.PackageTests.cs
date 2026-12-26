@@ -145,12 +145,18 @@ public sealed partial class ProductionDataGenerationTests
         string selectionPath = Path.Combine(baseline.Descriptor.RootPath, "mihomo", "proxy-selections.json");
         new ClashSharpUi::ClashSharp.Service.ProxySelectionStore(selectionPath).Save(imported.ProfileId, "GLOBAL", "Node B");
         await File.WriteAllTextAsync(Path.Combine(baseline.Descriptor.RootPath, "mihomo", "config.yaml"), "private generated runtime");
+        string pending = Directory.CreateDirectory(Path.Combine(baseline.Descriptor.RootPath, "mihomo", "history", ".pending")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(pending, "unfinished.yaml"), "pending");
         string backup = Path.Combine(backups.RootPath, "import.xml");
         Exporter exporter = new(fixture.Manager, fixture.Admission, directory.RootPath);
         await new SettingsExportCoordinator(fixture.Admission).ExecuteAsync((lease, token) =>
             exporter.ExportAdmittedAsync(backup, ClashDataPackageScope.SettingsAndProxyConfiguration, lease, token), CancellationToken.None);
         XDocument package = XDocument.Load(backup);
         PackageSettingElement(package, SettingsRegistry.Keys.MixedPort).SetAttributeValue("Value", "23456");
+        Assert.DoesNotContain(".pending", package.ToString(), StringComparison.Ordinal);
+        string addedLater = Path.Combine(baseline.Descriptor.RootPath, "mihomo", "profiles", "later", "config.yaml");
+        Directory.CreateDirectory(Path.GetDirectoryName(addedLater)!);
+        await File.WriteAllTextAsync(addedLater, "not part of this backup");
         XElement profile = package.Root!.Element("Files")!.Elements("File").Single(file =>
             ((string)file.Attribute("Path")!).Replace('\\', '/') == $"mihomo/profiles/{imported.ProfileId}/config.yaml");
         profile.Value = Convert.ToBase64String(Encoding.UTF8.GetBytes("proxies: []\nproxy-groups: []\nrules:\n  - MATCH,REJECT\n"));
@@ -172,6 +178,8 @@ public sealed partial class ProductionDataGenerationTests
         Assert.Contains(prepared.Profiles.GetProfiles(), item => item.Id == imported.ProfileId);
         Assert.Contains("MATCH,REJECT", await File.ReadAllTextAsync(prepared.Configuration.GetProfileConfigurationPath(imported.ProfileId)), StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(candidate.Descriptor.RootPath, "mihomo", "config.yaml")));
+        Assert.False(File.Exists(Path.Combine(candidate.Descriptor.RootPath, "mihomo", "profiles", "later", "config.yaml")));
+        Assert.Equal("not part of this backup", await File.ReadAllTextAsync(addedLater));
         Assert.Equal(sourceProfile, await File.ReadAllBytesAsync(imported.ConfigPath));
         Assert.Equal(sourceSelections, await File.ReadAllBytesAsync(selectionPath));
         Assert.Equal(baseline.ContentHash, (await directory.Store.LoadCurrentAsync(CancellationToken.None))!.ContentHash);

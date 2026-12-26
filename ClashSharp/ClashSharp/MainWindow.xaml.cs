@@ -133,7 +133,6 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
     internal CancellationToken WindowLifetime => _windowLifetime.Token;
     private Task? _mihomoServiceStatusMonitorTask;
     private Task? _installationPinsTask;
-    private Task? _lanPortalMonitor;
     private bool _startupDialogsComplete;
     private int _trayRefreshQueued;
 
@@ -207,12 +206,6 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
         NavView.IsEnabled = true;
         NavView.SelectedItem = NavMasterControlItem;
         _runtime.Navigation.Navigate(ShellRoute.MasterControl);
-        var shellDispatcher = DispatcherQueue;
-        _lanPortalMonitor = runtime.MonitorLanPortalAsync(portal =>
-            shellDispatcher.TryEnqueue(() =>
-            {
-                if (ReferenceEquals(_runtime, runtime)) { runtime.ViewModel.ReportLanPortal(portal); }
-            }), _windowLifetime.Token);
         _nativeCapabilities.TryCreateWindowMessageFeature(
             CreateTrayService,
             out _trayService);
@@ -646,16 +639,6 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
             try
             {
                 _ = StartupShellSetupPolicy.TryRun(_windowLifetime.Cancel);
-                if (_lanPortalMonitor is not null)
-                {
-                    try { await _lanPortalMonitor; }
-                    catch (OperationCanceledException) when (_windowLifetime.IsCancellationRequested) { }
-                    catch (Exception exception) when (StartupCompletionFailurePolicy.IsRecoverable(exception))
-                    {
-                        Debug.WriteLine($"Clash# LAN portal check ended ({exception.GetType().Name}).");
-                    }
-                    _lanPortalMonitor = null;
-                }
                 if (installationPinsTask is not null)
                 {
                     try { await installationPinsTask; }
@@ -1224,33 +1207,44 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
     /// <returns>The result of message processing.</returns>
     private nint WindowProc(nint hWnd, uint uMsg, nint wParam, nint lParam)
     {
-        if (_taskbarCreatedMessage != 0 && uMsg == _taskbarCreatedMessage)
+        try
         {
-            RecoverTrayAfterShellRestart();
-        }
+            if (_taskbarCreatedMessage != 0 && uMsg == _taskbarCreatedMessage)
+            {
+                RecoverTrayAfterShellRestart();
+            }
 
-        if (_trayService?.TryHandleWindowMessage(uMsg, wParam, lParam) == true)
-        {
-            return 0;
-        }
+            if (!_dataMaintenanceActive && !_windowLifetime.IsCancellationRequested
+                && _trayService?.TryHandleWindowMessage(uMsg, wParam, lParam) == true)
+            {
+                return 0;
+            }
 
-        // A nonzero wParam means the session is ending; the process is terminated after this returns.
-        if (uMsg == WmEndsession && wParam != 0)
-        {
-            _runtime?.RestoreProxyForEndingSession();
-        }
+            // A nonzero wParam means the session is ending; the process is terminated after this returns.
+            if (uMsg == WmEndsession && wParam != 0)
+            {
+                if (_runtime is not null) { _runtime.RestoreProxyForEndingSession(); }
+                else { _composition.RestoreStartupProxyForEndingSession(); }
+            }
 
-        if (uMsg == WmGetminmaxinfo)
+            if (uMsg == WmGetminmaxinfo)
+            {
+                uint dpi = GetDpiForWindow(hWnd);
+                if (dpi == 0) { dpi = 96; }
+                MINMAXINFO info = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+                int width = (MinWindowWidth * (int)dpi + 48) / 96;
+                int height = (MinWindowHeight * (int)dpi + 48) / 96;
+                (int Width, int Height) minimum = _windowPlacementView?.ConstrainMinimumSize(width, height) ?? (width, height);
+                info.ptMinTrackSize.x = minimum.Width;
+                info.ptMinTrackSize.y = minimum.Height;
+                Marshal.StructureToPtr(info, lParam, true);
+            }
+        }
+        catch (Exception failure) when (!ExceptionGraphClassifier.IsProcessFatal(failure))
         {
-            uint dpi = GetDpiForWindow(hWnd);
-            if (dpi == 0) { dpi = 96; }
-            MINMAXINFO info = Marshal.PtrToStructure<MINMAXINFO>(lParam);
-            int width = (MinWindowWidth * (int)dpi + 48) / 96;
-            int height = (MinWindowHeight * (int)dpi + 48) / 96;
-            (int Width, int Height) minimum = _windowPlacementView?.ConstrainMinimumSize(width, height) ?? (width, height);
-            info.ptMinTrackSize.x = minimum.Width;
-            info.ptMinTrackSize.y = minimum.Height;
-            Marshal.StructureToPtr(info, lParam, true);
+            // Win32 must never receive a managed callback exception. Do not reenter the UI
+            // or the log repository while a modal menu or shutdown is unwinding.
+            Debug.WriteLine($"Clash# window message {uMsg} failed ({failure.GetType().Name}).");
         }
 
         nint previousWindowProcedure = _nativeCapabilities.PreviousWindowProcedure;

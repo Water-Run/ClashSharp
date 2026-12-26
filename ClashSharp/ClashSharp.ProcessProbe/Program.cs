@@ -56,6 +56,8 @@ internal static class ProcessProbeProgram
         }
         if (configuration.Contains("process-probe: validation-failure", StringComparison.Ordinal))
         {
+            await Console.Error.WriteLineAsync("private-validation-detail");
+            await Console.Out.WriteLineAsync(new string('x', 128 * 1024));
             return 23;
         }
         return 0;

@@ -46,6 +46,33 @@ $testParent = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $testRoot = Join-Path $testParent ('clashsharp-runtime-contract-' + [Guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $testRoot
 try {
+    $universal = '<TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0"/>'
+    $desktop = $universal.Replace('Windows.Universal', 'Windows.Desktop')
+    $template = '<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"><Dependencies>{0}</Dependencies></Package>'
+    $source = [xml]($template -f ($universal + $desktop))
+    Assert-ClashSharpMsixDeviceFamilies -SourceManifest $source -PackageManifest ([xml]($template -f ($desktop + $universal)))
+    $familyCases = @(
+        $universal,
+        ($universal + $universal),
+        ($desktop + $universal + $desktop),
+        ($universal + $desktop.Replace('26100', '22000')),
+        ($universal.Replace('22000', '22621') + $desktop),
+        ($universal + $desktop.Replace('26100', '19041')),
+        ($universal + $desktop.Replace('26100', '99999')),
+        ($universal + $desktop.Replace('26100', '026100')),
+        ($universal + $desktop.Replace('MaxVersionTested', 'MissingVersion'))
+    )
+    foreach ($case in $familyCases) {
+        $rejected = $false
+        try { Assert-ClashSharpMsixDeviceFamilies -SourceManifest $source -PackageManifest ([xml]($template -f $case)) }
+        catch {
+            if ($_.Exception.Message -cnotlike 'msix.device-family.*') { throw }
+            $rejected = $true
+        }
+        if (-not $rejected) { throw 'Accepted a missing, duplicate, invalid or changed target device family.' }
+    }
+    Write-Output "MSIX device family contract passed with reordered families and $($familyCases.Count) rejected manifests."
+
     $native = [byte[]]::new(70)
     $native[0] = 0x4D
     $native[1] = 0x5A

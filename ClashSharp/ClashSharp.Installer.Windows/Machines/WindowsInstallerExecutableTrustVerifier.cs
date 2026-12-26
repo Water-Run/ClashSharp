@@ -221,6 +221,8 @@ internal sealed class WindowsAuthenticodeVerifier : IWindowsAuthenticodeVerifier
     private const uint ChoiceFile = 1;
     private const uint StateActionVerify = 1;
     private const uint StateActionClose = 2;
+    private const uint RevokeWholeChain = 1;
+    private const uint RevocationCheckChainExcludeRoot = 0x0000_0080;
     private const uint CacheOnlyUrlRetrieval = 0x0000_1000;
     private const int UntrustedRoot = unchecked((int)0x800B0109);
 
@@ -299,7 +301,11 @@ internal sealed class WindowsAuthenticodeVerifier : IWindowsAuthenticodeVerifier
                 // The verified signer belongs to this provider state. IGNORE releases it before
                 // WTHelperProvDataFromStateData can read the authenticated certificate chain.
                 StateAction = StateActionVerify,
-                ProviderFlags = CacheOnlyUrlRetrieval,
+                // CA-issued signers require current chain revocation evidence. The two
+                // explicitly pinned, self-issued profiles must remain usable offline.
+                RevocationChecks = _untrustedRootPolicy == AuthenticodeUntrustedRootPolicy.SystemTrustOnly ? RevokeWholeChain : 0,
+                ProviderFlags = _untrustedRootPolicy == AuthenticodeUntrustedRootPolicy.SystemTrustOnly
+                    ? RevocationCheckChainExcludeRoot : CacheOnlyUrlRetrieval,
             };
             verificationStarted = true;
             int status = WinVerifyTrust(new nint(-1), ref policy, ref trustData);

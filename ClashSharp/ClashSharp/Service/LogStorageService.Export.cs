@@ -33,9 +33,9 @@ public sealed partial class LogStorageService
             EnsureInitialized();
             EnsureExportDestinationHasNoRecoveryFiles(fullDestinationPath);
             string stagingPath = fullDestinationPath + ".staging." + Guid.NewGuid().ToString("N");
+            using (FileStream reservation = new(stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
             try
             {
-                using (FileStream reservation = new(stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
                 using (SqliteConnection sourceConnection = OpenConnection())
                 using (SqliteConnection destinationConnection = new(new SqliteConnectionStringBuilder
                 {
@@ -66,10 +66,14 @@ public sealed partial class LogStorageService
             }
             finally
             {
-                File.Delete(stagingPath);
-                File.Delete(stagingPath + "-wal");
-                File.Delete(stagingPath + "-shm");
-                File.Delete(stagingPath + "-journal");
+                foreach (string suffix in DatabaseFileSuffixes)
+                {
+                    try { File.Delete(stagingPath + suffix); }
+                    catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"Clash# could not remove an export sidecar ({failure.GetType().Name}).");
+                    }
+                }
             }
         }
     }

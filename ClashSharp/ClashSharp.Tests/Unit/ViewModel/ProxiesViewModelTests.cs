@@ -127,12 +127,14 @@ public sealed partial class ProxiesViewModelTests
     }
 
     /// <summary>Verifies expected latency failures are logged without replacing visible nodes.</summary>
-    [Fact]
-    public async Task TestLatencyAsync_WhenExpectedFailure_LogsWarning()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TestLatencyAsync_WhenExpectedFailure_LogsWarning(bool timedOut)
     {
         FakeProxyLatency latency = new()
         {
-            ExceptionToThrow = new InvalidOperationException("probe failed"),
+            ExceptionToThrow = timedOut ? new TimeoutException("probe failed") : new InvalidOperationException("probe failed"),
         };
         FakeProxiesLog log = new();
         ProxiesViewModel viewModel = new(
@@ -147,7 +149,8 @@ public sealed partial class ProxiesViewModelTests
         await viewModel.TestLatencyAsync(CancellationToken.None);
 
         Assert.Equal(originalNodes, viewModel.ProxyNodes);
-        Assert.Contains(log.Entries, entry => entry.Level == "Warning" && entry.Detail == "probe failed");
+        Assert.Contains(log.Entries, entry => entry.Level == "Warning" && entry.Detail == latency.ExceptionToThrow.GetType().Name);
+        Assert.DoesNotContain(log.Entries, entry => entry.Detail == "probe failed");
     }
 
     /// <summary>Verifies runtime refresh loads strategy groups and provider resources.</summary>

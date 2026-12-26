@@ -316,7 +316,8 @@ internal sealed class DataPackageDialogPresenter
         secondDialog.Localize(() =>
         {
             secondDialog.Title = _getString("Settings.DataImport.SecondConfirm.Title");
-            confirmation.Text = _getString("Settings.DataImport.SecondConfirm.Message");
+            confirmation.Text = _getString("Settings.DataImport.SecondConfirm.Message")
+                + Environment.NewLine + FormatImportScope(scope);
             secondDialog.PrimaryButtonText = _getString("Command.Import");
             secondDialog.CloseButtonText = _getString("Command.Cancel");
         });
@@ -325,9 +326,16 @@ internal sealed class DataPackageDialogPresenter
 
     private string FormatDataImportWarning(ClashDataPackageScope scope)
     {
+        string warning = scope == ClashDataPackageScope.SettingsAndProxyConfiguration
+            ? _getString("Settings.DataImport.Warning.ReplaceProfiles")
+            : _getString("Settings.DataImport.Warning.Message");
+        return warning + Environment.NewLine + FormatImportScope(scope);
+    }
+
+    private string FormatImportScope(ClashDataPackageScope scope)
+    {
         string scopeText = _getString($"Settings.DataPackage.Scope.{scope}");
-        return $"{_getString("Settings.DataImport.Warning.Message")}{Environment.NewLine}"
-            + string.Format(CultureInfo.CurrentCulture, _getString("Settings.DataImport.Warning.Scope.Format"), scopeText);
+        return string.Format(CultureInfo.CurrentCulture, _getString("Settings.DataImport.Warning.Scope.Format"), scopeText);
     }
 
     private static ThemedContentDialog CreateDialog(XamlRoot xamlRoot)

@@ -16,7 +16,7 @@ namespace ClashSharp.Presentation.Dialogs;
 internal sealed class MasterControlDiagnosticsPresenter(
     MasterControlViewModel viewModel, Func<string, string> getString, IApplicationErrorSink errorSink,
     Func<IReadOnlyList<ProxyNode>> getProxyNodes,
-    Func<IReadOnlyList<ProxyNode>, CancellationToken, Task<IReadOnlyList<ProxyNode>>> testProxyLatencyAsync,
+    Func<IReadOnlyList<ProxyNode>, ProxyLatencyProgress, CancellationToken, Task<IReadOnlyList<ProxyNode>>> testProxyLatencyAsync,
     Func<string, string> filterDisplayText)
 {
     internal async Task ShowNetworkCheckAsync(XamlRoot root, MasterControlTileAction action, CancellationToken cancellationToken)
@@ -84,12 +84,12 @@ internal sealed class MasterControlDiagnosticsPresenter(
         }
     }
 
-    /// <summary>Opens the latency-test dialog and runs a timed progress workflow.</summary>
+    /// <summary>Opens the latency-test dialog and owns its measurement batch.</summary>
     internal async Task ShowLatencyDialogAsync(
-        XamlRoot root, Func<FlowDirection> getFlowDirection, Func<CancellationToken, Task> refreshAsync, CancellationToken cancellationToken)
+        XamlRoot root, Func<CancellationToken, Task> refreshAsync, CancellationToken cancellationToken)
     {
         using CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        ProgressBar timeoutBar = new()
+        ProgressBar progressBar = new()
         {
             Minimum = 0,
             Maximum = 100,
@@ -101,7 +101,7 @@ internal sealed class MasterControlDiagnosticsPresenter(
             TextWrapping = TextWrapping.Wrap,
         };
         ProgressRing progressRing = new() { IsActive = true, Width = 20, Height = 20 };
-        StackPanel content = BuildLatencyDialogContent(progressText, timeoutBar, progressRing);
+        StackPanel content = BuildLatencyDialogContent(progressText, progressBar, progressRing);
         StackPanel results = new() { Spacing = 10 };
         content.Children.Add(new TextBlock
         {
@@ -148,12 +148,12 @@ internal sealed class MasterControlDiagnosticsPresenter(
 
         void OnDialogOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
         {
-            latencyTask = RunLatencyTestWithProgressAsync(dialog, progressText, timeoutBar, progressRing, results, getFlowDirection, refreshAsync, cancellation.Token);
+            latencyTask = RunLatencyTestWithProgressAsync(dialog, progressText, progressBar, progressRing, results, refreshAsync, cancellation.Token);
         }
     }
 
-    /// <summary>Builds latency-test dialog content using the RunOnce-style progress row and timeout bar.</summary>
-    private static StackPanel BuildLatencyDialogContent(TextBlock progressText, ProgressBar timeoutBar, ProgressRing progressRing)
+    /// <summary>Builds the progress row and completed-node progress bar.</summary>
+    private static StackPanel BuildLatencyDialogContent(TextBlock progressText, ProgressBar progressBar, ProgressRing progressRing)
     {
         StackPanel content = new()
         {
@@ -172,38 +172,42 @@ internal sealed class MasterControlDiagnosticsPresenter(
         progressRow.Children.Add(progressRing);
         progressRow.Children.Add(progressText);
         content.Children.Add(progressRow);
-        content.Children.Add(timeoutBar);
+        content.Children.Add(progressBar);
         return content;
     }
 
-    /// <summary>Runs proxy latency tests while updating a timed progress bar.</summary>
+    /// <summary>Samples completed rows, including shared endpoints and timeouts.</summary>
     private async Task RunLatencyTestWithProgressAsync(
         ThemedContentDialog dialog,
         TextBlock progressText,
-        ProgressBar timeoutBar,
+        ProgressBar progressBar,
         ProgressRing progressRing,
         StackPanel results,
-        Func<FlowDirection> getFlowDirection,
         Func<CancellationToken, Task> refreshAsync,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<ProxyNode> nodes = getProxyNodes();
-        TimeSpan estimatedDuration = TimeSpan.FromSeconds(Math.Clamp(nodes.Count * 3, 4, 60));
-        DateTime startedAt = DateTime.UtcNow;
-        DispatcherTimer timer = new()
-        {
-            Interval = TimeSpan.FromMilliseconds(100),
-        };
+        ProxyLatencyProgress progress = new();
+        int displayed = -1;
+        progressBar.IsIndeterminate = true;
+        DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(150) };
         timer.Tick += (_, _) =>
         {
-            double progress = Math.Min(95, (DateTime.UtcNow - startedAt).TotalMilliseconds / estimatedDuration.TotalMilliseconds * 100);
-            timeoutBar.Value = progress;
+            int total = progress.Total;
+            int completed = progress.Completed;
+            if (total <= 0 || displayed == completed || cancellationToken.IsCancellationRequested) { return; }
+            displayed = completed;
+            progressBar.IsIndeterminate = false;
+            progressBar.Value = 100d * completed / total;
+            progressText.Text = string.Create(CultureInfo.CurrentCulture,
+                $"{getString("Master.LatencyDialog.Running")} {completed:N0} / {total:N0}");
         };
         timer.Start();
 
         try
         {
-            IReadOnlyList<ProxyNode> testedNodes = await testProxyLatencyAsync(nodes, cancellationToken);
+            IReadOnlyList<ProxyNode> testedNodes = await testProxyLatencyAsync(getProxyNodes(), progress, cancellationToken);
+            timer.Stop();
+            progressBar.IsIndeterminate = false;
             cancellationToken.ThrowIfCancellationRequested();
             progressText.Text = string.Format(
                 CultureInfo.CurrentCulture,
@@ -219,14 +223,14 @@ internal sealed class MasterControlDiagnosticsPresenter(
                 {
                     Text = ProxyNodeDisplay.FormatLatency(node, getString),
                     TextWrapping = TextWrapping.Wrap,
-                    TextAlignment = getFlowDirection() == FlowDirection.RightToLeft ? TextAlignment.Left : TextAlignment.Right,
+                    TextAlignment = TextAlignment.Right,
                 };
                 Grid.SetColumn(latency, 1);
                 row.Children.Add(name);
                 row.Children.Add(latency);
                 results.Children.Add(row);
             }
-            timeoutBar.Value = 100;
+            progressBar.Value = 100;
             await refreshAsync(cancellationToken);
         }
         catch (Exception exception) when (ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
@@ -234,12 +238,14 @@ internal sealed class MasterControlDiagnosticsPresenter(
         }
         catch (Exception exception) when (!ExceptionGraphClassifier.IsProcessFatal(exception))
         {
+            timer.Stop();
             progressText.Text = viewModel.LatencyTestFailedText;
             await errorSink.ReportAsync(new ApplicationError("master-latency-test", exception), CancellationToken.None);
         }
         finally
         {
             timer.Stop();
+            progressBar.IsIndeterminate = false;
             progressRing.IsActive = false;
             dialog.CloseButtonText = getString("Command.Close");
         }

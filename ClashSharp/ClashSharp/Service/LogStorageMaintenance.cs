@@ -113,8 +113,21 @@ internal static class LogStorageMaintenance
             ExecuteNonQuery(connection, $"PRAGMA busy_timeout = {ReaderDrainMilliseconds};");
         }
 
-        public void Dispose() => ExecuteNonQuery(_connection,
-            "PRAGMA busy_timeout = " + _previous.ToString(System.Globalization.CultureInfo.InvariantCulture) + ";");
+        public void Dispose()
+        {
+            try
+            {
+                ExecuteNonQuery(_connection,
+                    "PRAGMA busy_timeout = " + _previous.ToString(System.Globalization.CultureInfo.InvariantCulture) + ";");
+            }
+            catch (Exception failure) when (failure is SqliteException or InvalidOperationException)
+            {
+                // A connection with a changed timeout cannot go back into the pool. Preserve
+                // the original maintenance failure instead of masking it during unwinding.
+                SqliteConnection.ClearPool(_connection);
+                System.Diagnostics.Debug.WriteLine($"Clash# retired a maintenance connection ({failure.GetType().Name}).");
+            }
+        }
     }
 
     /// <summary>Deletes a bounded batch of oldest records from <paramref name="tableName"/>.</summary>

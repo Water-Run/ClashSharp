@@ -50,8 +50,8 @@ public sealed class MihomoEffectiveConfigurationMaterializerTests
         Directory.CreateDirectory(Path.Combine(sourceAssetRoot, "rules"));
         await File.WriteAllTextAsync(Path.Combine(sourceAssetRoot, "rules", "local.yaml"), "payload: [example.com]");
         const string sourceText = "mixed-port: 7890\n"
-            + "proxy-providers:\n  remote:\n    type: http\n    url: https://example.invalid/nodes\n    path: nodes.yaml\n"
-            + "rule-providers:\n  local:\n    type: file\n    behavior: domain\n    path: rules/local.yaml\n";
+            + "rule-providers:\n  remote:\n    type: http\n    url: https://example.invalid/rules\n    path: rules.yaml\n"
+            + "  local:\n    type: file\n    behavior: domain\n    path: rules/local.yaml\n";
         string sourcePath = Path.Combine(temporaryDirectory.Path, "generation.yaml");
         await File.WriteAllTextAsync(sourcePath, sourceText, new UTF8Encoding(false));
         MihomoEffectiveConfigurationMaterializer materializer = new(geoDataDirectory: null, sourceAssetRoot, protectDirectory: false);
@@ -60,7 +60,7 @@ public sealed class MihomoEffectiveConfigurationMaterializerTests
         Assert.Equal(runtimeDirectory, effective.RuntimeDirectory);
         Assert.NotNull(effective.ProviderPaths);
         Assert.Equal(2, effective.ProviderPaths.Count);
-        string httpCache = Assert.Single(effective.ProviderPaths, path => path.StartsWith("providers/http/proxy/", StringComparison.Ordinal));
+        string httpCache = Assert.Single(effective.ProviderPaths, path => path.StartsWith("providers/http/rule/", StringComparison.Ordinal));
         string fileCopy = Assert.Single(effective.ProviderPaths, path => path.StartsWith("providers/file/rule/", StringComparison.Ordinal));
         await File.WriteAllTextAsync(Path.Combine(runtimeDirectory, httpCache), "proxies: []");
         string[] stale =
@@ -200,12 +200,11 @@ public sealed class MihomoEffectiveConfigurationMaterializerTests
             "payload:\n  - DOMAIN,example.com\n");
         const string sourceText = """
             mixed-port: 7890
-            proxy-providers:
+            rule-providers:
               remote:
                 type: http
                 url: https://example.invalid/proxies.yaml
-                path: user/chosen/path.yaml
-            rule-providers:
+                Path: user/chosen/path.yaml
               local:
                 type: file
                 behavior: domain
@@ -228,13 +227,13 @@ public sealed class MihomoEffectiveConfigurationMaterializerTests
             CancellationToken.None);
 
         YamlMappingNode root = LoadRoot(await File.ReadAllTextAsync(effective.ConfigurationPath));
-        YamlMappingNode proxies = Assert.IsType<YamlMappingNode>(GetValue(root, "proxy-providers"));
-        YamlMappingNode remote = Assert.IsType<YamlMappingNode>(GetValue(proxies, "remote"));
+        YamlMappingNode rules = Assert.IsType<YamlMappingNode>(GetValue(root, "rule-providers"));
+        YamlMappingNode remote = Assert.IsType<YamlMappingNode>(GetValue(rules, "remote"));
+        Assert.False(remote.Children.ContainsKey("Path"));
         string httpPath = GetScalar(remote, "path")!;
-        Assert.StartsWith("providers/http/proxy/", httpPath, StringComparison.Ordinal);
+        Assert.StartsWith("providers/http/rule/", httpPath, StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(runtimeDirectory, httpPath)));
 
-        YamlMappingNode rules = Assert.IsType<YamlMappingNode>(GetValue(root, "rule-providers"));
         YamlMappingNode local = Assert.IsType<YamlMappingNode>(GetValue(rules, "local"));
         string filePath = GetScalar(local, "path")!;
         Assert.StartsWith("providers/file/rule/", filePath, StringComparison.Ordinal);

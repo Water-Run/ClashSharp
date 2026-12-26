@@ -18,7 +18,7 @@
 
 Keep backups private. They may contain subscription URLs and credentials. Clash# checks the file structure before asking you to confirm the import. If startup cannot verify the runtime configuration, back up your data before choosing to start over. Clash# sets the original folder aside and creates a new one with the defaults.
 
-Importing overwrites the matching settings and files, so export the current state first. Backups do not include triggers, statistics, or the switch, permissions and token of the MCP server. Set these up again after moving to another computer.
+Export the current state first. A settings-only import keeps your subscriptions and profiles. A backup that includes proxy configuration replaces the full set of subscriptions, profiles and history. Entries added after the backup will be absent. Backups exclude triggers, statistics and the MCP server's switch, permissions and token.
 
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/en/statistics.night.webp"><img src="../../assets/screenshots/en/statistics.png" width="49%" alt="Statistics"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/en/settings-data.night.webp"><img src="../../assets/screenshots/en/settings-data.png" width="49%" alt="Data settings"></picture>

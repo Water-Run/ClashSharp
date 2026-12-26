@@ -88,7 +88,7 @@ public sealed partial class MasterControl : Page
         DataContext = _viewModel;
         _tileReorder = new(InfoTileGrid, RootScrollViewer,
             new MasterInfoTileDragPreview(InfoTileDragOverlay, InfoTileDragPreview, InfoTileDragScale, InfoTileDragContent),
-            _viewModel, GetReadyTileLifetime, _getDataGenerationId,
+            _viewModel, GetReadyTileLifetime, _getDataGenerationId, errorSink,
             order => _tileActions.RunAsync(token => _viewModel.SetVisibleInfoTileIdsAsync(order, token)));
         _tileReorder.Attach();
         Loaded += OnLoaded;
@@ -208,7 +208,7 @@ public sealed partial class MasterControl : Page
                 await _showStartupConflicts(GetDialogXamlRoot(), cancellationToken);
                 break;
             case MasterControlTileAction.RunLatencyTest:
-                await _diagnostics.ShowLatencyDialogAsync(GetDialogXamlRoot(), () => FlowDirection,
+                await _diagnostics.ShowLatencyDialogAsync(GetDialogXamlRoot(),
                     token => RefreshAfterActionAsync(token), cancellationToken);
                 break;
             case MasterControlTileAction.ExportConfiguration:

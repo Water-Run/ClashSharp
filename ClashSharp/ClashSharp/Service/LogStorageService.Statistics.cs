@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using ClashSharp.Model;
 using ClashSharp.Model.Rules;
 using Microsoft.Data.Sqlite;
@@ -199,42 +200,69 @@ public sealed partial class LogStorageService
             throw new ArgumentException("Node name must not be whitespace.", nameof(nodeName));
         }
 
+        StoreHealthRows(_getHealthProfileId(), [(nodeName.Trim(), regionCode, latencyMilliseconds)], CancellationToken.None);
+    }
+
+    void ILogStorage.StoreNodeHealth(string profileId, IReadOnlyList<ProxyNode> nodes, CancellationToken cancellationToken)
+    {
+        using IDisposable operation = _operations.Enter();
+        ArgumentException.ThrowIfNullOrWhiteSpace(profileId);
+        if (nodes.Count == 0) { return; }
+
+        // The tray only knows the selected node's raw name. Publish that identity when it
+        // is unique. For ambiguous members retain provider-specific results and clear
+        // any old unqualified measurement instead of showing another provider's delay.
+        var rows = new List<(string Name, string Region, int? Delay)>(nodes.Count);
+        foreach (var group in nodes.GroupBy(node => node.Name.Trim(), StringComparer.Ordinal))
+        {
+            ProxyNode first = group.First();
+            if (group.Count() == 1)
+            {
+                rows.Add((group.Key, first.Region.RegionCode, first.LatencyMilliseconds));
+                continue;
+            }
+            rows.Add((group.Key, first.Region.RegionCode, null));
+            foreach (ProxyNode node in group.Where(node => node.ProviderName is not null))
+            {
+                rows.Add(($"{node.ProviderName} / {group.Key}", node.Region.RegionCode, node.LatencyMilliseconds));
+            }
+        }
+        StoreHealthRows(profileId, rows, cancellationToken);
+    }
+
+    private void StoreHealthRows(string profileId, IReadOnlyList<(string Name, string Region, int? Delay)> rows, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         lock (_syncLock)
         {
             EnsureInitialized();
-
-            long updatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             using SqliteConnection connection = OpenConnection();
-            ExecuteNonQuery(
-                connection,
-                null,
-                """
+            using SqliteTransaction transaction = connection.BeginTransaction();
+            using SqliteCommand command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
                 INSERT INTO NodeHealthStats (ProfileId, NodeName, RegionCode, LatencyMilliseconds, UpdatedAtUnixTime)
                 VALUES ($profileId, $nodeName, $regionCode, $latency, $updatedAt)
                 ON CONFLICT(ProfileId, NodeName) DO UPDATE SET
                     RegionCode = excluded.RegionCode,
                     LatencyMilliseconds = excluded.LatencyMilliseconds,
                     UpdatedAtUnixTime = excluded.UpdatedAtUnixTime;
-                """,
-                ("$profileId", GetActiveProfileId()),
-                ("$nodeName", nodeName.Trim()),
-                ("$regionCode", regionCode),
-                ("$latency", latencyMilliseconds.HasValue ? latencyMilliseconds.Value : DBNull.Value),
-                ("$updatedAt", updatedAt));
-
-            ExecuteNonQuery(
-                connection,
-                null,
-                """
-                INSERT INTO NodeTrafficStats (NodeName, RegionCode, UploadBytes, DownloadBytes, UpdatedAtUnixTime)
-                VALUES ($nodeName, $regionCode, 0, 0, $updatedAt)
-                ON CONFLICT(NodeName) DO UPDATE SET
-                    RegionCode = excluded.RegionCode,
-                    UpdatedAtUnixTime = excluded.UpdatedAtUnixTime;
-                """,
-                ("$nodeName", nodeName),
-                ("$regionCode", regionCode),
-                ("$updatedAt", updatedAt));
+                """;
+            command.Parameters.AddWithValue("$profileId", profileId);
+            command.Parameters.AddWithValue("$updatedAt", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            SqliteParameter name = command.Parameters.Add("$nodeName", SqliteType.Text);
+            SqliteParameter region = command.Parameters.Add("$regionCode", SqliteType.Text);
+            SqliteParameter delay = command.Parameters.Add("$latency", SqliteType.Integer);
+            foreach (var row in rows)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                name.Value = row.Name;
+                region.Value = row.Region;
+                delay.Value = row.Delay.HasValue ? row.Delay.Value : DBNull.Value;
+                command.ExecuteNonQuery();
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            transaction.Commit();
         }
     }
 
@@ -262,7 +290,7 @@ public sealed partial class LogStorageService
                 WHERE ProfileId = $profileId AND NodeName = $nodeName
                 LIMIT 1;
                 """;
-            command.Parameters.AddWithValue("$profileId", GetActiveProfileId());
+            command.Parameters.AddWithValue("$profileId", _getHealthProfileId());
             command.Parameters.AddWithValue("$nodeName", nodeName.Trim());
             object? result = command.ExecuteScalar();
             return result is null or DBNull ? null : Convert.ToInt32(result, CultureInfo.InvariantCulture);

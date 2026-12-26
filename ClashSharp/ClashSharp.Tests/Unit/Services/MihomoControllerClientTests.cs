@@ -782,6 +782,34 @@ public sealed partial class MihomoControllerClientTests
         Assert.Equal("/configs", Assert.Single(handler.Requests).RequestUri?.AbsolutePath);
     }
 
+    [Fact]
+    public async Task ServiceDelayProbesUseOnePipeAtATimeAndRetainSuccessesAfterTimeouts()
+    {
+        using var handler = new RecordingHttpHandler("{}");
+        FakeControllerServiceBroker broker = FakeControllerServiceBroker.Running();
+        var controller = CreateOwnerAwareClient(handler, false, broker);
+        using var scratch = new ClashSharp.Tests.Unit.AppServices.ScratchDirectory("provider-health");
+        string active = "unknown";
+        await using var logs = new LogStorageService(scratch.Combine("log.sqlite3"), () => active);
+        var service = new ProxyLatencyService(new ProxyLatencyStorageAdapter(logs), new TcpProxyLatencyProbe(),
+            controller, () => "profile-A");
+        ProxyNode[] nodes = [.. Enumerable.Range(1, 6).Select(i =>
+            new ProxyNode("Node " + i, "HTTP", new RegionMetadata("US", "US", "us.png"), null) { ProviderName = "Provider" })];
+        var batch = service.TestNodesAsync(nodes, default);
+        var overlapping = controller.ProbeDelayAsync("Other", null, default);
+        var measured = await batch;
+        Assert.Equal(37, await overlapping);
+        Assert.Equal(1, broker.MaxProbeCount);
+        Assert.All(measured.Take(2), result => Assert.Null(result.LatencyMilliseconds));
+        Assert.All(measured.Skip(2), result => Assert.Equal(37, result.LatencyMilliseconds));
+        Assert.True(service.ApplyLastMeasurement(nodes[2]).WasLatencyTested);
+        Assert.Null(logs.GetNodeLatencyMilliseconds("Node 3"));
+        active = "profile-A";
+        Assert.Equal(37, logs.GetNodeLatencyMilliseconds("Node 3"));
+        Assert.Empty(logs.GetNodeTrafficRows(100));
+        Assert.Empty(handler.Requests);
+    }
+
     private static MihomoControllerClient CreateOwnerAwareClient(
         RecordingHttpHandler handler,
         bool isAppCoreRunning,
@@ -854,6 +882,27 @@ public sealed partial class MihomoControllerClientTests
     private sealed class FakeControllerServiceBroker(MihomoServiceStatus status)
         : IMihomoControllerServiceBroker
     {
+        private int _activeProbes;
+        public int MaxProbeCount { get; private set; }
+
+        public async Task<MihomoServiceIpcResponse> ProbeDelayAsync(MihomoServiceIpcControllerBinding expectedRuntime,
+            string name, string? provider, CancellationToken cancellationToken)
+        {
+            int count = Interlocked.Increment(ref _activeProbes);
+            try
+            {
+                MaxProbeCount = Math.Max(MaxProbeCount, count);
+                await Task.Delay(15, cancellationToken);
+                if (name is "Node 1" or "Node 2") { throw new TimeoutException(); }
+                var response = await SendAsync(MihomoServiceIpcCommand.ProbeProxyDelay, expectedRuntime, null, null, null, cancellationToken);
+                return response with { ProxyDelayMilliseconds = 37 };
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _activeProbes);
+            }
+        }
+
         public Guid TrafficEpoch { get; } = Guid.NewGuid();
         private static readonly Guid SessionId = Guid.Parse("9f3b490d-3373-4e9f-986a-0b905ef40c62");
 

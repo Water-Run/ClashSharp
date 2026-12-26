@@ -15,7 +15,7 @@
 - 最终 Release/x64 全解决方案构建成功，0 警告、0 错误，耗时 21.21 秒；格式及差异检查通过。
 - 最终构建使用 `--no-build --no-restore` 全量运行：3877 项，3876 通过，1 失败，0 跳过，约 3 分 3 秒。唯一失败仍为 `SettingsAuthorityArchitectureTests.ProductionApp_DoesNotActivateEnvelopeBesideLocalSettingsAuthority`，整体迁移门禁保持有效。
 - 新增 12 项回归：外观、启动项、网络失败后继续启动；失败身份跨重启保留且不自动应用；真实仓库上的明确重试；过期尝试和不同目录拒绝；提交后的取消；通知失败；页面失败和过期反馈。原生失败生命周期测试更新为警告，并继续验证失败证据、资源所有权及完整停机释放。
-- 同一批 12 项在蓝色服务器 `WIN-07OBU2PV8C6` 全部通过。网络、启动项和外观效果使用替身，尚未进行真实桌面的提示位置、键盘操作及视觉验收。本机未运行产品或修改其设置。
+- 同一批 12 项在蓝色服务器 `VALIDATION-SRV` 全部通过。网络、启动项和外观效果使用替身，尚未进行真实桌面的提示位置、键盘操作及视觉验收。本机未运行产品或修改其设置。
 - 服务器前后已有服务仍为 PID 29180、会话 0。28 个源文件/项目/XAML 文件无哈希漂移，5 个关键程序集在本地、冻结记录和服务器上哈希一致。
 
 证据目录为 `artifacts/verification/settings-startup-recovery-20261001`，最终结果使用 `main.trx`、`server-results/settings-recovery.trx`、`test-checks.json`、`new-regressions.json` 和 `format-checks.json`。编译定位记录保留用于追溯；修改仅针对工作区源代码和生成缓存。测试包 SHA-256：`BB248BED66444C9B91F7ED1E54ADEFC0FF53EE8EB6445C3EDE6E7E2DDE2B1FDE`。

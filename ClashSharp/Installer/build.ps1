@@ -321,8 +321,9 @@ if ($releaseInputs.schemaVersion -ne 1 -or $releaseInputs.productVersion -cne '1
     $releaseInputs.windowsAppRuntime.architecture -cne 'x64' -or
     $releaseInputs.windowsAppRuntime.sha256 -cnotmatch '^[0-9a-f]{64}$' -or
     $releaseInputs.windowsAppRuntime.signerThumbprint -cnotmatch '^[0-9A-F]{40}$' -or
-    $releaseInputs.geoData.repository -cne 'MetaCubeX/meta-rules-dat' -or
-    $releaseInputs.geoData.commit -cnotmatch '^[0-9a-f]{40}$' -or
+    $releaseInputs.geoData.dbIpMonth -cnotmatch '^[0-9]{4}-(0[1-9]|1[0-2])\z' -or
+    $releaseInputs.geoData.geoSiteRelease -cnotmatch '^[0-9]{14}\z' -or
+    $releaseInputs.geoData.geoSiteCommit -cnotmatch '^[0-9a-f]{40}\z' -or
     $releaseInputs.geoData.files.Count -ne 4) {
     throw 'Pinned release inputs have an unsupported shape.'
 }
@@ -646,6 +647,7 @@ if ($dotNetRuntimeContract.version -cne $releaseInputs.dotnetRuntimeVersion) {
     throw 'The primary MSIX .NET runtime does not match the patched release pin.'
 }
 $appIdentity = Get-ClashSharpMsixIdentity -LiteralPath $appPackage.FullName
+Assert-ClashSharpMsixDeviceFamilies -SourceManifest $manifestDocument -PackageManifest $appIdentity.Document
 if (-not $appIdentity.Publisher.Equals($manifestPublisher, [StringComparison]::Ordinal) -or
     $appIdentity.Architecture -cne 'x64') {
     throw "The final main MSIX Publisher or architecture does not match the packaging contract."

@@ -251,6 +251,7 @@ public sealed class LocalizationResourcesTests
     [InlineData("Settings.DataImport.Failed")]
     [InlineData("Settings.DataImport.Failed.Description")]
     [InlineData("Settings.DataImport.Warning.Message")]
+    [InlineData("Settings.DataImport.Warning.ReplaceProfiles")]
     [InlineData("Settings.DataImport.Warning.Scope.Format")]
     [InlineData("Settings.DataImport.SecondConfirm.Title")]
     [InlineData("Settings.DataImport.SecondConfirm.Message")]

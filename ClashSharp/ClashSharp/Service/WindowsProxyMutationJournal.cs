@@ -1,8 +1,10 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 
 namespace ClashSharp.Service;
 
@@ -130,7 +132,8 @@ internal interface IWindowsProxyMutationJournalStore
 /// <summary>Atomic local-file implementation of the Windows proxy ownership journal.</summary>
 internal sealed class WindowsProxyMutationJournalFileStore : IWindowsProxyMutationJournalStore
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private const int MaximumJournalBytes = 2 * 1024 * 1024;
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, AllowDuplicateProperties = false };
 
     private readonly string _journalPath;
 
@@ -142,15 +145,8 @@ internal sealed class WindowsProxyMutationJournalFileStore : IWindowsProxyMutati
 
     public WindowsProxyMutationJournal? Read()
     {
-        string content;
-        try { content = File.ReadAllText(_journalPath); }
-        // Only native missing-path leaves prove absence. Wrapped failures, including
-        // fatal inner exceptions, propagate unchanged in every source-linked host.
-        catch (Exception failure) when ((failure is FileNotFoundException or DirectoryNotFoundException)
-            && failure.InnerException is null)
-        {
-            return null;
-        }
+        string? content = DurableAtomicFile.ReadRecoveryText(_journalPath, MaximumJournalBytes);
+        if (content is null) { return null; }
 
         try
         {
@@ -175,9 +171,12 @@ internal sealed class WindowsProxyMutationJournalFileStore : IWindowsProxyMutati
     {
         ArgumentNullException.ThrowIfNull(journal);
         journal.Validate();
-        DurableAtomicFile.WriteText(
-            _journalPath,
-            JsonSerializer.Serialize(journal, JsonOptions));
+        string content = JsonSerializer.Serialize(journal, JsonOptions);
+        if (Encoding.UTF8.GetByteCount(content) >= MaximumJournalBytes)
+        {
+            throw new InvalidDataException("The Windows proxy journal is too large.");
+        }
+        DurableAtomicFile.WriteText(_journalPath, content);
     }
 
     public void Clear()
@@ -297,6 +296,40 @@ internal sealed class WindowsProxyRegistryStore(Action notifySettingsChanged) : 
 /// <summary>Shared durable atomic text writer used by Windows ownership journals.</summary>
 internal static class DurableAtomicFile
 {
+    /// <summary>Reads a small, ordinary recovery record. Only native missing-path errors prove absence.</summary>
+    internal static string? ReadRecoveryText(string path, int maximumBytes)
+    {
+        const uint genericRead = 0x80000000;
+        const uint openExisting = 3;
+        const uint openReparsePoint = 0x00200000;
+        const uint anonymousSecurityQos = 0x00100000;
+        using SafeFileHandle file = OpenRecoveryRecord(path, genericRead, (uint)(FileShare.Read | FileShare.Delete),
+            0, openExisting, openReparsePoint | anonymousSecurityQos, 0);
+        if (file.IsInvalid)
+        {
+            int error = Marshal.GetLastPInvokeError();
+            if (error is 2 or 3) { return null; }
+            if (error == 5) { throw new UnauthorizedAccessException("The recovery record is inaccessible."); }
+            throw new IOException("The recovery record could not be opened.", new System.ComponentModel.Win32Exception(error));
+        }
+
+        if ((File.GetAttributes(file) & (FileAttributes.ReparsePoint | FileAttributes.Directory | FileAttributes.Device)) != 0)
+        {
+            throw new InvalidDataException("Recovery requires an ordinary file.");
+        }
+        using FileStream stream = new(file, FileAccess.Read);
+        if (stream.Length > maximumBytes) { throw new InvalidDataException("The recovery record is too large."); }
+        byte[] bytes = new byte[checked((int)stream.Length)];
+        stream.ReadExactly(bytes);
+        try { return new UTF8Encoding(false, true).GetString(bytes).TrimStart('\uFEFF'); }
+        catch (DecoderFallbackException failure) { throw new InvalidDataException("Invalid recovery record encoding.", failure); }
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern SafeFileHandle OpenRecoveryRecord(string path, uint access, uint sharing, nint security,
+        uint disposition, uint flags, nint template);
+
     /// <summary>Writes a file as File.WriteAllText does and flushes it to the disk before returning.</summary>
     /// <remarks>
     /// Callers stage a file and then rename it over committed state. NTFS journals the rename but not file data,

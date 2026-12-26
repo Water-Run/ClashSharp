@@ -1,6 +1,6 @@
 # 最小窗口与连接恢复原生复验
 
-本轮在蓝色 Windows Server `WIN-07OBU2PV8C6` 的专用验收账户、会话 8，实际安装并运行 `650e1d6bbb002329ebdef7a735f7eb871197e2bc`。源码归档 SHA256 为 `C877F99F233FF53450AA672B5F6C565216282E5A493B4967C0D22A7B559CB173`。安装器、MSIX 和依赖安装后的签名状态均为 Valid，安装 DLL 与该候选包一致，仅验收账户注册；使用临时验收签名，不代表正式发行证书。
+本轮在蓝色 Windows Server `VALIDATION-SRV` 的专用验收账户、会话 8，实际安装并运行 `650e1d6bbb002329ebdef7a735f7eb871197e2bc`。源码归档 SHA256 为 `C877F99F233FF53450AA672B5F6C565216282E5A493B4967C0D22A7B559CB173`。安装器、MSIX 和依赖安装后的签名状态均为 Valid，安装 DLL 与该候选包一致，仅验收账户注册；使用临时验收签名，不代表正式发行证书。
 
 [CI 36659298836](https://github.com/Water-Run/ClashSharp/actions/runs/36659298836) 对同一提交成功完成两个作业，独立核对四份 TRX：主项目 3426、安装核心 1031、安装呈现 152、Windows 安装 1126，合计 **5735 项通过、零失败、零跳过**。
 

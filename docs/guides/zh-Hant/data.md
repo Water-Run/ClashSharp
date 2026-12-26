@@ -18,7 +18,7 @@
 
 備份可能包含訂閱網址與認證資訊，請妥善保管。程式會在確認匯入前檢查檔案結構。若啟動時無法驗證執行設定，請先備份現有資料，再選擇保留資料並重新開始。原目錄會移至別處，新目錄使用預設設定。
 
-匯入會覆寫對應的設定與檔案，建議先匯出一份目前的狀態。備份不包含觸發器工作、統計資料，以及 MCP 伺服器的開關、授權與權杖，更換電腦後需要重新設定。
+匯入前請先匯出目前狀態。只匯入設定會保留現有訂閱與設定檔。匯入含代理設定檔的備份會整批取代訂閱、設定檔與歷史記錄，備份之後新增的內容不會合併。備份不含觸發器、統計資料，以及 MCP 伺服器的開關、授權與權杖。
 
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hant/statistics.night.webp"><img src="../../assets/screenshots/zh-Hant/statistics.png" width="49%" alt="統計資料"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hant/settings-data.night.webp"><img src="../../assets/screenshots/zh-Hant/settings-data.png" width="49%" alt="資料設定"></picture>

@@ -9,6 +9,42 @@ namespace ClashSharp.Tests.Unit.AppServices;
 public sealed class SubscriptionProxyRecoveryTests
 {
     [Theory]
+    [InlineData("http://127.1/private")]
+    [InlineData("http://127.0.0.1:7890/configs")]
+    [InlineData("http://10.1.2.3:26952/sub/test")]
+    [InlineData("http://[::ffff:192.168.1.12]/")]
+    [InlineData("http://[fc00::1]/")]
+    [InlineData("http://169.254.169.254/")]
+    [InlineData("http://device.local./")]
+    [InlineData("http://localhost./")]
+    [InlineData("http://user:pass@example.org/")]
+    public async Task RedirectCannotChooseAPrivateOrCredentialedDestination(string location)
+    {
+        using Handler system = new((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Found)
+        {
+            Headers = { Location = new Uri(location) },
+        }));
+        using Handler direct = new((_, _) => throw new InvalidOperationException());
+        using SubscriptionHttpTransport transport = new(system, direct, new WebProxy());
+        using HttpResponseMessage response = await transport.SendAsync(HttpMethod.Get, new Uri("http://example.org/"), default);
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Equal(1, system.Calls);
+        Assert.Equal(0, direct.Calls);
+    }
+
+    [Fact]
+    public async Task ExplicitLanUrlFollowsTheSameSystemPolicyAsOtherSubscriptions()
+    {
+        using Handler system = new((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
+        using Handler direct = new((_, _) => throw new InvalidOperationException());
+        using SubscriptionHttpTransport transport = new(system, direct, new WebProxy());
+        using HttpResponseMessage response = await transport.SendAsync(HttpMethod.Get, new Uri("http://10.1.2.3:26952/sub/test"), default);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(1, system.Calls);
+        Assert.Equal(0, direct.Calls);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task RedirectedRefusalUsesOnlyTheRedirectTargetsProxyPolicy(bool bypassTarget)

@@ -153,6 +153,20 @@ public sealed partial class DisplayPageViewModelTests
         Assert.True(navigated);
     }
 
+    [Fact]
+    public async Task AboutCoreProbeFailuresBecomeAnUnavailableStatus()
+    {
+        foreach (Exception failure in new Exception[] { new IOException(), new UnauthorizedAccessException(), new System.ComponentModel.Win32Exception(), new TimeoutException() })
+        {
+            var sink = new TestApplicationErrorSink();
+            AboutViewModel model = new(new FakeDisplayLocalization(), new FakeAboutCore { Failure = failure },
+                new FakeApplicationUpdateChecker(), new FakeUriLauncher(), sink);
+            await model.LoadAsync(default);
+            Assert.Equal("Unavailable", model.MihomoStatusText);
+            Assert.Empty(sink.Errors);
+        }
+    }
+
     /// <summary>Verifies about view model loads text and mihomo status.</summary>
     [Fact]
     public async Task AboutViewModel_LoadAsync_WhenCoreAvailable_FormatsVersionStatus()
@@ -223,10 +237,12 @@ public sealed partial class DisplayPageViewModelTests
             new TestApplicationErrorSink());
 
         await viewModel.OpenGitHubCommand.ExecuteAsync(null);
+        await viewModel.OpenLicenseCommand.ExecuteAsync(null);
         await viewModel.OpenMihomoCommand.ExecuteAsync(null);
         await viewModel.OpenReleasesCommand.ExecuteAsync(null);
 
         Assert.Contains("https://github.com/Water-Run/ClashSharp", launcher.LaunchedUris.Select(uri => uri.ToString()));
+        Assert.Contains("https://github.com/Water-Run/ClashSharp/blob/main/LICENSE", launcher.LaunchedUris.Select(uri => uri.ToString()));
         Assert.Contains("https://github.com/MetaCubeX/mihomo", launcher.LaunchedUris.Select(uri => uri.ToString()));
         Assert.Contains("https://github.com/Water-Run/ClashSharp/releases/latest", launcher.LaunchedUris.Select(uri => uri.ToString()));
     }
@@ -436,6 +452,7 @@ public sealed partial class DisplayPageViewModelTests
         /// <summary>Gets or sets fake version text.</summary>
         /// <value>Configured version text.</value>
         public string VersionText { get; set; } = "mihomo";
+        public Exception? Failure { get; init; }
 
         /// <summary>Gets fake version text.</summary>
         /// <param name="cancellationToken">Cancellation token observed by the fake.</param>
@@ -443,7 +460,7 @@ public sealed partial class DisplayPageViewModelTests
         public Task<string> GetVersionTextAsync(CancellationToken cancellationToken)
         {
             CallCount++;
-            return Task.FromResult(VersionText);
+            return Failure is null ? Task.FromResult(VersionText) : Task.FromException<string>(Failure);
         }
     }
 

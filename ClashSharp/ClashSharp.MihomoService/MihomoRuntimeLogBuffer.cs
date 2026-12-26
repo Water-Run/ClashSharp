@@ -66,7 +66,7 @@ internal sealed class MihomoRuntimeLogBuffer
 
                 if (selected.Count >= maximumEntries
                     || aggregateCharacters + entry.Message.Length
-                        > MihomoServiceIpcProtocol.MaximumControllerAggregateCharacters)
+                        > (MihomoServiceIpcProtocol.MaximumFrameBytes - 64 * 1024) / 6)
                 {
                     break;
                 }

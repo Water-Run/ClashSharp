@@ -395,13 +395,8 @@ internal sealed class MihomoEffectiveConfigurationMaterializer
 
     private static byte[] Serialize(YamlMappingNode root)
     {
-        MihomoServiceConfigurationTrustValidator.AssignUniqueAnchorNames(root);
-        YamlStream stream = new(new YamlDocument(root));
-        using StringWriter writer = new(CultureInfo.InvariantCulture);
-        // The staged text is parsed again by the service trust validator. YamlDotNet 18 anchors
-        // repeated scalars and then cannot re-read anchored values inside flow mappings.
-        stream.Save(writer, assignAnchors: false);
-        string normalized = writer.ToString()
+        string normalized = MihomoServiceConfigurationTrustValidator.SerializeBounded(
+                root, MihomoServiceConfigurationTrustValidator.MaximumConfigurationBytes)
             .Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace('\r', '\n')
             .TrimEnd() + "\n";

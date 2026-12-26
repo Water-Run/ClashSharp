@@ -25,7 +25,7 @@
 
 ### P0-2. 私人局域网门户发现逻辑硬编码进公开版，引发后台广播探测与局域网钓鱼弹窗
 
-- **位置**：[LanPortalDiscovery.cs](../../ClashSharp/ClashSharp/Service/LanPortalDiscovery.cs#L19-L122)、[LanSubscription.cs](../../ClashSharp/ClashSharp/Model/LanSubscription.cs#L9-L21)、[MainWindow.xaml](../../ClashSharp/ClashSharp/MainWindow.xaml#L151-L158)、[MainWindow.xaml.cs](../../ClashSharp/ClashSharp/MainWindow.xaml.cs#L211-L215)、[SubscriptionHttpTransport.cs](../../ClashSharp/ClashSharp/Service/SubscriptionHttpTransport.cs#L73-L77)、[Links.xaml.cs](../../ClashSharp/ClashSharp/View/Links.xaml.cs#L193-L201)。
+- **位置**：LanPortalDiscovery.cs（已移除）、LanSubscription.cs（已移除）、[MainWindow.xaml](../../ClashSharp/ClashSharp/MainWindow.xaml#L151-L158)、[MainWindow.xaml.cs](../../ClashSharp/ClashSharp/MainWindow.xaml.cs#L211-L215)、[SubscriptionHttpTransport.cs](../../ClashSharp/ClashSharp/Service/SubscriptionHttpTransport.cs#L73-L77)、[Links.xaml.cs](../../ClashSharp/ClashSharp/View/Links.xaml.cs#L193-L201)。
 - **问题**：
   1. `LanPortalDiscovery.MonitorAsync` 无条件挂载在主窗口启动循环中，公开版会在启动、每次网络变化及每 3 分钟持续解析硬编码的私有 `.local` 主机名并访问固定端口 `26952` 的 `/healthz`，同时读取未文档化的环境变量 `CLASHSHARP_LAN_PORTAL`。
   2. 在共享局域网（咖啡馆、酒店、校园网等）中，任意同网段主机均可响应 mDNS/LLMNR 并返回明文 HTTP 200 与匹配的 `Server` 头和 JSON，诱使 Clash# 在主窗口顶部弹出可点击的 `InfoBar` 链接指向攻击者 HTTP 页面。
