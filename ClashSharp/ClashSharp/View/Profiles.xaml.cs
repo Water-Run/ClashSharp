@@ -113,6 +113,12 @@ public sealed partial class Profiles : Page
     private async void ImportProfileButton_Click(object sender, RoutedEventArgs e) =>
         await PickProfileFilesAsync(append: false);
 
+    private void PendingImport_CloseButtonClick(InfoBar sender, object args)
+    {
+        _viewModel.CancelPendingLocalImport();
+        if (_isLoaded && ImportProfileButton.IsEnabled) { ImportProfileButton.Focus(FocusState.Programmatic); }
+    }
+
     private async void AddProfileFilesButton_Click(object sender, RoutedEventArgs e) =>
         await PickProfileFilesAsync(append: true);
 

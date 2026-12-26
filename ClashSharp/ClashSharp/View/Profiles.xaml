@@ -169,7 +169,8 @@
                     </AppBarButton>
                 </CommandBar>
 
-                <InfoBar Grid.Row="4" Margin="0,8,0,0" IsOpen="{Binding HasStatusText, Mode=OneWay}" IsClosable="False"
+                <InfoBar Grid.Row="4" Margin="0,8,0,0" IsOpen="{Binding HasStatusText, Mode=OneWay}" IsClosable="{Binding CanAddProfileFiles}"
+                         CloseButtonClick="PendingImport_CloseButtonClick"
                          Severity="{Binding StatusSeverity, Converter={StaticResource PageStatusSeverityConverter}}" Message="{Binding StatusText}"
                          AutomationProperties.LiveSetting="Polite"
                          Visibility="{Binding HasStatusText, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -180,6 +181,7 @@
                         <StackPanel Spacing="4">
                             <Button Content="{Binding RetryImportText}" Click="RetrySubscriptionButton_Click" IsEnabled="{Binding CanImport}" Visibility="{Binding CanRetrySubscriptionImport, Converter={StaticResource BooleanToVisibilityConverter}}" />
                             <Button x:Name="AddProfileFilesButton" Click="AddProfileFilesButton_Click" IsEnabled="{Binding CanImport}"
+                                    AutomationProperties.Name="{Binding AddProfileFilesText}"
                                     Visibility="{Binding CanAddProfileFiles, Converter={StaticResource BooleanToVisibilityConverter}}">
                                 <TextBlock Text="{Binding AddProfileFilesText}" TextWrapping="Wrap" />
                             </Button>

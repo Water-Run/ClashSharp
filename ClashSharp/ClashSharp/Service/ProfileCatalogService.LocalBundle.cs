@@ -41,12 +41,13 @@ public sealed partial class ProfileCatalogService
         foreach (string file in files)
         {
             string path = Path.GetFullPath(file);
-            string content = await ReadBoundedUtf8FileAsync(path, cancellationToken).ConfigureAwait(false);
-            remaining -= Encoding.UTF8.GetByteCount(content);
-            if (remaining < 0) { throw new ProfileDependencyException(); }
+            if (documents.ContainsKey(path)) { throw new ProfileDependencyException(); }
+            byte[] bytes = await ReadProfileBytesAsync(path, remaining, cancellationToken).ConfigureAwait(false);
+            remaining -= bytes.Length;
+            string content = DecodeStrictUtf8(bytes);
             YamlMappingNode root = MihomoYamlSemanticValidator.LoadUniqueRootMappingNode(content, nameof(files));
             MihomoRuntimeConfigurationBuilder.ExpandMergeKeys(root, nameof(files));
-            if (!documents.TryAdd(path, root)) { throw new ProfileDependencyException(); }
+            documents.Add(path, root);
             if (LocalProviders(root).Any())
             {
                 if (main is not null) { throw new ProfileDependencyException(); }
@@ -82,7 +83,7 @@ public sealed partial class ProfileCatalogService
             provider.Children["payload"] = sequence;
         }
         if (used.Count != documents.Count) { throw new ProfileDependencyException(); }
-        if (missing) { throw new ProfileDependencyException(files.Length < LocalProfileFiles.MaximumCount); }
+        if (missing) { throw new ProfileDependencyException(canAddFiles: true); }
 
         string result;
         try

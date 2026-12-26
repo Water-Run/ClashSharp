@@ -209,6 +209,7 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
     private void ClearStatus()
     {
         SetSubscriptionRetry(null);
+        _lastImportedProfileId = null;
         if (_pendingLocalFiles is not null)
         {
             _pendingLocalFiles = null;
@@ -359,7 +360,6 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
         SelectedProfile = null;
         _profilesRows.Clear();
         _lastFallbackProfileId = null;
-        _lastImportedProfileId = null;
         SubscriptionName = string.Empty;
         SubscriptionUri = string.Empty;
         ClearStatus();
@@ -415,8 +415,13 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (exception is ProfileDependencyException { CanAddFiles: true } && bundle is not { Count: >= LocalProfileFiles.MaximumCount })
+            if (exception is ProfileDependencyException { CanAddFiles: true })
             {
+                if (bundle is { Count: >= LocalProfileFiles.MaximumCount })
+                {
+                    SetStatus("Profiles.Dependency.TooMany", PageStatusSeverity.Error);
+                    return;
+                }
                 RequestLocalFiles(filePath, bundle);
                 return;
             }

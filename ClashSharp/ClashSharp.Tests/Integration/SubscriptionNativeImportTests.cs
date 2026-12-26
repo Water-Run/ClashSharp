@@ -168,6 +168,11 @@ public sealed class SubscriptionNativeImportTests
         await using var catalog = new ProfileCatalogService(scratch.Combine("catalog.json"), scratch.Combine("history"),
             new CatalogSettingsFake(), new NativeCore(configuration), new CatalogRuntimeFake(new CatalogSourceStore()),
             new CatalogLogFake(), static key => key, UncoordinatedProfileCatalogMutationCoordinator.Instance);
+        // A BOM counts against the aggregate raw input budget, even if the decoded documents fit.
+        string bounded = scratch.Combine("bounded.yml");
+        int allowance = 4 * 1024 * 1024 - checked((int)new FileInfo(main).Length);
+        await File.WriteAllTextAsync(bounded, "#" + new string(' ', allowance - 1), new UTF8Encoding(true));
+        await Assert.ThrowsAsync<InvalidDataException>(() => catalog.ImportLocalBundleAsync([main, bounded], default));
         var first = await Assert.ThrowsAsync<ProfileDependencyException>(() => catalog.ImportLocalProfileAsync(main, default));
         Assert.True(first.CanAddFiles);
         var second = await Assert.ThrowsAsync<ProfileDependencyException>(() => catalog.ImportLocalBundleAsync([main, nodes], default));

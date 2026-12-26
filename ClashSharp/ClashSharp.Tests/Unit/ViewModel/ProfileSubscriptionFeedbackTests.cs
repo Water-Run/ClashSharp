@@ -52,6 +52,40 @@ public sealed partial class ProfileAndLinkLifecycleViewModelTests
     }
 
     [Fact]
+    public async Task ValidationSuccess_DoesNotRedisplayTheLastImportsActivationButton()
+    {
+        FakeProfileManagementCatalog profiles = new()
+        {
+            Profiles = [CreateProfile("import", false)],
+            ImportLocalProfile = (_, _) => Task.FromResult(CreateImportResult("import")),
+            ValidateProfile = (_, _) => Task.FromResult(CreateImportResult("import")),
+        };
+        ProfilesViewModel page = CreateProfilesViewModel(profiles, new RecordingPageLog());
+        await page.ImportLocalProfileAsync("profile.yaml", default);
+        Assert.True(page.CanUseImportedProfile);
+        await page.ValidateSelectedProfileAsync(default);
+        Assert.Equal(PageStatusSeverity.Success, page.StatusSeverity);
+        Assert.False(page.CanUseImportedProfile);
+        Assert.True(page.CanActivateSelectedProfile);
+    }
+
+    [Fact]
+    public async Task MissingFileAtTheSelectionLimit_DoesNotOfferAnImpossibleRetry()
+    {
+        FakeProfileManagementCatalog profiles = new()
+        {
+            ImportLocalProfile = (_, _) => throw new ProfileDependencyException(true),
+            ImportLocalBundle = (_, _) => throw new ProfileDependencyException(true),
+        };
+        ProfilesViewModel page = CreateProfilesViewModel(profiles, new RecordingPageLog());
+        await page.ImportLocalProfileAsync("profile.yaml", default);
+        await page.AddProfileFilesAsync([.. Enumerable.Range(1, 63).Select(index => $"n{index}.yaml")], default);
+        Assert.Equal("Profiles.Dependency.TooMany", page.StatusText);
+        Assert.False(page.CanAddProfileFiles);
+        Assert.False(page.CanRetrySubscriptionImport);
+    }
+
+    [Fact]
     public async Task ProfileRetryRejectsAReplacedLinkAndAllowsANewExplicitImport()
     {
         ProfileSubscriptionLink original = CreateLink("original");

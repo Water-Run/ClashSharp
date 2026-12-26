@@ -391,8 +391,13 @@ public sealed partial class ProfileCatalogService
     /// <summary>Reads a local profile with byte-growth protection and strict UTF-8 decoding.</summary>
     private static async Task<string> ReadBoundedUtf8FileAsync(
         string filePath,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        DecodeStrictUtf8(await ReadProfileBytesAsync(filePath, MaxProfileConfigurationBytes, cancellationToken).ConfigureAwait(false));
+
+    // Enforce the remaining bundle budget on raw bytes, including any UTF-8 signature.
+    private static async Task<byte[]> ReadProfileBytesAsync(string filePath, int remaining, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         await using FileStream stream = new(
             filePath,
             FileMode.Open,
@@ -400,7 +405,7 @@ public sealed partial class ProfileCatalogService
             FileShare.Read,
             bufferSize: 8192,
             options: FileOptions.Asynchronous | FileOptions.SequentialScan);
-        if (stream.Length > MaxProfileConfigurationBytes)
+        if (stream.Length > remaining)
         {
             throw new InvalidDataException("Profile configuration is larger than the supported limit.");
         }
@@ -410,7 +415,7 @@ public sealed partial class ProfileCatalogService
         int bytesRead;
         while ((bytesRead = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
         {
-            if (buffer.Length + bytesRead > MaxProfileConfigurationBytes)
+            if (buffer.Length + bytesRead > remaining)
             {
                 throw new InvalidDataException("Profile configuration is larger than the supported limit.");
             }
@@ -418,7 +423,7 @@ public sealed partial class ProfileCatalogService
             buffer.Write(chunk, 0, bytesRead);
         }
 
-        return DecodeStrictUtf8(buffer.ToArray());
+        return buffer.ToArray();
     }
 
     private static string DecodeStrictUtf8(byte[] bytes)

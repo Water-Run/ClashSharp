@@ -76,6 +76,19 @@ public sealed partial class ProbeApplication
             Require(Descendants<InfoBar>(page).Any(bar => bar.IsOpen && bar.Severity == InfoBarSeverity.Success && bar.Message.Contains("109", StringComparison.Ordinal)), "profile-success-feedback-not-visible");
             Require(Descendants<Button>(page).Any(button => Equals(button.Content, profiles.SetActiveProfileText) && button.ActualWidth > 0), "profile-activation-action-not-visible");
 
+            window.AppWindow.ResizeClient(new SizeInt32((int)(520 * scale), (int)(800 * scale)));
+            page.RequestedTheme = ElementTheme.Dark;
+            await profiles.ImportLocalProfileAsync("fixture.yaml", CancellationToken.None);
+            await CapturePageAsync(page, output, "profiles-choose-files");
+            InfoBar prompt = Descendants<InfoBar>(page).Single(bar => bar.IsOpen);
+            Button chooseMore = (Button)page.FindName("AddProfileFilesButton");
+            Require(prompt.IsClosable && chooseMore.IsEnabled && chooseMore.ActualWidth > 0
+                && chooseMore.TransformToVisual(page).TransformPoint(default).X + chooseMore.ActualWidth <= page.ActualWidth + 1,
+                "profile-picker-not-reachable");
+            Require(!profiles.CanUseImportedProfile && !profiles.CanRetrySubscriptionImport,
+                "stale-import-action-on-picker");
+            profiles.CancelPendingLocalImport();
+            await WaitAsync(() => !prompt.IsOpen && !profiles.CanAddProfileFiles);
             V.LinksViewModel links = new(Text, catalog, catalog, sink, mapper);
             page = ReadPage("Links", links);
             window.Content = page;
@@ -102,7 +115,7 @@ public sealed partial class ProbeApplication
                 name = "subscription-import-ui",
                 passed = true,
                 widths = ImportLayoutWidths,
-                captures = 9,
+                captures = 10,
                 productionMarkup = true,
                 productionViewModels = true,
                 isolatedCatalog = true,
@@ -117,7 +130,7 @@ public sealed partial class ProbeApplication
     {
         XDocument source = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "ImportUi", name + ".xaml"));
         HashSet<string> events = ["Loaded", "Unloaded", "Click", "DragOver", "Drop", "DoubleTapped", "KeyDown", "Toggled",
-            "GotFocus", "SelectionChanged"];
+            "GotFocus", "SelectionChanged", "CloseButtonClick"];
         source.Root!.Attributes().Where(attribute => attribute.Name.LocalName == "Class").Remove();
         // The product shell supplies an opaque theme surface. Include it when rendering a page alone,
         // otherwise translucent cards are exported against an undefined transparent background.
@@ -192,7 +205,7 @@ public sealed partial class ProbeApplication
         }
         public void Append(string level, string category, string message, string? detail) { }
         public Task<IReadOnlyList<M.ProfileHistoryPreview>> GetProfileHistoryPreviewsAsync(string id, CancellationToken token) => Task.FromResult<IReadOnlyList<M.ProfileHistoryPreview>>([]);
-        public Task<M.ProfileImportResult> ImportLocalProfileAsync(string path, CancellationToken token) => throw new NotSupportedException();
+        public Task<M.ProfileImportResult> ImportLocalProfileAsync(string path, CancellationToken token) => throw new M.ProfileDependencyException(canAddFiles: true);
         public Task<M.ProfileImportResult> ValidateProfileAsync(M.ConfigurationProfile profile, CancellationToken token) => throw new NotSupportedException();
         public Task<bool> TrySetActiveProfileAsync(string id, CancellationToken token) => throw new NotSupportedException();
         public Task<bool> TryRenameProfileAsync(string id, string name, CancellationToken token) => throw new NotSupportedException();
