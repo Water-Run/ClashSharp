@@ -13,7 +13,7 @@ internal static class TrayStatusServiceFactory
     {
         return new TrayStatusService(
             new TrayStatusRuntimeAdapter(
-                MihomoControllerClient.Instance.GetProxyGroupsAsync,
+                MihomoControllerClient.Instance.GetTrayProxyDataAsync,
                 RuntimeDataServices.Configuration.ObserveRuntimeConfigurationIntegrity),
             new TrayStatusHealthStorageAdapter(RuntimeDataServices.Logs),
             MainlandChinaTextDisplayService.Instance.Apply);
@@ -23,8 +23,9 @@ internal static class TrayStatusServiceFactory
 /// <summary>Adapts log storage node health rows to tray status latency data.</summary>
 internal sealed class TrayStatusHealthStorageAdapter(ILogStorage logStorage) : ITrayStatusHealthStorage
 {
-    public int? GetNodeLatencyMilliseconds(string nodeName)
+    public NodeLatencyObservation? ReadNodeLatency(string nodeName, string profileId, string? configurationIdentity)
     {
-        return logStorage.GetNodeLatencyMilliseconds(nodeName);
+        if (string.IsNullOrWhiteSpace(profileId) || configurationIdentity is null or "unknown") { return null; }
+        return logStorage.ReadNodeLatency(nodeName, profileId, configurationIdentity);
     }
 }

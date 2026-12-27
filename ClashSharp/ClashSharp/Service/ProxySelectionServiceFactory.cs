@@ -10,5 +10,6 @@ internal sealed partial class ProxySelectionService
         MihomoControllerClient.Instance.SelectProxyAsync,
         CoreConfigurationService.Instance.ObserveRuntimeConfigurationIntegrity,
         LateBoundProfileCatalogMutationCoordinator.Instance,
-        () => File.ReadAllText(CoreConfigurationService.Instance.GetState().ConfigPath));
+        () => File.ReadAllText(CoreConfigurationService.Instance.GetState().ConfigPath),
+        MihomoControllerClient.Instance.ClearFixedProxyAsync);
 }

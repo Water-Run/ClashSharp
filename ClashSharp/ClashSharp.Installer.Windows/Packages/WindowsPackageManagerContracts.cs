@@ -1,7 +1,12 @@
+using ClashSharp.Distribution;
+using Windows.ApplicationModel;
+
 namespace ClashSharp.Installer.Windows.Packages;
 
 internal interface IWindowsPackageManagerFacade
 {
+    IReadOnlyList<StoreProduct> StoreIdentities { get; }
+
     IReadOnlyList<WindowsPackageRegistration> FindPackagesForUser(
         string userSecurityId,
         string packageFamilyName);
@@ -26,7 +31,10 @@ internal sealed record WindowsPackageRegistration(
     bool IsFramework,
     bool IsOptional,
     bool IsResourcePackage,
-    bool IsStub);
+    bool IsStub)
+{
+    internal PackageSignatureKind SignatureKind { get; init; }
+}
 
 internal sealed record WindowsPackageDeploymentRequest(
     Uri PrimaryPackageUri,

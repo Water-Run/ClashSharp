@@ -424,6 +424,135 @@ public sealed partial class LogStorageServiceTests
     }
 
     [Fact]
+    public async Task TrayReadsTheObservedProfileAndGenerationEvenIfTheDesiredProfileIsDifferent()
+    {
+        using TempDatabase database = new();
+        RuntimeConfigurationIntegrityObservation applied = new(true,
+            new(ClashSharpMode.FullTakeover, false, 7890, "installed"), 1, new string('c', 64));
+        ProxyNode measured = new("Shared", "SS", new("HK", "HK", "HK"), 42)
+        { ConfigurationIdentity = applied.StatisticsIdentity };
+        await using (LogStorageService writer = new(database.Path, () => "desired"))
+        {
+            writer.UpsertNodeHealth("Shared", "US", 190);
+            ((ILogStorage)writer).StoreNodeHealth("installed", [measured], default);
+        }
+
+        await using LogStorageService storage = new(database.Path, () => "desired");
+        var runtime = new TrayStatusRuntimeAdapter(_ => Task.FromResult(new TrayProxyData(
+            [new("GLOBAL", "Selector", "Shared", ["Shared"])])), () => applied);
+        var tray = new TrayStatusService(runtime, new TrayStatusHealthStorageAdapter(storage), static name => name);
+        Assert.Equal(190, storage.GetNodeLatencyMilliseconds("Shared"));
+        Assert.Equal(42, (await tray.GetSnapshotAsync(default)).LatencyMilliseconds);
+
+        applied = applied with { AppliedGeneration = 2, AppliedContentHash = new string('d', 64) };
+        Assert.Null((await tray.GetSnapshotAsync(default)).LatencyMilliseconds);
+        ((ILogStorage)storage).StoreNodeHealth("installed",
+            [measured with { ConfigurationIdentity = applied.StatisticsIdentity, LatencyMilliseconds = 11 }], default);
+        Assert.Equal(11, (await tray.GetSnapshotAsync(default)).LatencyMilliseconds);
+        applied = applied with { DataGenerationId = Guid.NewGuid() };
+        Assert.Null((await tray.GetSnapshotAsync(default)).LatencyMilliseconds);
+    }
+
+    [Theory]
+    [InlineData("same", 27)]
+    [InlineData("newer", null)]
+    [InlineData("different-provider", null)]
+    [InlineData("removed", null)]
+    [InlineData("unknown", null)]
+    [InlineData("ambiguous", null)]
+    [InlineData("no-timestamp", null)]
+    [InlineData("inline", 27)]
+    [InlineData("transition", null)]
+    [InlineData("failed", null)]
+    public async Task TrayRevalidatesProviderRevisionAfterStorageReopens(string change, int? expected)
+    {
+        using TempDatabase database = new();
+        RuntimeConfigurationIntegrityObservation applied = new(true,
+            new(ClashSharpMode.FullTakeover, false, 7890, "installed"), 1, new string('c', 64));
+        DateTimeOffset? measuredAt = change is "no-timestamp" or "inline" ? null : DateTimeOffset.UnixEpoch;
+        ProxyNode measured = new("Exit", "SS", new("HK", "HK", "HK"), 27)
+        {
+            ProviderName = "Office",
+            ProviderUpdatedAt = measuredAt,
+            ConfigurationIdentity = applied.StatisticsIdentity,
+        };
+        await using (LogStorageService writer = new(database.Path, () => "desired"))
+        {
+            ((ILogStorage)writer).StoreNodeHealth("installed", [measured], default);
+        }
+
+        await using LogStorageService storage = new(database.Path, () => "desired");
+        int providerReads = 0;
+        Task<IReadOnlyList<MihomoProviderResource>> ReadProviders(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            providerReads++;
+            if (change == "failed") { throw new HttpRequestException(); }
+            if (change == "transition") { applied = applied with { AppliedGeneration = 2 }; }
+            var member = new MihomoProviderResource(
+                change == "different-provider" ? "Other" : "Office", MihomoProviderKind.Proxy,
+                change == "inline" ? "Inline" : "HTTP", string.Empty, 1, change switch
+                {
+                    "newer" => measuredAt?.AddTicks(1),
+                    "unknown" => null,
+                    _ => measuredAt,
+                })
+            {
+                Members = [new(change == "removed" ? "Other" : "Exit", "SS")],
+            };
+            return Task.FromResult<IReadOnlyList<MihomoProviderResource>>(change == "ambiguous"
+                ? [member, member with { Name = "Other" }] : [member]);
+        }
+
+        var runtime = new TrayStatusRuntimeAdapter(_ => Task.FromResult(
+            new TrayProxyData([new("GLOBAL", "Selector", "Exit", ["Exit"])], ReadProviders)), () => applied);
+        var tray = new TrayStatusService(runtime, new TrayStatusHealthStorageAdapter(storage), static name => name);
+        var status = await tray.GetSnapshotAsync(default);
+
+        Assert.Equal("Exit", status.CurrentNodeName);
+        Assert.Equal(expected, status.LatencyMilliseconds);
+        Assert.Equal(1, providerReads);
+    }
+
+    [Fact]
+    public async Task StaticNameCannotBeOverwrittenByQualifiedHistoryAndSkipsProviderReads()
+    {
+        using TempDatabase database = new();
+        await using LogStorageService storage = new(database.Path, () => "installed");
+        RuntimeConfigurationIntegrityObservation applied = new(true,
+            new(ClashSharpMode.FullTakeover, false, 7890, "installed"), 1, new string('c', 64));
+        ProxyNode node = new("A / Exit", "SS", new("JP", "JP", "JP"), 44)
+        { ConfigurationIdentity = applied.StatisticsIdentity };
+        ((ILogStorage)storage).StoreNodeHealth("installed", [
+            node,
+            node with { Name = "Exit", ProviderName = "A", LatencyMilliseconds = 100 },
+            node with { Name = "Exit", ProviderName = "B", LatencyMilliseconds = 200 },
+        ], default);
+        var runtime = new TrayStatusRuntimeAdapter(_ => Task.FromResult(
+            new TrayProxyData([new("GLOBAL", "Selector", node.Name, [node.Name])],
+                _ => throw new InvalidOperationException("Static nodes need no provider request."))), () => applied);
+        var tray = new TrayStatusService(runtime, new TrayStatusHealthStorageAdapter(storage), static name => name);
+
+        Assert.Equal(44, (await tray.GetSnapshotAsync(default)).LatencyMilliseconds);
+        Assert.Null(storage.GetNodeLatencyMilliseconds("Exit"));
+        Assert.Equal(200, storage.GetNodeLatencyMilliseconds("B / Exit"));
+        Assert.Null(new TrayStatusHealthStorageAdapter(storage).ReadNodeLatency("B / Exit", "installed", applied.StatisticsIdentity));
+    }
+
+    [Fact]
+    public async Task MixedGenerationMeasurementsCannotReplaceCompletedHealthRows()
+    {
+        using TempDatabase database = new();
+        await using LogStorageService storage = new(database.Path, () => "profile");
+        storage.UpsertNodeHealth("Exit", "HK", 42);
+        ProxyNode node = new("Exit", "SS", new("HK", "HK", "HK"), 1) { ConfigurationIdentity = "generation-1" };
+        Assert.Throws<ArgumentException>(() => ((ILogStorage)storage).StoreNodeHealth("profile",
+            [node, node with { ConfigurationIdentity = "generation-2" }], default));
+        Assert.Equal(42, storage.GetNodeLatencyMilliseconds("Exit"));
+        Assert.Null(new TrayStatusHealthStorageAdapter(storage).ReadNodeLatency("Exit", "profile", "generation-1"));
+    }
+
+    [Fact]
     public async Task NodeHealth_IsIsolatedWhenTwoProfilesShareANodeName()
     {
         using TempDatabase database = new();

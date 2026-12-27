@@ -47,6 +47,12 @@ public sealed class InstallerShellViewModelOutcomeTests
                 ? viewModel.SecondaryActionCommand
                 : viewModel.PrimaryActionCommand).ExecuteAsync();
 
+            if (operation == InstallerOperation.Uninstall)
+            {
+                Assert.True(viewModel.IsStandaloneRemovalVisible);
+                await viewModel.ConfirmStandaloneRemovalCommand.ExecuteAsync();
+            }
+
             bool pending = warnings.HasFlag(InstallerPreferencesWarnings.UserSetupPending);
             (string, string, string) state = (viewModel.StatusBadge, viewModel.StatusTitle, viewModel.StatusDetail);
             Assert.Equal(pending, viewModel.StatusBadge == "待完成");
@@ -194,6 +200,11 @@ public sealed class InstallerShellViewModelOutcomeTests
         await (operation == InstallerOperation.Uninstall
             ? viewModel.SecondaryActionCommand
             : viewModel.PrimaryActionCommand).ExecuteAsync();
+        if (operation == InstallerOperation.Uninstall)
+        {
+            Assert.True(viewModel.IsStandaloneRemovalVisible);
+            await viewModel.ConfirmStandaloneRemovalCommand.ExecuteAsync();
+        }
         return (viewModel.StatusBadge, viewModel.StatusTitle, viewModel.StatusDetail);
     }
 

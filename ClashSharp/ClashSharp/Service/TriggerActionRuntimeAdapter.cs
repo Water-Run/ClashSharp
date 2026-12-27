@@ -112,6 +112,10 @@ internal sealed class TriggerActionRuntimeAdapter : ITriggerActionRuntime
                 return await ApplySettingAsync(SettingsRegistry.Keys.LaunchAtStartupEnabled,
                     RequireBoolean(action), admissionLease, cancellationToken).ConfigureAwait(false);
             case TriggerActionKind.SetTransparentProxy:
+                if (Distribution.AppDistribution.IsStore && RequireBoolean(action))
+                {
+                    return TriggerActionApplyResult.Failed("trigger.action.transparent_proxy_unavailable");
+                }
                 return await ApplySettingAsync(SettingsRegistry.Keys.TransparentProxyEnabled,
                     RequireBoolean(action), admissionLease, cancellationToken).ConfigureAwait(false);
             case TriggerActionKind.SetConnectionSampling:

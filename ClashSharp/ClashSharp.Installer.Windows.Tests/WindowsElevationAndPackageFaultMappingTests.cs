@@ -331,7 +331,7 @@ public sealed class WindowsElevationAndPackageFaultMappingTests
         InstallerRequest request = fixture.Request(InstallerOperation.Uninstall);
         await using WindowsInstallerReleaseLease lease = fixture.Lock(request);
         var cause = new IOException("failure", hresult);
-        var facade = new PackageFacade { RemoveFailure = cause };
+        var facade = new PackageFacade { Current = Installed(fixture), RemoveFailure = cause };
 
         InstallerProtocolException failure = await Assert.ThrowsAsync<InstallerProtocolException>(() =>
             new WindowsCurrentUserPackageStoreAdapter(facade, () => request.TargetSid)
@@ -368,7 +368,7 @@ public sealed class WindowsElevationAndPackageFaultMappingTests
         InstallerRequest uninstall = fixture.Request(InstallerOperation.Uninstall);
         await using WindowsInstallerReleaseLease uninstallLease = fixture.Lock(uninstall);
         Assert.Same(fatal, await Record.ExceptionAsync(() =>
-            new WindowsCurrentUserPackageStoreAdapter(new PackageFacade { RemoveFailure = fatal }, () => uninstall.TargetSid)
+            new WindowsCurrentUserPackageStoreAdapter(new PackageFacade { Current = Installed(fixture), RemoveFailure = fatal }, () => uninstall.TargetSid)
                 .RemoveAsync(uninstall, uninstallLease, Installed(fixture), CancellationToken.None)));
     }
 
@@ -381,7 +381,7 @@ public sealed class WindowsElevationAndPackageFaultMappingTests
         {
             InstallerRequest request = fixture.Request(operation);
             await using WindowsInstallerReleaseLease lease = fixture.Lock(request);
-            var facade = new PackageFacade();
+            var facade = new PackageFacade { Current = Installed(fixture) };
             var adapter = new WindowsCurrentUserPackageStoreAdapter(facade, () => request.TargetSid);
             var otherUser = new WindowsCurrentUserPackageStoreAdapter(facade, () => "S-1-5-21-9-9-9-1001");
 
@@ -467,9 +467,13 @@ public sealed class WindowsElevationAndPackageFaultMappingTests
 
     private sealed class PackageFacade : IWindowsPackageManagerFacade
     {
+        public IReadOnlyList<ClashSharp.Distribution.StoreProduct> StoreIdentities { get; init; } = [];
+
         internal Exception? Failure { get; init; }
 
         internal Func<int, Exception?, Exception?>? DeployFailure { get; init; }
+
+        internal InstallerInstalledPackage? Current { get; init; }
 
         internal Exception? RemoveFailure { get; init; }
 
@@ -480,7 +484,11 @@ public sealed class WindowsElevationAndPackageFaultMappingTests
         internal int Removals { get; private set; }
 
         public IReadOnlyList<WindowsPackageRegistration> FindPackagesForUser(string userSecurityId, string packageFamilyName) =>
-            InspectFailure is null ? [] : throw InspectFailure;
+            InspectFailure is not null ? throw InspectFailure : Current is { } registration
+                ? [new WindowsPackageRegistration(registration.Name, registration.Publisher, registration.PublisherId,
+                    registration.Version, registration.Architecture, registration.ResourceId, registration.PackageFullName,
+                    registration.PackageFamilyName, registration.IsHealthy, false, false, false, false, false, false)]
+                : [];
 
         public Task DeployAsync(WindowsPackageDeploymentRequest request)
         {

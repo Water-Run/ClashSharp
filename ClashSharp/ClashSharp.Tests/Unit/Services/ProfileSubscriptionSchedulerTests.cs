@@ -206,12 +206,42 @@ public sealed class ProfileSubscriptionSchedulerTests
             "ready");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProviderPassFollowsSubscriptionImportsAndDoesNotSuppressReminders(bool fails)
+    {
+        DateTimeOffset now = DateTimeOffset.UnixEpoch.AddDays(1);
+        var catalog = new FakeSchedulerCatalog([Link("fixture")]);
+        List<string> order = [];
+        List<string> logs = [];
+        catalog.Imported = () => order.Add("link");
+        catalog.ProviderRefresh = (time, token) =>
+        {
+            token.ThrowIfCancellationRequested();
+            Assert.Equal(now, time);
+            order.Add("providers");
+            return fails ? Task.FromException<bool>(new HttpRequestException("private response")) : Task.FromResult(true);
+        };
+        var scheduler = new ProfileSubscriptionScheduler(catalog, new FixedTimeProvider(now),
+            (level, _, _, detail) => logs.Add($"{level}:{detail}"), afterPass: () => order.Add("reminder"));
+        await scheduler.UpdateDueSubscriptionsAsync(default);
+
+        Assert.Equal(["link", "providers", "reminder"], order);
+        Assert.Equal(fails ? "Warning:HttpRequestException" : "Info:", logs[^1]);
+    }
+
     private sealed class FakeSchedulerCatalog(IReadOnlyList<ProfileSubscriptionLink> dueLinks) :
         IProfileSubscriptionSchedulerCatalog
     {
         public string? FailingLinkId { get; init; }
         public Exception? Failure { get; init; }
         public int Reads { get; private set; }
+        internal Func<DateTimeOffset, CancellationToken, Task<bool>>? ProviderRefresh { get; set; }
+
+        public Task<bool> RefreshDueTunProvidersAsync(DateTimeOffset now, IReadOnlyList<ProfileSubscriptionLink> attempted,
+            CancellationToken cancellationToken) =>
+            ProviderRefresh?.Invoke(now, cancellationToken) ?? Task.FromResult(false);
         public Action? Imported { get; set; }
 
         public bool ThrowWhenCancelled { get; set; }

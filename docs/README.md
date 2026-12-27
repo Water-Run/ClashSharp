@@ -2,7 +2,13 @@
 
 **Windows 原生Mihomo代理客户端**
 
-1.0.0 正在进行发布前验证。请先看[本轮修复和验证记录](reviews/2026-12-26-release-validation.md)和[执行账本](reviews/1.0.0-execution-ledger.md)。[12 月 25 日的审查](reviews/2026-12-25-pre-release-audit.md)记录了本次修复前的状态。早期验收文档中的测试主机、账号和订阅名称使用代称。
+**1.0.0 首发仅提供独立安装器，当前仍在验证。** 用户从 GitHub Releases 获取完整 Windows x64 ZIP，通过 `Setup.exe` 安装、更新、修复和卸载。系统代理和可选的透明代理（TUN）服务均在首发范围内。
+
+- [首发待验项目](reviews/2026-12-27-release-gaps.md)列出内核、TUN、网络恢复和安装维护仍需取得的证据。[正式发布流程](guides/release.md)说明签名与交付步骤。
+- [候选验收汇总](reviews/2026-12-27-release-gates.md)、[跨版本升级演练](reviews/2026-12-27-installer-upgrade.md)及[订阅、内核与 WinUI 3 验证](reviews/2026-12-27-subscription-runtime-validation.md)记录实测范围和限制。历次变更见[执行账本](reviews/1.0.0-execution-ledger.md)。
+- [Microsoft Store 技术储备](reviews/2026-12-27-store-distribution.md)只供开发者研究包身份隔离和安装器兼容性。首发不提供商店下载，也不以商店上架为前提。
+
+[上一轮修复和验证](reviews/2026-12-26-release-validation.md)记录了服务权限和离线输入等改动。早期验收文档中的测试主机、账号和订阅名称使用代称。
 
 更新产品介绍和演示素材时，先读[README 配图与录屏规范](guides/readme-media.md)，逐项核对沙盒桌面、完整窗口、托盘入口和操作结果。
 

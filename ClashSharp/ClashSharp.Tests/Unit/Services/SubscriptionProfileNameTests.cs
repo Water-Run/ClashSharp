@@ -33,6 +33,21 @@ public sealed class SubscriptionProfileNameTests
     }
 
     [Fact]
+    public void AutomaticNamesRejectAddressesAndDirectionalOverridesButAllowNativeScripts()
+    {
+        foreach (string value in new[] { "https://example.invalid/secret?token=private", "ABC\u202Edev", "A\u2067B", "A\u2028B" })
+        {
+            using HttpResponseMessage response = new();
+            response.Headers.TryAddWithoutValidation("profile-title", "base64:" + Convert.ToBase64String(Encoding.UTF8.GetBytes(value)));
+            response.Content.Headers.TryAddWithoutValidation("Content-Disposition", "attachment; filename=Safe.yml");
+            Assert.Equal("Safe", SubscriptionProfileName.Read(response));
+        }
+        using HttpResponseMessage persian = new();
+        persian.Headers.TryAddWithoutValidation("profile-title", "base64:" + Convert.ToBase64String(Encoding.UTF8.GetBytes("شبکه‌های من")));
+        Assert.Equal("شبکه‌های من", SubscriptionProfileName.Read(persian));
+    }
+
+    [Fact]
     public void MissingMetadataDoesNotTurnASecretUrlIntoAName()
     {
         using HttpResponseMessage response = new() { RequestMessage = new(HttpMethod.Get, "https://example.test/opaque-secret?token=private") };

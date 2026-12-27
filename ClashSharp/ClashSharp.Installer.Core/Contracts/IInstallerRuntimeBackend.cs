@@ -50,6 +50,11 @@ public sealed record InstallerRuntimeInspection(
             InstallerProtocolValidation.ValidatePackageVersion(installedVersion);
         }
 
+        if (Environment.Store is { } store)
+        {
+            InstallerProtocolValidation.ValidatePackageVersion(store.Version);
+        }
+
         if ((Environment.IsSupported
                 ? Environment.BlockingDiagnosticCode is not null
                 : !IsDiagnosticCode(Environment.BlockingDiagnosticCode))

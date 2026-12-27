@@ -550,7 +550,7 @@ public sealed partial class MasterControlViewModelTests
         Assert.Equal(ClashSharpMode.Faulted, viewModel.SelectedMode);
         Assert.Equal("Unavailable", viewModel.CoreStatusText);
         Assert.Equal("Mode failed", viewModel.OperationErrorText);
-        Assert.Contains(log.Entries, entry => entry.Level == "Error" && entry.Detail == "missing core");
+        Assert.Contains(log.Entries, entry => entry.Level == "Error" && entry.Detail == nameof(InvalidOperationException));
     }
 
     [Fact]

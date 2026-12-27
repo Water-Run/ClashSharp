@@ -297,6 +297,32 @@ public sealed partial class ProfileCatalogService
         }
     }
 
+    async Task<bool> IProfileCatalog.RefreshTunProvidersAsync(TunProviderRefresh request, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.ProviderName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.ConfigurationIdentity);
+        using IDisposable operation = _operations.Enter();
+        return await _mutationCoordinator.ExecuteAsync(Guid.NewGuid(), async (_, token) =>
+        {
+            await _profileMutationGate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                if (request.ScheduledFrom is { } schedule && schedule.ProfileId.StartsWith("subscription-", StringComparison.Ordinal))
+                {
+                    lock (_syncLock)
+                    {
+                        if (!LoadDocument().Links.Exists(link => link.IsEnabled && "subscription-" + link.Id == schedule.ProfileId))
+                        {
+                            return false;
+                        }
+                    }
+                }
+                return await _runtime.RefreshTunProvidersAsync(request, token).ConfigureAwait(false);
+            }
+            finally { _profileMutationGate.Release(); }
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Applies and readiness-verifies a profile before committing the legacy active pointer.</summary>
     public async Task<bool> TryApplyActiveProfileAsync(
         string profileId,

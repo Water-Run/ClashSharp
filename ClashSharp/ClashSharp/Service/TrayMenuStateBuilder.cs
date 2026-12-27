@@ -245,7 +245,7 @@ public static class TrayMenuStateBuilder
             ],
             getString("Tray.Menu.Pages"),
             BuildPageItems(getString),
-            new TrayCheckMenuItem(getString("Settings.TransparentProxy.Title"), transparentProxyEnabled, true),
+            new TrayCheckMenuItem(getString("Settings.TransparentProxy.Title"), transparentProxyEnabled, !Distribution.AppDistribution.IsStore),
             runtimeKnown,
             systemProxyEffective,
             tunEffective,

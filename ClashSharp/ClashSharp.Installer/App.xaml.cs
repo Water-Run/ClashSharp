@@ -3,6 +3,7 @@ using System.Windows;
 using ClashSharp.Installer.Localization;
 using ClashSharp.Installer.Presentation;
 using ClashSharp.Installer.Runtime;
+using ClashSharp.Installer.Windows.Execution;
 
 namespace ClashSharp.Installer;
 
@@ -23,7 +24,8 @@ public partial class App : Application
 #else
         const bool internalCandidate = false;
 #endif
-        var viewModel = new InstallerShellViewModel(runtime, packageVersion, internalCandidate, text);
+        var viewModel = new InstallerShellViewModel(runtime, packageVersion, internalCandidate, text,
+            new WindowsInstallerDistributionLinks());
         var window = new MainWindow(viewModel);
         MainWindow = window;
         window.Show();

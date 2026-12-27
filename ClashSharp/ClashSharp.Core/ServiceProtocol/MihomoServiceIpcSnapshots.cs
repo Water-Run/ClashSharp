@@ -276,6 +276,9 @@ public sealed record MihomoServiceIpcProxyGroup
     /// <summary>Gets the currently selected proxy name.</summary>
     public string CurrentSelection { get; init; } = string.Empty;
 
+    /// <summary>Gets the explicit pin, an empty string while automatic, or null if the core reported no pin state.</summary>
+    public string? FixedSelection { get; init; }
+
     /// <summary>Gets the selectable candidate names.</summary>
     public IReadOnlyList<string> Candidates { get; init; } = Array.Empty<string>();
 
@@ -286,6 +289,8 @@ public sealed record MihomoServiceIpcProxyGroup
         if (!MihomoServiceIpcProtocol.IsBoundedRequiredIdentifier(Name)
             || !MihomoServiceIpcProtocol.IsBoundedRequiredIdentifier(Type)
             || !MihomoServiceIpcProtocol.IsBoundedRequiredIdentifier(CurrentSelection)
+            || (FixedSelection is not null && (Type is not ("URLTest" or "Fallback")
+                || (FixedSelection.Length > 0 && !MihomoServiceIpcProtocol.IsBoundedRequiredIdentifier(FixedSelection))))
             || Candidates is null
             || Candidates.Count is < 1
                 or > MihomoServiceIpcProtocol.MaximumControllerCandidatesPerGroup)
@@ -391,7 +396,8 @@ public sealed record MihomoServiceIpcProxyRuntimeSnapshot
             aggregateItems += group.Candidates.Count;
             aggregateCharacters += group.Name.Length
                 + group.Type.Length
-                + group.CurrentSelection.Length;
+                + group.CurrentSelection.Length
+                + (group.FixedSelection?.Length ?? 0);
             foreach (string candidate in group.Candidates)
             {
                 aggregateCharacters += candidate.Length;

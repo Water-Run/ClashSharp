@@ -99,6 +99,14 @@ public sealed partial class InstallerCoordinator : IDisposable
                     recoveryPending: true);
             }
 
+            // An uninstall journal can outlive AppXSVC removal of the standalone package.
+            // Only that exact already-validated request may finish its protected cleanup.
+            if (environment.DistributionBlock(request.Operation, durable?.Journal.Operation == InstallerOperation.Uninstall)
+                is { } distributionBlock)
+            {
+                return Result(InstallerExecutionOutcome.Blocked, distributionBlock, durable?.Journal.Phase, durable is not null);
+            }
+
             if (request.Operation == InstallerOperation.Repair
                 && environment.InstalledPackageVersion is null
                 && durable is null)
@@ -585,6 +593,12 @@ public sealed partial class InstallerCoordinator : IDisposable
         InstallerEnvironmentSnapshot environment)
     {
         ArgumentNullException.ThrowIfNull(environment);
+        if (request.Operation != InstallerOperation.Uninstall
+            && environment.DistributionBlock(request.Operation) is { } distributionBlock)
+        {
+            return Result(InstallerExecutionOutcome.Blocked, distributionBlock, null, recoveryPending: false);
+        }
+
         // Platform support is an installation target constraint, not a removal constraint.
         // Recovery uninstall must remain available after an OS downgrade or policy change.
         if (!environment.IsSupported && request.Operation != InstallerOperation.Uninstall)

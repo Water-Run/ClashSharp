@@ -46,6 +46,11 @@ public sealed class SubscriptionReadinessTests
     [InlineData("dns: {enable: true}\n")]
     [InlineData("proxies: [{name: Exit, type: http, server: 127.0.0.1, port: 8888}]\nrules: ['MATCH,DIRECT']\n")]
     [InlineData("proxies: [{ name: Exit, type: http, server: 127.0.0.1, port: 8888 }]\n")]
+    [InlineData("proxies: [{name: Exit, type: http}]\nrules: ['DOMAIN,one.example,Exit', 'MATCH,DIRECT']")]
+    [InlineData("proxies: [{name: Exit, type: http}]\nrules: ['DOMAIN,one.example,Exit']")]
+    [InlineData("proxies: [{name: Exit, type: http}]\nproxy-groups: [{name: Outer, type: select, proxies: [Inner]}, {name: Inner, type: select, proxies: [DIRECT, REJECT]}]\nrules: ['MATCH,Outer']")]
+    [InlineData("proxies: [{name: Exit, type: http}, {name: Local, type: direct}]\nproxy-groups: [{name: Outer, type: select, proxies: [Local]}]\nrules: ['MATCH,Outer']")]
+    [InlineData("proxies: [{name: Exit, type: http}]\nproxy-providers: {only: {type: inline, payload: [{name: Local, type: direct}]}}\nproxy-groups: [{name: Outer, type: select, use: [only]}]\nrules: ['MATCH,Outer']")]
     public async Task RouteLosingRefreshKeepsTheLastWorkingSource(string replacement)
     {
         await using CatalogHarness catalog = new();
@@ -60,6 +65,43 @@ public sealed class SubscriptionReadinessTests
         Assert.Single(catalog.Service.GetProfileHistory(imported.ProfileId));
         Assert.Equal(previous.LastUpdatedAt, Assert.Single(catalog.Service.GetSubscriptionLinks()).LastUpdatedAt);
         Assert.Empty(catalog.PendingHistoryFiles());
+    }
+
+    [Fact]
+    public void RouteCheckAcceptsRenamedMembersDynamicSourcesAndExistingDirectDefaults()
+    {
+        const string renamed = "proxies: [{name: Other, type: http}]\n";
+        const string http = "proxy-providers: {p: {type: http, url: 'https://example.invalid/p'}}\n";
+        const string inline = "proxy-providers: {p: {type: inline, payload: [{name: Other, type: http}]}}\n";
+        const string fallback = "rules: ['match,Next']";
+        foreach (string source in new[]
+        {
+            renamed + "proxy-groups: [{name: Next, type: select, proxies: [DIRECT, Inner]}, {name: Inner, type: select, proxies: [Other]}]\n",
+            renamed + "proxy-groups: [{name: Next, type: select, include-all-proxies: true}]\n",
+            http + "proxy-groups: [{name: Next, type: select, include-all: true}]\n",
+            http + "proxy-groups: [{name: Next, type: select, proxies: [DIRECT], use: [p]}]\n",
+            inline + "proxy-groups: [{name: Next, type: fallback, include-all-providers: true}]\n",
+            inline + "proxy-groups: [{name: Next, type: select, use: [p]}]\n",
+        })
+        {
+            ProfileRoutePolicy.CheckReplacement(Proxy, source + fallback);
+        }
+        ProfileRoutePolicy.CheckReplacement(
+            renamed + "rules: ['DOMAIN,old.example,Other', 'MATCH,DIRECT']",
+            renamed + "rules: ['DOMAIN,new.example,Other', 'MATCH,DIRECT']");
+        ProfileRoutePolicy.CheckReplacement(null, "rules: ['MATCH,DIRECT']");
+    }
+
+    [Fact]
+    public void LongNestedGroupRoutesAndCyclesDoNotRecurseOrTurnLocalRoutesIntoExits()
+    {
+        string groups = string.Join('\n', Enumerable.Range(1, 2000).Select(i =>
+            $"  - {{name: G{i}, type: select, proxies: [G{i + 1}]}}"));
+        string root = $"proxies: [{{name: Exit, type: http}}]\nproxy-groups:\n{groups}\n";
+        const string rules = "\nrules: ['MATCH,G1']";
+        ProfileRoutePolicy.CheckReplacement(Proxy, root + "  - {name: G2001, type: select, proxies: [Exit]}" + rules);
+        Assert.Throws<SubscriptionRouteLossException>(() => ProfileRoutePolicy.CheckReplacement(
+            Proxy, root + "  - {name: G2001, type: select, proxies: [G1, DIRECT]}" + rules));
     }
 
     [Fact]
@@ -113,6 +155,9 @@ public sealed class SubscriptionReadinessTests
         var row = new ModelDisplayMapper(text => text).Map(link);
         Assert.DoesNotContain("hidden", row.UriDisplay, StringComparison.Ordinal);
         Assert.DoesNotContain("secret", row.UriDisplay, StringComparison.Ordinal);
+        Assert.DoesNotContain("hidden", link.ToString(), StringComparison.Ordinal);
+        var edit = new SubscriptionLinkEditRequest(link.Id, link.Name, address, true, 12);
+        Assert.DoesNotContain("hidden", edit.ToString(), StringComparison.Ordinal);
         Assert.Equal(address, row.Model.Uri);
         await catalog.ReopenAsync();
         Assert.Single(catalog.Service.GetDueSubscriptionLinks(DateTimeOffset.Now.AddDays(5)));

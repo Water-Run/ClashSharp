@@ -925,7 +925,7 @@ public sealed partial class RuntimeConfigurationTransactionTests
         }
     }
 
-    private sealed class RecordingRuntime : ICoreConfigurationRuntime
+    private class RecordingRuntime : ICoreConfigurationRuntime
     {
         public Func<RuntimeConfigurationIntegrityObservation, CancellationToken, Task>? Preparing { get; set; }
 

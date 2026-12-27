@@ -247,7 +247,15 @@ function Close-ClashSharpInternalSigningLease {
     }
     foreach($before in $state.before){
         $after=@(Get-ChildItem -LiteralPath $before.store|ForEach-Object Thumbprint|Sort-Object)
-        if(($after -join ',') -cne ($before.thumbprints -join ',')){$errors.Add('internal-signing.store-changed')}
+        if (($after -join ',') -cne ($before.thumbprints -join ',')) {
+            # A root update by Windows and a leaked signing certificate must both fail
+            # the inventory gate. Report only aggregate counts, never third-party identities.
+            $added = @($after | Where-Object { $before.thumbprints -cnotcontains $_ }).Count
+            $removed = @($before.thumbprints | Where-Object { $after -cnotcontains $_ }).Count
+            $owned = @($state.certificates | Where-Object { $after -ccontains $_.thumbprint }).Count
+            $errors.Add(('internal-signing.store-changed({0},added={1},removed={2},lease={3})' -f
+                $before.store, $added, $removed, $owned))
+        }
     }
     if($errors.Count){throw ('internal-signing.cleanup-unconfirmed:'+($errors -join ','))}
     $null=$script:InternalSigningLeases.Remove($Lease.operationId)

@@ -169,6 +169,9 @@ public sealed class ProductionRepositoryLifetimeTests
 
     private sealed class Runtime : IProfileCatalogRuntime
     {
+        public Task<bool> RefreshTunProvidersAsync(ClashSharpUi::ClashSharp.Service.TunProviderRefresh request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<bool> Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 

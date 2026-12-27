@@ -26,15 +26,17 @@ internal static class MihomoProfileParserServiceFactory
 internal sealed class MihomoProfileTextSource(
     ICoreConfigurationStore coreConfiguration) : IMihomoProfileTextSource
 {
-    public string? TryReadActiveProfileText()
+    public (string? Text, string? ConfigurationIdentity) ReadActiveProfile()
     {
-        string activeProfileId = coreConfiguration.ObserveRuntimeConfigurationIntegrity() is { IsKnown: true, AppliedPlan: { } plan }
-            ? plan.ProfileId : string.Empty;
-        if (string.IsNullOrWhiteSpace(activeProfileId) || StringComparer.Ordinal.Equals(activeProfileId, ProfileCatalogIds.BuiltInDirect))
+        var observed = coreConfiguration.ObserveRuntimeConfigurationIntegrity();
+        if (!observed.IsKnown || observed.AppliedPlan is not { } plan
+            || string.IsNullOrWhiteSpace(plan.ProfileId) || StringComparer.Ordinal.Equals(plan.ProfileId, ProfileCatalogIds.BuiltInDirect))
         {
-            return null;
+            return default;
         }
 
-        return coreConfiguration.TryReadProfileConfigurationText(activeProfileId, out string? text) ? text : null;
+        return coreConfiguration.TryReadProfileConfigurationText(plan.ProfileId, out string? text)
+            && coreConfiguration.ObserveRuntimeConfigurationIntegrity() == observed
+            ? (text, observed.StatisticsIdentity) : default;
     }
 }

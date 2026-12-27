@@ -63,6 +63,12 @@ public sealed partial class MihomoServiceManager
             ipcClient ?? throw new ArgumentNullException(nameof(ipcClient)));
         _reloadConnection = reloadConnection;
         _getString = getString ?? throw new ArgumentNullException(nameof(getString));
+        if (ipcEndpoint.ProvisioningFailureCode == MihomoServiceIpcEndpoint.StoreEditionCode)
+        {
+            _latestStatusMessageKey = "MihomoService.Status.StoreEdition";
+            _latestStatus = new MihomoServiceStatus(false, false, GetString(_latestStatusMessageKey));
+            return;
+        }
         _latestStatus = ipcEndpoint.IsProvisioned
             ? MihomoServiceStatus.Unknown(GetString("MihomoService.Status.Unknown"))
             : CreateProvisioningFailureStatus(ipcEndpoint);
@@ -244,6 +250,10 @@ public sealed partial class MihomoServiceManager
         cancellationToken.ThrowIfCancellationRequested();
         if (!TryGetProvisionedConnection(out ServiceConnection connection))
         {
+            if (connection.Endpoint.ProvisioningFailureCode == MihomoServiceIpcEndpoint.StoreEditionCode)
+            {
+                return GetLatestStatus();
+            }
             MihomoServiceStatus status = CreateProvisioningFailureStatus(connection.Endpoint);
             CacheLatestStatus(status, "MihomoService.Status.Unknown");
             return status;
@@ -431,6 +441,10 @@ public sealed partial class MihomoServiceManager
     private bool TryGetProvisionedConnection(out ServiceConnection connection)
     {
         connection = Volatile.Read(ref _connection);
+        if (connection.Endpoint.ProvisioningFailureCode == MihomoServiceIpcEndpoint.StoreEditionCode)
+        {
+            return false;
+        }
         if (connection.Endpoint.IsProvisioned || _reloadConnection is null)
         {
             return connection.Endpoint.IsProvisioned;
@@ -469,6 +483,10 @@ public sealed partial class MihomoServiceManager
         ServiceConnection connection,
         CancellationToken cancellationToken)
     {
+        if (connection.Endpoint.ProvisioningFailureCode == MihomoServiceIpcEndpoint.StoreEditionCode)
+        {
+            return GetLatestStatus();
+        }
         if (!string.Equals(
                 connection.Endpoint.ProvisioningFailureCode,
                 MihomoServiceIpcEndpoint.AssociationMissingCode,

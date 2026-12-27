@@ -25,6 +25,9 @@ public sealed class InstallerShellViewModelTests
         Assert.True(viewModel.RemovePackageCertificates);
         if (keep) { viewModel.RemovePackageCertificates = false; }
         await (uninstallOnly ? viewModel.PrimaryActionCommand : viewModel.SecondaryActionCommand).ExecuteAsync();
+        Assert.True(viewModel.IsStandaloneRemovalVisible);
+        Assert.Empty(runtime.Operations);
+        await viewModel.ConfirmStandaloneRemovalCommand.ExecuteAsync();
         Assert.Equal(keep, runtime.KeptCertificates);
         Assert.Equal(InstallerOperation.Uninstall, Assert.Single(runtime.Operations));
         Assert.False(viewModel.IsCertificateRemovalVisible);
@@ -230,6 +233,9 @@ public sealed class InstallerShellViewModelTests
         Assert.False(viewModel.IsCancelActionVisible);
 
         await viewModel.SecondaryActionCommand.ExecuteAsync();
+        Assert.True(viewModel.IsStandaloneRemovalVisible);
+        Assert.Empty(runtime.Operations);
+        await viewModel.ConfirmStandaloneRemovalCommand.ExecuteAsync();
 
         Assert.Equal(new[] { InstallerOperation.Uninstall }, runtime.Operations);
         Assert.False(viewModel.HasSecondaryAction);
@@ -253,6 +259,9 @@ public sealed class InstallerShellViewModelTests
         Assert.False(viewModel.HasSecondaryAction);
         Assert.False(viewModel.IsSecondaryActionVisible);
         await viewModel.PrimaryActionCommand.ExecuteAsync();
+        Assert.True(viewModel.IsStandaloneRemovalVisible);
+        Assert.Empty(runtime.Operations);
+        await viewModel.ConfirmStandaloneRemovalCommand.ExecuteAsync();
         Assert.Equal([InstallerOperation.Uninstall], runtime.Operations);
     }
 

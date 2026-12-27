@@ -1,3 +1,4 @@
+using ClashSharp.Distribution;
 using Windows.ApplicationModel;
 using Windows.Management.Deployment;
 using Windows.System;
@@ -7,6 +8,23 @@ namespace ClashSharp.Installer.Windows.Packages;
 internal sealed class WindowsPackageManagerFacade : IWindowsPackageManagerFacade
 {
     private readonly PackageManager _packageManager = new();
+
+    public IReadOnlyList<StoreProduct> StoreIdentities
+    {
+        get
+        {
+            MicrosoftStoreCatalog catalog = MicrosoftStoreCatalog.Current;
+            List<StoreProduct> identities = [];
+            if (catalog.Product is { } reserved)
+            {
+                identities.Add(reserved);
+            }
+#if CLASHSHARP_INSTALLER_INTERNAL_CANDIDATE
+            identities.Add(catalog.Preview);
+#endif
+            return identities;
+        }
+    }
 
     public IReadOnlyList<WindowsPackageRegistration> FindPackagesForUser(
         string userSecurityId,
@@ -75,7 +93,10 @@ internal sealed class WindowsPackageManagerFacade : IWindowsPackageManagerFacade
             package.IsFramework,
             package.IsOptional,
             package.IsResourcePackage,
-            package.IsStub);
+            package.IsStub)
+        {
+            SignatureKind = package.SignatureKind,
+        };
     }
 
     private static string Architecture(ProcessorArchitecture architecture) => architecture switch

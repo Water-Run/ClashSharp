@@ -1,4 +1,15 @@
 <Project>
+  <!-- Keep distribution-specific XAML, MSIX layout and binaries out of the normal
+       build tree. Both editions use the same locked dependency graph. -->
+  <PropertyGroup Condition="'$(ClashSharpDistribution)'=='Store' or '$(ClashSharpDistribution)'=='StorePreview'">
+    <BaseOutputPath>bin\$(ClashSharpDistribution)\</BaseOutputPath>
+    <BaseIntermediateOutputPath>obj\$(ClashSharpDistribution)\</BaseIntermediateOutputPath>
+    <!-- The Worker SDK normalizes this path during publish evaluation. Use the same
+         absolute path from the start for the service referenced by the test project. -->
+    <BaseIntermediateOutputPath Condition="'$(MSBuildProjectName)'=='ClashSharp.MihomoService'">$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>$(MSBuildProjectDirectory)\obj\</MSBuildProjectExtensionsPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**</DefaultItemExcludes>
+  </PropertyGroup>
   <PropertyGroup>
     <VersionPrefix>1.0.0</VersionPrefix>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>

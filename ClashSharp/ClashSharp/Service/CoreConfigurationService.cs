@@ -79,6 +79,11 @@ public sealed partial class CoreConfigurationService
     /// <summary>Absolute file path for the generated mihomo configuration.</summary>
     private readonly string _configurationFilePath;
     private readonly Guid? _dataGenerationId;
+    private readonly SubscriptionHttpTransport? _providerTransport;
+    private TunProviderSchedule? _tunProviderSchedule;
+
+    internal TunProviderRefresh? GetDueTunProviderRefresh(DateTimeOffset now) =>
+        Volatile.Read(ref _tunProviderSchedule)?.GetDue(now);
 
     private readonly ICoreConfigurationSettings _settings;
     private readonly IControllerCredentialProvider _controllerCredentials;
@@ -101,7 +106,8 @@ public sealed partial class CoreConfigurationService
         ICoreConfigurationProfileMetrics profileMetrics,
         ICoreConfigurationValidator validator,
         Func<string, string> getString,
-        Guid? dataGenerationId = null)
+        Guid? dataGenerationId = null,
+        SubscriptionHttpTransport? providerTransport = null)
         : this(
             configurationDirectoryPath,
             settings,
@@ -111,7 +117,7 @@ public sealed partial class CoreConfigurationService
             getString,
             File.ReadAllText,
             DurableAtomicFile.WriteAllTextDurably,
-            dataGenerationId)
+            dataGenerationId, providerTransport)
     {
     }
 
@@ -125,7 +131,8 @@ public sealed partial class CoreConfigurationService
         Func<string, string> getString,
         Func<string, string> readAllText,
         Action<string, string, Encoding> writeAllText,
-        Guid? dataGenerationId = null)
+        Guid? dataGenerationId = null,
+        SubscriptionHttpTransport? providerTransport = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(configurationDirectoryPath);
 
@@ -133,6 +140,7 @@ public sealed partial class CoreConfigurationService
         _configurationFilePath = Path.Combine(_configurationDirectoryPath, "config.yaml");
         if (dataGenerationId == Guid.Empty) { throw new ArgumentException("A data generation identity must not be empty.", nameof(dataGenerationId)); }
         _dataGenerationId = dataGenerationId;
+        _providerTransport = providerTransport;
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _controllerCredentials = controllerCredentials ?? throw new ArgumentNullException(nameof(controllerCredentials));
         _profileMetrics = profileMetrics ?? throw new ArgumentNullException(nameof(profileMetrics));
@@ -499,7 +507,9 @@ public sealed partial class CoreConfigurationService
             ReadExpandedProfile(profileId), mixedPort, mode, transparentProxyEnabled, _controllerCredentials.GetSecret());
     }
 
-    private YamlMappingNode ReadExpandedProfile(string profileId)
+    private YamlMappingNode ReadExpandedProfile(string profileId) => ReadExpandedProfile(profileId, out _);
+
+    private YamlMappingNode ReadExpandedProfile(string profileId, out string source)
     {
         string profileConfigPath = GetProfileConfigurationPath(profileId);
         if (!File.Exists(profileConfigPath))
@@ -509,7 +519,8 @@ public sealed partial class CoreConfigurationService
                 profileConfigPath);
         }
 
-        YamlMappingNode profile = MihomoProfileShapeValidator.ReadValidatedRoot(_readAllText(profileConfigPath));
+        source = _readAllText(profileConfigPath);
+        YamlMappingNode profile = MihomoProfileShapeValidator.ReadValidatedRoot(source);
         ProfileRoutePolicy.RequireSelfContainedProviders(profile);
         return profile;
     }

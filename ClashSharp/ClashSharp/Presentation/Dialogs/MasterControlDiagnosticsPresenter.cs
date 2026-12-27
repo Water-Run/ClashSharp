@@ -36,7 +36,7 @@ internal sealed class MasterControlDiagnosticsPresenter(
         content.Children.Add(progress);
         content.Children.Add(new TextBlock
         {
-            Text = getString(update ? "About.Update.Description" : publicIp ? "Master.Tile.Description.PublicIp" : "Master.Diagnostics.CurrentRoute"),
+            Text = getString(update ? AboutViewModel.UpdateDescriptionKey : publicIp ? "Master.Tile.Description.PublicIp" : "Master.Diagnostics.CurrentRoute"),
             TextWrapping = TextWrapping.Wrap,
             MaxWidth = 460,
         });

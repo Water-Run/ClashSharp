@@ -226,6 +226,8 @@ public sealed class WindowsInstallerEnvironmentFaultUniverseTests
 
     private sealed class Packages(IReadOnlyList<WindowsPackageRegistration> registrations) : IWindowsPackageManagerFacade
     {
+        public IReadOnlyList<ClashSharp.Distribution.StoreProduct> StoreIdentities { get; init; } = [];
+
         internal Exception? Failure { get; init; }
 
         internal int Queries { get; private set; }

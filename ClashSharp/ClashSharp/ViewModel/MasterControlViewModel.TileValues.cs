@@ -134,7 +134,7 @@ internal sealed partial class MasterControlViewModel
         SetTile("mihomo-version", _mihomoVersionText, string.Empty);
         SetTile("system-proxy", SystemProxyStatusText, string.Empty);
         SetTile("transparent-proxy", FormatSwitch(_settings.TransparentProxyEnabled),
-            string.Format(CultureInfo.CurrentCulture,
+            Distribution.AppDistribution.IsStore ? _localization.GetString("MihomoService.Status.StoreEdition") : string.Format(CultureInfo.CurrentCulture,
                 _localization.GetString("Master.Status.CurrentRuntime.Format"), TransparentProxyStatusText),
             _settings.TransparentProxyEnabled);
         SetTile("latency", LatencySummaryText, CurrentNodeText);

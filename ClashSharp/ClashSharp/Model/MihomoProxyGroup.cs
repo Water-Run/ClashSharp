@@ -11,4 +11,11 @@ public readonly record struct MihomoProxyGroup(
     string Name,
     string Type,
     string CurrentSelection,
-    IReadOnlyList<string> Candidates);
+    IReadOnlyList<string> Candidates)
+{
+    /// <summary>Gets the pinned member, an empty string for automatic selection, or null when the core did not report it.</summary>
+    public string? FixedSelection { get; init; }
+
+    /// <summary>Gets whether the core exposed a pin that can be set and cleared on this group.</summary>
+    public bool SupportsPinning => Type is "URLTest" or "Fallback" && FixedSelection is not null;
+}

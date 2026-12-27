@@ -53,9 +53,7 @@ public sealed partial class ProfileCatalogService
                 return false;
             }
 
-            DateTimeOffset nextAttemptAt = FindScheduleState(document, currentLink.Id)?.NextAttemptAt
-                ?? GetInitialNextAttemptAt(currentLink, now);
-            return IsAttemptDue(currentLink, nextAttemptAt, now);
+            return IsAttemptDue(currentLink, FindScheduleState(document, currentLink.Id), now);
         }
     }
 
@@ -67,16 +65,22 @@ public sealed partial class ProfileCatalogService
     /// year. Waiting for it could stop updates for years without any sign, so the link is due and the next
     /// attempt anchors the schedule to the corrected clock.
     /// </remarks>
-    private static bool IsAttemptDue(ProfileSubscriptionLink link, DateTimeOffset nextAttemptAt, DateTimeOffset now)
+    private static bool IsAttemptDue(ProfileSubscriptionLink link, ProfileSubscriptionScheduleState? schedule, DateTimeOffset now)
     {
+        DateTimeOffset nextAttemptAt = schedule?.NextAttemptAt ?? GetInitialNextAttemptAt(link, now);
         if (nextAttemptAt <= now)
         {
             return true;
         }
 
         TimeSpan interval = TimeSpan.FromHours(Math.Max(1, link.UpdateIntervalHours));
-        TimeSpan longestLegitimateWait = (interval > MaximumSubscriptionRetryDelay ? interval : MaximumSubscriptionRetryDelay)
-            + ScheduleClockCorrectionAllowance;
+        TimeSpan retry = MaximumSubscriptionRetryDelay;
+        if (schedule is { ConsecutiveFailures: > 0, LastAttemptAt: { } attempted })
+        {
+            TimeSpan delay = nextAttemptAt - attempted;
+            if (delay > retry && delay <= MaximumServerRetryDelay) { retry = delay; }
+        }
+        TimeSpan longestLegitimateWait = (interval > retry ? interval : retry) + ScheduleClockCorrectionAllowance;
         return nextAttemptAt - now > longestLegitimateWait;
     }
 
@@ -102,7 +106,8 @@ public sealed partial class ProfileCatalogService
         ProfileCatalogDocument document,
         string linkId,
         bool succeeded,
-        DateTimeOffset attemptedAt)
+        DateTimeOffset attemptedAt,
+        TimeSpan? serverRetryDelay = null)
     {
         ProfileSubscriptionLink? link = document.Links
             .Cast<ProfileSubscriptionLink?>()
@@ -122,12 +127,16 @@ public sealed partial class ProfileCatalogService
             return;
         }
 
-        state.ConsecutiveFailures = Math.Min(state.ConsecutiveFailures + 1, 31);
+        state.ConsecutiveFailures = Math.Clamp(state.ConsecutiveFailures, 0, 30) + 1;
         int exponent = Math.Min(state.ConsecutiveFailures - 1, 10);
         double retryMinutes = MinimumSubscriptionRetryDelay.TotalMinutes * Math.Pow(2, exponent);
         TimeSpan retryDelay = TimeSpan.FromMinutes(Math.Min(
             retryMinutes,
             MaximumSubscriptionRetryDelay.TotalMinutes));
+        if (serverRetryDelay is { } requested && requested > retryDelay)
+        {
+            retryDelay = requested > MaximumServerRetryDelay ? MaximumServerRetryDelay : requested;
+        }
         state.NextAttemptAt = attemptedAt.Add(retryDelay);
     }
 

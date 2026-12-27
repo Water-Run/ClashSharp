@@ -285,6 +285,39 @@ public sealed class MihomoServiceControllerBrokerTests
         Assert.Equal("{\"name\":\"Node/One\"}", Encoding.UTF8.GetString(put.Body.Span));
     }
 
+    [Theory]
+    [InlineData("URLTest", true, true)]
+    [InlineData("Fallback", true, true)]
+    [InlineData("Selector", true, false)]
+    [InlineData("URLTest", false, false)]
+    [InlineData("LoadBalance", true, false)]
+    public async Task OnlyAnObservedAutomaticGroupCanBeUnpinned(string type, bool exposesPin, bool allowed)
+    {
+        FakeMihomoChildProcess process = new("broker", 502);
+        await using MihomoChildSupervisorTestContext context = new([process]);
+        string hash = context.WriteConfiguration("mixed-port: 7890\n");
+        Assert.True((await context.Supervisor.StartAsync(71, hash, default)).Succeeded);
+        string pin = exposesPin ? "\"fixed\":\"B\"," : string.Empty;
+        string proxies = "{\"proxies\":{\"Auto Group\":{\"type\":\"" + type + "\"," + pin + "\"now\":\"A\",\"all\":[\"A\",\"B\"]}}}";
+        List<Step> steps = [Step.Json(HttpMethod.Get, "/proxies", proxies)];
+        if (allowed)
+        {
+            steps.Add(new(HttpMethod.Delete, "/proxies/Auto%20Group",
+                new MihomoControllerHttpResponse(HttpStatusCode.NoContent, ReadOnlyMemory<byte>.Empty)));
+        }
+        RecordingTransportFactory transport = new([.. steps]);
+        var request = BrokerRequest(context.Supervisor.GetSnapshot(), MihomoServiceIpcCommand.SelectProxy) with
+        {
+            ProxySelection = new() { GroupName = "Auto Group", ClearFixed = true },
+        };
+        Assert.Null(request.Validate());
+        Assert.NotNull((request.ProxySelection with { ProxyName = "B" }).Validate());
+        var result = await CreateBroker(context, transport).ExecuteAsync(request, default);
+        Assert.Equal(allowed, result.Succeeded);
+        Assert.Equal(allowed ? 2 : 1, transport.Requests.Count);
+        Assert.All(transport.Requests, item => Assert.True(item.Body.IsEmpty));
+    }
+
     [Fact]
     public async Task StaleBindingAndInvalidSelection_PerformNoUnsafeWrite()
     {

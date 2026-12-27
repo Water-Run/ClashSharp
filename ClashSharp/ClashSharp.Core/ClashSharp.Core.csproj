@@ -9,7 +9,20 @@
     <ClashSharpBuildTimestamp Condition="'$(ClashSharpBuildTimestamp)' == ''">$([System.DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"))</ClashSharpBuildTimestamp>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(ClashSharpDistribution)' == 'Store'">
+    <DefineConstants>$(DefineConstants);CLASHSHARP_STORE</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(ClashSharpDistribution)' == 'StorePreview'">
+    <DefineConstants>$(DefineConstants);CLASHSHARP_STORE_PREVIEW</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
+    <Compile Include="..\Shared\Windows\PackagePublisherIdentity.cs" Link="Packaging\PackagePublisherIdentity.cs" />
+    <EmbeddedResource Include="Distribution\MicrosoftStore.json">
+      <LogicalName>ClashSharp.MicrosoftStore.json</LogicalName>
+      <LogicalName Condition="'$(ClashSharpDistribution)' == 'Store'">ClashSharp.Store.MicrosoftStore.json</LogicalName>
+      <LogicalName Condition="'$(ClashSharpDistribution)' == 'StorePreview'">ClashSharp.StorePreview.MicrosoftStore.json</LogicalName>
+    </EmbeddedResource>
     <AssemblyMetadata Include="ClashSharp.BuildTimestamp" Value="$(ClashSharpBuildTimestamp)" />
   </ItemGroup>
 </Project>

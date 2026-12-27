@@ -8,7 +8,7 @@ namespace ClashSharp.ServiceProtocol;
 public static class MihomoServiceIpcProtocol
 {
     /// <summary>Gets the only protocol version accepted by this build.</summary>
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     /// <summary>Allows a bounded child stop, startup observation and readiness check within one lifecycle command.</summary>
     public static TimeSpan LifecycleTimeout => TimeSpan.FromSeconds(25);

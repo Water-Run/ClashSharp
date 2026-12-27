@@ -139,8 +139,9 @@ internal sealed class AboutViewModel : ObservableObject, ILocalizedPresentation
             errorSink,
             operationName: "about-open-mihomo");
         OpenReleasesCommand = new AsyncRelayCommand(
-            (_, token) => _launcher.LaunchAsync(GitHubReleaseUpdateCheckerUri, token),
+            (_, token) => UpdateDestination is { } uri ? _launcher.LaunchAsync(uri, token) : Task.CompletedTask,
             errorSink,
+            canExecute: () => HasUpdateDestination,
             operationName: "about-open-releases");
     }
 
@@ -234,10 +235,21 @@ internal sealed class AboutViewModel : ObservableObject, ILocalizedPresentation
     public string UpdateTitleText => _localization.GetString("About.Update.Title");
 
     /// <summary>Gets the software update policy description.</summary>
-    public string UpdateDescriptionText => _localization.GetString("About.Update.Description");
+    public string UpdateDescriptionText => _localization.GetString(UpdateDescriptionKey);
+
+    internal static string UpdateDescriptionKey => Distribution.AppDistribution.IsStorePreview
+        ? "About.Update.PreviewDescription"
+        : Distribution.AppDistribution.IsStore ? "About.Update.StoreDescription" : "About.Update.Description";
+
+    internal static string StoreStatusKey => Distribution.AppDistribution.IsStorePreview
+        ? "About.Update.PreviewStatus" : "About.Update.StoreManaged";
+
+    /// <summary>Hides the action until a verified and published destination is available.</summary>
+    public bool HasUpdateDestination { get; } = UpdateDestination is not null;
 
     /// <summary>Gets the button text for the fixed project releases page.</summary>
-    public string OpenReleasesButtonText => _localization.GetString("About.Update.OpenReleases");
+    public string OpenReleasesButtonText => _localization.GetString(Distribution.AppDistribution.IsStore
+        ? "About.Update.OpenStore" : "About.Update.OpenReleases");
 
     /// <summary>Gets the mihomo title text.</summary>
     /// <value>Localized mihomo title.</value>
@@ -407,6 +419,7 @@ internal sealed class AboutViewModel : ObservableObject, ILocalizedPresentation
         cancellationToken.ThrowIfCancellationRequested();
         _updateResult = result;
         RefreshUpdateStatusText();
+        if (result.Availability == ApplicationUpdateAvailability.StoreManaged) { return; }
         if (result.Availability == ApplicationUpdateAvailability.UpdateAvailable)
         {
             _notifications?.ReportAvailability("Nav.About", "Notification.Update.Available", false);
@@ -433,6 +446,7 @@ internal sealed class AboutViewModel : ObservableObject, ILocalizedPresentation
         UpdateStatusText = _updateResult?.Availability switch
         {
             null => _localization.GetString("About.Update.Checking"),
+            ApplicationUpdateAvailability.StoreManaged => _localization.GetString(StoreStatusKey),
             ApplicationUpdateAvailability.Current => _localization.GetString("About.Update.Current"),
             ApplicationUpdateAvailability.UpdateAvailable => string.Format(
                 CultureInfo.CurrentCulture,
@@ -441,6 +455,9 @@ internal sealed class AboutViewModel : ObservableObject, ILocalizedPresentation
             _ => _localization.GetString("About.Update.Unavailable"),
         };
     }
+
+    private static Uri? UpdateDestination => Distribution.AppDistribution.IsStore
+        ? Distribution.AppDistribution.StoreIdentity?.Listing : GitHubReleaseUpdateCheckerUri;
 
     /// <summary>Fixed human-facing releases URI; never obtained from a remote response.</summary>
     private static readonly Uri GitHubReleaseUpdateCheckerUri =

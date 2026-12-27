@@ -80,6 +80,7 @@ public sealed partial class WindowsNetworkDiagnosticService
 
     private readonly Func<string, string> _getString;
     private readonly MutationAdmissionBarrier? _admission;
+    private readonly bool _allowPersistentRepairs;
 
     /// <summary>Serializes journal-backed apply and reset transactions.</summary>
     private readonly SemaphoreSlim _mutationGate = new(1, 1);
@@ -91,7 +92,8 @@ public sealed partial class WindowsNetworkDiagnosticService
         IWindowsDiagnosticProcessRunner processRunner,
         IWindowsDiagnosticMutationJournalStore mutationJournal,
         Func<string, string> getString,
-        MutationAdmissionBarrier? admission = null)
+        MutationAdmissionBarrier? admission = null,
+        bool allowPersistentRepairs = true)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _environment = environment ?? throw new ArgumentNullException(nameof(environment));
@@ -99,6 +101,7 @@ public sealed partial class WindowsNetworkDiagnosticService
         _mutationJournal = mutationJournal ?? throw new ArgumentNullException(nameof(mutationJournal));
         _getString = getString ?? throw new ArgumentNullException(nameof(getString));
         _admission = admission;
+        _allowPersistentRepairs = allowPersistentRepairs;
     }
 
     /// <summary>Diagnoses one Windows-native network target.</summary>
@@ -124,6 +127,8 @@ public sealed partial class WindowsNetworkDiagnosticService
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="target"/> is not supported.</exception>
     public async Task<WindowsDiagnosticResult> ApplyAsync(WindowsDiagnosticTarget target, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!_allowPersistentRepairs) { return Status(target, false, "Settings.WindowsNative.StoreDescription"); }
         using MutationAdmissionLease? lease = _admission?.AcquireOrdinary(cancellationToken);
         using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease?.RevocationToken ?? default);
         cancellationToken = lifetime.Token;
@@ -173,6 +178,8 @@ public sealed partial class WindowsNetworkDiagnosticService
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="target"/> is not supported.</exception>
     public async Task<WindowsDiagnosticResult> ResetAsync(WindowsDiagnosticTarget target, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!_allowPersistentRepairs) { return Status(target, false, "Settings.WindowsNative.StoreDescription"); }
         using MutationAdmissionLease? lease = _admission?.AcquireOrdinary(cancellationToken);
         using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease?.RevocationToken ?? default);
         cancellationToken = lifetime.Token;
@@ -289,7 +296,13 @@ public sealed partial class WindowsNetworkDiagnosticService
     }
 
     private WindowsDiagnosticResult Status(WindowsDiagnosticTarget target, bool healthy, string key, string detail = "") =>
-        new(target, target == WindowsDiagnosticTarget.Terminal ? GetString("WindowsDiagnostic.Target.Terminal") : "WSL", healthy,
+        new(target, target switch
+        {
+            WindowsDiagnosticTarget.Terminal => GetString("WindowsDiagnostic.Target.Terminal"),
+            WindowsDiagnosticTarget.Wsl => "WSL",
+            WindowsDiagnosticTarget.MicrosoftStore => "Microsoft Store",
+            _ => throw new ArgumentOutOfRangeException(nameof(target)),
+        }, healthy,
             GetString(key), detail)
         { MessageResourceKey = key };
 

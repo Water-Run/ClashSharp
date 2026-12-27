@@ -9,4 +9,26 @@ public sealed record InstallerEnvironmentSnapshot(
     bool IsSupported,
     string? InstalledPackageVersion,
     bool IsApplicationRunning,
-    string? BlockingDiagnosticCode);
+    string? BlockingDiagnosticCode)
+{
+    /// <summary>Gets the separate current-user Store registration, never an installer-owned version.</summary>
+    public InstallerStoreRegistration? Store { get; init; }
+
+    /// <summary>Allows removal of the exact standalone registration, including its interrupted cleanup.</summary>
+    public string? DistributionBlock(InstallerOperation operation, bool continuingUninstall = false)
+    {
+        if (Store is null || operation == InstallerOperation.Uninstall
+            && (InstalledPackageVersion is not null || continuingUninstall))
+        {
+            return null;
+        }
+
+        return InstalledPackageVersion is null ? "installer.package.store_managed" : "installer.package.channels_conflict";
+    }
+}
+
+/// <summary>Read-only facts from a separately identified and verified Store registration.</summary>
+/// <param name="Version">Canonical package version as installed, including the Store revision.</param>
+/// <param name="IsHealthy">Whether Windows reports a healthy, usable package.</param>
+/// <param name="IsPreview">Whether the internal installer found the isolated test package.</param>
+public sealed record InstallerStoreRegistration(string Version, bool IsHealthy, bool IsPreview);

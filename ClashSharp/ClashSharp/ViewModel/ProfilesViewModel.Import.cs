@@ -19,6 +19,7 @@ internal sealed partial class ProfilesViewModel
     private bool _importingLocalFiles;
     private string[]? _pendingLocalFiles;
     private SubscriptionImportWorkflow? _retrySubscriptionImport;
+    private Func<string>? _installLinkReview;
     private string? _lastImportedProfileId;
 
     /// <summary>Gets the command for downloading and importing a subscription in one operation.</summary>
@@ -27,7 +28,13 @@ internal sealed partial class ProfilesViewModel
     public string SubscriptionUri
     {
         get => _subscriptionUri;
-        set { if (SetProperty(ref _subscriptionUri, value)) { SetSubscriptionRetry(null); } }
+        set
+        {
+            if (!SetProperty(ref _subscriptionUri, value)) { return; }
+            SetSubscriptionRetry(null);
+            if (_installLinkReview is not null && ReferenceEquals(_installLinkReview, _statusTextFactory)) { ClearStatus(); }
+            _installLinkReview = null;
+        }
     }
     /// <summary>Gets or sets the optional display name draft.</summary>
     public string SubscriptionName
@@ -110,6 +117,16 @@ internal sealed partial class ProfilesViewModel
         if (IsImporting || _subscriptions is null) { return; }
         cancellationToken.ThrowIfCancellationRequested();
         ClearStatus();
+        if (SubscriptionInstallLink.TryDecode(SubscriptionUri, out var install))
+        {
+            SubscriptionUri = install.Address;
+            if (string.IsNullOrWhiteSpace(SubscriptionName) && install.SuggestedName is { } name) { SubscriptionName = name; }
+            StatusSeverity = PageStatusSeverity.Informational;
+            _installLinkReview = install.CreateReviewText(_getString);
+            _statusTextFactory = _installLinkReview;
+            StatusText = _statusTextFactory();
+            return;
+        }
         if (!Uri.TryCreate(SubscriptionUri.Trim(), UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https"))
         {
             SetStatus("Profiles.Import.InvalidUrl", PageStatusSeverity.Error);

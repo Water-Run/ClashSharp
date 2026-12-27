@@ -49,6 +49,12 @@ internal sealed class InstallerTransactionStateReader : IInstallerTransactionSta
     /// <inheritdoc />
     public InstallerTransactionState Read()
     {
+        if (Distribution.AppDistribution.IsStore)
+        {
+            // The shared per-user lifetime lock still excludes a second proxy owner.
+            // A standalone install journal does not own the Store package.
+            return InstallerTransactionState.Clear;
+        }
         try
         {
             string root = _commonApplicationDataRoot

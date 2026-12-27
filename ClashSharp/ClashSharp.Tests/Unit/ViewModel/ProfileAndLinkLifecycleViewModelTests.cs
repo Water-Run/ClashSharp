@@ -161,7 +161,8 @@ public sealed partial class ProfileAndLinkLifecycleViewModelTests
             RenameProfile = (_, _, _) => Reject(),
             DeleteProfile = (_, _) => Reject(),
         };
-        ProfilesViewModel viewModel = CreateProfilesViewModel(catalog, new RecordingPageLog());
+        RecordingPageLog log = new();
+        ProfilesViewModel viewModel = CreateProfilesViewModel(catalog, log);
         await viewModel.LoadAsync(CancellationToken.None);
         viewModel.SelectedProfile = Assert.Single(viewModel.Profiles);
 
@@ -176,6 +177,7 @@ public sealed partial class ProfileAndLinkLifecycleViewModelTests
         Assert.True(viewModel.HasStatusText);
         Assert.Equal(PageStatusSeverity.Error, viewModel.StatusSeverity);
         Assert.Equal($"Profiles.Status.{char.ToUpperInvariant(operation[0])}{operation[1..]}Failed", viewModel.StatusText);
+        Assert.DoesNotContain(log.Entries, entry => (entry.Message + entry.Detail).Contains("private configuration path", StringComparison.Ordinal));
         Assert.Equal("retained", Assert.Single(viewModel.Profiles).Id);
         Assert.Same(viewModel.Profiles[0], viewModel.SelectedProfile);
     }

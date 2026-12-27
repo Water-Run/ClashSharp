@@ -22,43 +22,111 @@ internal sealed class ProfileRoutePolicy
     private bool _hasProvider;
     private bool _hasRules;
     private bool _hasProxyRule;
+    private bool _hasProxyDefault;
 
-    internal static ProfileRoutePolicy Parse(string text)
+    internal static ProfileRoutePolicy Parse(string text) => Parse(text, inspectRoutes: false);
+
+    private static ProfileRoutePolicy Parse(string text, bool inspectRoutes)
     {
         YamlMappingNode root = MihomoYamlSemanticValidator.LoadUniqueRootMappingNode(text, nameof(text));
         MihomoRuntimeConfigurationBuilder.ExpandMergeKeys(root, nameof(text));
         ProfileRoutePolicy policy = new();
         policy.AddNodes(Items(root, "proxies"));
+        bool standaloneExits = policy._nodes.Count > 0;
+        Dictionary<string, YamlMappingNode> groups = new(StringComparer.Ordinal);
         foreach (YamlMappingNode group in Items(root, "proxy-groups").OfType<YamlMappingNode>())
         {
             if (Scalar(group, "name") is not { Length: > 0 } name) { continue; }
             policy._groups.Add(name);
+            if (inspectRoutes) { groups[name] = group; }
             if (Scalar(group, "type") == "select" && Scalar(group, "default-selected") is { Length: > 0 } selected)
             {
                 policy._defaults[name] = selected;
             }
         }
+        HashSet<string> possibleProviders = new(StringComparer.Ordinal);
         if (root.Children.TryGetValue("proxy-providers", out YamlNode? providers) && providers is YamlMappingNode map)
         {
-            foreach (YamlMappingNode provider in map.Children.Values.OfType<YamlMappingNode>())
+            Dictionary<YamlNode, bool> payloads = new(ReferenceEqualityComparer.Instance);
+            foreach ((YamlNode key, YamlNode definition) in map.Children)
             {
-                policy._hasProvider |= Scalar(provider, "type") is "file" or "http";
-                policy.AddNodes(Items(provider, "payload"));
+                if (definition is not YamlMappingNode provider) { continue; }
+                bool dynamicSource = Scalar(provider, "type") is "file" or "http";
+                policy._hasProvider |= dynamicSource;
+                bool hasNodes = false;
+                if (provider.Children.TryGetValue("payload", out var payload) && payload is YamlSequenceNode sequence
+                    && !payloads.TryGetValue(sequence, out hasNodes))
+                {
+                    int count = policy._nodes.Count;
+                    policy.AddNodes(sequence.Children);
+                    payloads[sequence] = hasNodes = policy._nodes.Count > count;
+                }
+                if (inspectRoutes && (dynamicSource || hasNodes) && key is YamlScalarNode { Value: { } providerName })
+                {
+                    possibleProviders.Add(providerName);
+                }
             }
         }
+        HashSet<string> actions = new(StringComparer.Ordinal);
         foreach (YamlScalarNode rule in Items(root, "rules").OfType<YamlScalarNode>())
         {
             if (rule.Value is not { Length: > 0 } value) { continue; }
             policy._hasRules = true;
             if (!MihomoRuleSyntax.TryParse(value, out ParsedMihomoRule parsed)) { continue; }
-            policy._hasProxyRule |= !policy._local.Contains(parsed.Action);
+            if (inspectRoutes) { actions.Add(parsed.Action); }
             if (parsed.Type.Equals("MATCH", StringComparison.OrdinalIgnoreCase))
             {
                 policy._match = parsed.Action;
                 break;
             }
         }
+        if (inspectRoutes)
+        {
+            policy._hasProxyDefault = policy._match is { } fallback
+                && policy.CanReachProxy([fallback], groups, possibleProviders, standaloneExits);
+            policy._hasProxyRule = policy._hasProxyDefault
+                || policy.CanReachProxy(actions, groups, possibleProviders, standaloneExits);
+        }
         return policy;
+    }
+
+    // An unrelated rule or unused proxy does not preserve a catch-all route. Inspect potential
+    // exits, not the user's live choice. A provider may have real members only after startup.
+    private bool CanReachProxy(IEnumerable<string> actions, Dictionary<string, YamlMappingNode> groups,
+        HashSet<string> providers, bool standaloneExits)
+    {
+        HashSet<string> visited = new(StringComparer.Ordinal);
+        HashSet<YamlNode> members = new(ReferenceEqualityComparer.Instance);
+        HashSet<YamlNode> sources = new(ReferenceEqualityComparer.Instance);
+        Stack<string> pending = new(actions);
+        while (pending.TryPop(out string? action))
+        {
+            if (!visited.Add(action) || _local.Contains(action)) { continue; }
+            if (!groups.TryGetValue(action, out var group)) { return true; }
+            if ((Enabled(group, "include-all") && HasExits)
+                || (Enabled(group, "include-all-proxies") && standaloneExits)
+                || (Enabled(group, "include-all-providers") && providers.Count > 0))
+            {
+                return true;
+            }
+            // Aliased lists can be shared by thousands of groups. Visit each at most once per search.
+            if (group.Children.TryGetValue("use", out var use) && use is YamlSequenceNode names && sources.Add(names)
+                && names.Children.OfType<YamlScalarNode>().Any(item => item.Value is { } name && providers.Contains(name)))
+            {
+                return true;
+            }
+            if (group.Children.TryGetValue("proxies", out var proxies) && proxies is YamlSequenceNode list && members.Add(list))
+            {
+                foreach (YamlScalarNode member in list.Children.OfType<YamlScalarNode>())
+                {
+                    if (member.Value is { Length: > 0 } name) { pending.Push(name); }
+                }
+            }
+        }
+        return false;
+
+        static bool Enabled(YamlMappingNode group, string key) =>
+            Scalar(group, key)?.ToLowerInvariant() is "true" or "yes" or "on" or "1";
     }
 
     private void AddNodes(IEnumerable<YamlNode> nodes)
@@ -144,11 +212,12 @@ internal sealed class ProfileRoutePolicy
     {
         if (string.IsNullOrWhiteSpace(previous) || string.Equals(previous, candidate, StringComparison.Ordinal)) { return; }
         ProfileRoutePolicy prior;
-        try { prior = Parse(previous); }
+        try { prior = Parse(previous, inspectRoutes: true); }
         catch (ArgumentException) { return; } // A damaged source must be replaceable.
         if (!prior.HasExits) { return; }
-        ProfileRoutePolicy next = Parse(candidate);
-        if (!next.HasExits || (prior._hasRules && !next._hasRules) || (prior._hasProxyRule && !next._hasProxyRule))
+        ProfileRoutePolicy next = Parse(candidate, inspectRoutes: true);
+        if (!next.HasExits || (prior._hasRules && !next._hasRules) || (prior._hasProxyRule && !next._hasProxyRule)
+            || (prior._hasProxyDefault && !next._hasProxyDefault))
         {
             throw new SubscriptionRouteLossException();
         }

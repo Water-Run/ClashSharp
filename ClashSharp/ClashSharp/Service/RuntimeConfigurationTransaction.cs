@@ -5,6 +5,27 @@ using ClashSharp.Model;
 
 namespace ClashSharp.Service;
 
+/// <summary>Identity of the user-selected HTTP source in one already applied TUN configuration.</summary>
+internal readonly record struct TunProviderRefresh(string ProviderName, string ConfigurationIdentity)
+{
+    internal TunProviderSchedule? ScheduledFrom { get; init; }
+    internal DateTimeOffset ScheduledAt { get; init; }
+}
+
+/// <summary>Capability held only while refreshing an already observed active profile under the network transition gate.</summary>
+internal interface IObservedProfileRefresh : ICoreConfigurationRuntime
+{
+    /// <summary>Restricts a provider-only refresh to the exact configuration observed by the page.</summary>
+    TunProviderRefresh? ProviderRefresh => null;
+
+    /// <summary>Whether the new content originated from a remote subscription update.</summary>
+    bool ProtectDownloadedRoutes => false;
+
+    /// <summary>Rechecks the owner, authenticated controller and Windows proxy before keeping an identical runtime.</summary>
+    /// <remarks>The supplied reader is valid only within this call while the configuration gate is held.</remarks>
+    Task VerifyUnchangedAsync(Func<RuntimeConfigurationIntegrityObservation> readIntegrity, CancellationToken cancellationToken);
+}
+
 /// <summary>Applies and verifies one promoted mihomo runtime configuration generation.</summary>
 internal interface ICoreConfigurationRuntime
 {

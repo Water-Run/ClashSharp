@@ -2,13 +2,15 @@
 
 本文说明如何把 `main` 上已验证的提交发布为 GitHub Release。签名证书的生成、保管和构建机准备见[安装器构建说明](../../ClashSharp/Installer/README.md#没有公共-ca-证书时的发行方式)。
 
+**1.0.0 首发只分发独立安装器。** GitHub Release 提供完整 Windows x64 ZIP、校验文件和发布说明。保留 ZIP 内供 `Setup.exe` 安装的 MSIX 和依赖。不要附加商店预览包或提供商店下载入口。Microsoft Store 仅作[技术储备](../reviews/2026-12-27-store-distribution.md)，产品保留、上架与商店签名验收均不在首发范围内。
+
 关于页的更新检查只读取 GitHub 的“最新正式版”：草稿和预发布版本不会出现在用户端，标签必须是 `v` 加三段数字（如 `v1.0.0`）。
 
 ## 1. 发布前检查
 
 1. `main` 上待发布提交的[完整 CI](https://github.com/Water-Run/ClashSharp/actions/workflows/ci.yml) 通过，[CodeQL](https://github.com/Water-Run/ClashSharp/actions/workflows/codeql.yml) 和[定期安全审计](https://github.com/Water-Run/ClashSharp/actions/workflows/security-audit.yml) 没有未处理的结果。
 2. 单独扫描内置内核：`gh workflow run release-preflight.yml --ref main -f security_only=true`，等待运行通过。
-3. 对照[最新修复和待验项目](../reviews/2026-12-26-release-validation.md)、[上一轮签名验收](../reviews/2026-12-20-pre-release-validation.md)和[暂停检查点](../reviews/2026-12-10-pause-checkpoint-and-gaps.md)，用长期签名身份构建的包完成剩余真机验收，结果记入[执行账本](../reviews/1.0.0-execution-ledger.md)。
+3. 对照[独立版发布缺口](../reviews/2026-12-27-release-gaps.md)、[候选验收记录](../reviews/2026-12-27-release-gates.md)和[跨版本维护演练](../reviews/2026-12-27-installer-upgrade.md)，用长期签名身份构建的包完成剩余真机验收。重点复查内核和 TUN 的恢复、升级后的协议兼容、卸载清理及共享运行库。结果记入[执行账本](../reviews/1.0.0-execution-ledger.md)。
 
 ## 2. 定版
 

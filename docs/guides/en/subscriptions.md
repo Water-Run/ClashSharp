@@ -11,6 +11,8 @@ The subscription supplies profiles. The active profile defines your groups and r
 3. Select **Rule takeover** on **Master Control**.
 4. Select a node under **Proxies › Nodes**; a latency test can be run first.
 
+You can paste an `install-config` link from Clash, Clash Verge or Clash Nyanpasu into **Profiles** or **Links**. The first confirmation reveals the subscription address and any suggested name. Check the destination before confirming again. The download starts only after you confirm the expanded address.
+
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/en/links.night.webp"><img src="../../assets/screenshots/en/links.png" width="49%" alt="Subscription links"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/en/profiles.night.webp"><img src="../../assets/screenshots/en/profiles.png" width="49%" alt="Profiles"></picture>
 </p>
@@ -38,6 +40,8 @@ Rules decide which strategy group handles a connection, and the group decides wh
 | **Failover** | The first available node in the list is used. |
 | **Load balancing** | Connections are spread over several nodes. |
 
+In **Auto latency test** and **Failover** groups, select the pin next to the list to keep the current node. Select the crossed-out pin to resume automatic selection. The pinned name and the current route can differ if a node is unavailable.
+
 With the core running, the latency test requests `https://www.gstatic.com/generate_204` through each node and expects HTTP 204. With the core stopped, it measures the TCP connection to the node's server. Each probe has a three-second timeout. One timeout leaves the other results intact. Use the connection test on Master Control to check a particular site.
 
 ## Retry a failed download
@@ -64,13 +68,17 @@ Subscriptions are downloaded through the Windows system proxy first. If the syst
 
 Automatic updates and the update interval are set separately for each subscription. The interval can be 1 to 8760 hours. While the app is running, it checks every 15 minutes whether a subscription is due. After a failed update, it retries after 5 minutes and doubles the wait each time, up to 6 hours.
 
+On HTTP 429 or 503, a valid `Retry-After` can extend the wait to at most 24 hours. **Links** shows the earliest time for the next automatic check. You can still retry manually.
+
+Clash# keeps the running core and open connections when the resulting configuration is unchanged and the network checks pass. It keeps the previous version if a download is incomplete or the replacement would remove the default proxy route.
+
 A new profile is downloaded first and then validated. It replaces the old one only after everything passes, so a failure along the way does not affect the profile in use. Up to 20 versions are kept for each profile. Open the profile history on the Profiles page, compare the node and rule counts, and restore the one you need.
 
 If you do not have a subscription link, import a file, or drag a YAML file onto the Profiles page.
 
 For a local profile with `type: file`, select the main YAML file. You can select its referenced YAML proxy or rule files at the same time, or use **Choose referenced files** to add them one folder at a time. You can select up to 64 files in total. Clash# only reads files you select and saves the nodes and rules inside the profile. Remote subscriptions cannot read local provider files.
 
-With transparent proxy enabled, the app downloads and checks HTTP proxy lists each time you apply the profile. All lists together have a 4 MiB download limit and a 30-second deadline. Use YAML lists at public URLs. The service uses the checked snapshot until you apply the profile again. For encrypted lists, other formats or a specific download proxy, use system proxy mode.
+With transparent proxy enabled, the app downloads and checks HTTP proxy lists each time you apply the profile. All lists together have a 4 MiB download limit and a 30-second deadline. Use YAML lists at public URLs. On the Proxies page you can refresh one HTTP source. While TUN is active, Clash# checks for due sources every 15 minutes. Each source’s positive `interval` is in seconds. An omitted or zero interval disables independent refresh. If an update fails, the last working snapshot stays in use. For encrypted lists, other formats or a specific download proxy, use system proxy mode.
 
 ## Moving from another client
 

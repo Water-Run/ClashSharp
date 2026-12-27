@@ -239,6 +239,9 @@ public sealed class ProfilesViewModelTests
 
     private sealed class FakeProfileCatalogRuntime : IProfileCatalogRuntime
     {
+        public Task<bool> RefreshTunProvidersAsync(TunProviderRefresh request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<bool> ApplyProfileAsync(string profileId, CancellationToken cancellationToken) =>
             Task.FromResult(true);
 

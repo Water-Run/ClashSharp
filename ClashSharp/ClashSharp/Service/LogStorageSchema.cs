@@ -42,6 +42,11 @@ internal static class LogStorageSchema
         EnsureColumn(command, "ProfileTrafficStats", "ConnectionCount", "INTEGER NOT NULL DEFAULT 0");
         ExecuteNonQuery(command, "CREATE TABLE IF NOT EXISTS NodeTrafficStats (NodeName TEXT PRIMARY KEY, RegionCode TEXT NULL, UploadBytes INTEGER NOT NULL DEFAULT 0, DownloadBytes INTEGER NOT NULL DEFAULT 0, UpdatedAtUnixTime INTEGER NOT NULL);");
         EnsureScopedNodeHealth(command);
+        // A pre-upgrade result remains in history but cannot describe the currently observed runtime.
+        EnsureColumn(command, "NodeHealthStats", "ConfigurationIdentity", "TEXT NULL");
+        // NULL is an older or ambiguous source. An empty name denotes a static node.
+        EnsureColumn(command, "NodeHealthStats", "ProviderName", "TEXT NULL");
+        EnsureColumn(command, "NodeHealthStats", "ProviderUpdatedAtTicks", "INTEGER NULL");
         ExecuteNonQuery(command, "CREATE TABLE IF NOT EXISTS RuleHitStats (RuleName TEXT PRIMARY KEY, HitCount INTEGER NOT NULL DEFAULT 0, UpdatedAtUnixTime INTEGER NOT NULL);");
         ExecuteNonQuery(command, "CREATE TABLE IF NOT EXISTS ObservedRuleHits (ConfigurationIdentity TEXT NOT NULL, RuleKey TEXT NOT NULL, HitCount INTEGER NOT NULL, UpdatedAtUnixTime INTEGER NOT NULL, PRIMARY KEY (ConfigurationIdentity, RuleKey));");
         transaction.Commit();

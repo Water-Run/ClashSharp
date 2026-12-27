@@ -347,6 +347,9 @@ internal sealed class CatalogCoreFake(CatalogSourceStore sources) : IProfileCata
 
 internal sealed class CatalogRuntimeFake(CatalogSourceStore sources) : IProfileCatalogRuntime
 {
+    public Task<bool> RefreshTunProvidersAsync(TunProviderRefresh request, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
     public string? ObservedActiveProfileId { get; set; }
 
     public bool ApplyResult { get; set; } = true;

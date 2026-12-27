@@ -200,7 +200,7 @@ public sealed partial class LogStorageService
             throw new ArgumentException("Node name must not be whitespace.", nameof(nodeName));
         }
 
-        StoreHealthRows(_getHealthProfileId(), [(nodeName.Trim(), regionCode, latencyMilliseconds)], CancellationToken.None);
+        StoreHealthRows(_getHealthProfileId(), null, [new(nodeName.Trim(), regionCode, latencyMilliseconds)], CancellationToken.None);
     }
 
     void ILogStorage.StoreNodeHealth(string profileId, IReadOnlyList<ProxyNode> nodes, CancellationToken cancellationToken)
@@ -208,29 +208,45 @@ public sealed partial class LogStorageService
         using IDisposable operation = _operations.Enter();
         ArgumentException.ThrowIfNullOrWhiteSpace(profileId);
         if (nodes.Count == 0) { return; }
+        string? identity = nodes[0].ConfigurationIdentity;
+        if (nodes.Any(node => node.ConfigurationIdentity != identity))
+        {
+            throw new ArgumentException("Cannot store measurements from different configurations in one batch.", nameof(nodes));
+        }
 
         // The tray only knows the selected node's raw name. Publish that identity when it
         // is unique. For ambiguous members retain provider-specific results and clear
         // any old unqualified measurement instead of showing another provider's delay.
-        var rows = new List<(string Name, string Region, int? Delay)>(nodes.Count);
+        var rows = new List<NodeHealthRow>(nodes.Count);
+        HashSet<string> rawNames = nodes.Select(node => node.Name.Trim()).ToHashSet(StringComparer.Ordinal);
         foreach (var group in nodes.GroupBy(node => node.Name.Trim(), StringComparer.Ordinal))
         {
             ProxyNode first = group.First();
             if (group.Count() == 1)
             {
-                rows.Add((group.Key, first.Region.RegionCode, first.LatencyMilliseconds));
+                rows.Add(new(group.Key, first.Region.RegionCode, first.LatencyMilliseconds,
+                    first.ProviderName ?? string.Empty, first.ProviderUpdatedAt?.UtcTicks));
                 continue;
             }
-            rows.Add((group.Key, first.Region.RegionCode, null));
+            rows.Add(new(group.Key, first.Region.RegionCode, null));
             foreach (ProxyNode node in group.Where(node => node.ProviderName is not null))
             {
-                rows.Add(($"{node.ProviderName} / {group.Key}", node.Region.RegionCode, node.LatencyMilliseconds));
+                string qualified = $"{node.ProviderName} / {group.Key}";
+                if (!rawNames.Contains(qualified))
+                {
+                    // Qualified labels are for history only, never a match for a selected raw name.
+                    rows.Add(new(qualified, node.Region.RegionCode, node.LatencyMilliseconds));
+                }
             }
         }
-        StoreHealthRows(profileId, rows, cancellationToken);
+        StoreHealthRows(profileId, identity, rows, cancellationToken);
     }
 
-    private void StoreHealthRows(string profileId, IReadOnlyList<(string Name, string Region, int? Delay)> rows, CancellationToken cancellationToken)
+    private readonly record struct NodeHealthRow(
+        string Name, string Region, int? Delay, string? ProviderName = null, long? ProviderUpdatedAtTicks = null);
+
+    private void StoreHealthRows(string profileId, string? identity,
+        IReadOnlyList<NodeHealthRow> rows, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_syncLock)
@@ -241,22 +257,31 @@ public sealed partial class LogStorageService
             using SqliteCommand command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = """
-                INSERT INTO NodeHealthStats (ProfileId, NodeName, RegionCode, LatencyMilliseconds, UpdatedAtUnixTime)
-                VALUES ($profileId, $nodeName, $regionCode, $latency, $updatedAt)
+                INSERT INTO NodeHealthStats (ProfileId, NodeName, RegionCode, LatencyMilliseconds, UpdatedAtUnixTime, ConfigurationIdentity,
+                    ProviderName, ProviderUpdatedAtTicks)
+                VALUES ($profileId, $nodeName, $regionCode, $latency, $updatedAt, $identity, $providerName, $providerUpdatedAtTicks)
                 ON CONFLICT(ProfileId, NodeName) DO UPDATE SET
                     RegionCode = excluded.RegionCode,
                     LatencyMilliseconds = excluded.LatencyMilliseconds,
+                    ConfigurationIdentity = excluded.ConfigurationIdentity,
+                    ProviderName = excluded.ProviderName,
+                    ProviderUpdatedAtTicks = excluded.ProviderUpdatedAtTicks,
                     UpdatedAtUnixTime = excluded.UpdatedAtUnixTime;
                 """;
             command.Parameters.AddWithValue("$profileId", profileId);
+            command.Parameters.AddWithValue("$identity", (object?)identity ?? DBNull.Value);
             command.Parameters.AddWithValue("$updatedAt", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             SqliteParameter name = command.Parameters.Add("$nodeName", SqliteType.Text);
             SqliteParameter region = command.Parameters.Add("$regionCode", SqliteType.Text);
             SqliteParameter delay = command.Parameters.Add("$latency", SqliteType.Integer);
+            SqliteParameter provider = command.Parameters.Add("$providerName", SqliteType.Text);
+            SqliteParameter revision = command.Parameters.Add("$providerUpdatedAtTicks", SqliteType.Integer);
             foreach (var row in rows)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 name.Value = row.Name;
+                provider.Value = (object?)row.ProviderName ?? DBNull.Value;
+                revision.Value = (object?)row.ProviderUpdatedAtTicks ?? DBNull.Value;
                 region.Value = row.Region;
                 delay.Value = row.Delay.HasValue ? row.Delay.Value : DBNull.Value;
                 command.ExecuteNonQuery();
@@ -270,7 +295,12 @@ public sealed partial class LogStorageService
     /// <param name="nodeName">Proxy node name. Must not be null.</param>
     /// <returns>Latency in milliseconds, or null when no latency is stored.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="nodeName"/> is null.</exception>
-    public int? GetNodeLatencyMilliseconds(string nodeName)
+    public int? GetNodeLatencyMilliseconds(string nodeName) => ReadNodeLatency(nodeName, null, null)?.Milliseconds;
+
+    NodeLatencyObservation? ILogStorage.ReadNodeLatency(string nodeName, string? appliedProfileId, string? configurationIdentity) =>
+        ReadNodeLatency(nodeName, appliedProfileId, configurationIdentity);
+
+    private NodeLatencyObservation? ReadNodeLatency(string nodeName, string? appliedProfileId, string? configurationIdentity)
     {
         using IDisposable operation = _operations.Enter();
         ArgumentNullException.ThrowIfNull(nodeName);
@@ -285,15 +315,19 @@ public sealed partial class LogStorageService
             SqliteConnection connection = snapshot.Connection;
             using SqliteCommand command = connection.CreateCommand();
             command.CommandText = """
-                SELECT LatencyMilliseconds
+                SELECT LatencyMilliseconds, ProviderName, ProviderUpdatedAtTicks
                 FROM NodeHealthStats
                 WHERE ProfileId = $profileId AND NodeName = $nodeName
+                    AND ($identity IS NULL OR (ConfigurationIdentity = $identity AND ProviderName IS NOT NULL))
                 LIMIT 1;
                 """;
-            command.Parameters.AddWithValue("$profileId", _getHealthProfileId());
+            command.Parameters.AddWithValue("$profileId", appliedProfileId ?? _getHealthProfileId());
+            command.Parameters.AddWithValue("$identity", (object?)configurationIdentity ?? DBNull.Value);
             command.Parameters.AddWithValue("$nodeName", nodeName.Trim());
-            object? result = command.ExecuteScalar();
-            return result is null or DBNull ? null : Convert.ToInt32(result, CultureInfo.InvariantCulture);
+            using SqliteDataReader reader = command.ExecuteReader();
+            if (!reader.Read() || reader.IsDBNull(0)) { return null; }
+            return new NodeLatencyObservation(reader.GetInt32(0), reader.IsDBNull(1) ? null : reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetInt64(2));
         }
     }
 

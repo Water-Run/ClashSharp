@@ -215,6 +215,15 @@ public sealed partial class Proxies : Page
         await _groupSelections.SelectAsync(group, proxyName);
     }
 
+    private async void TogglePin_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_isLoaded || _dataChanges.IsInvalidated || sender is not Button { DataContext: MihomoProxyGroupDisplay row })
+        {
+            return;
+        }
+        await _groupSelections.TogglePinAsync(row);
+    }
+
     /// <summary>Keeps the update control focused while admitting only one page-owned update.</summary>
     private async void UpdateProvider_Click(object sender, RoutedEventArgs e)
     {

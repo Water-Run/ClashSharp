@@ -18,6 +18,9 @@ internal interface IProfileSubscriptionSchedulerCatalog
 {
     IReadOnlyList<ProfileSubscriptionLink> GetDueSubscriptionLinks(DateTimeOffset now);
 
+    Task<bool> RefreshDueTunProvidersAsync(DateTimeOffset now, IReadOnlyList<ProfileSubscriptionLink> attempted,
+        CancellationToken cancellationToken) => Task.FromResult(false);
+
     Task RetryPendingProfileCleanupAsync(CancellationToken cancellationToken);
 
     Task<ProfileImportResult?> ImportDueSubscriptionLinkAsync(
@@ -159,6 +162,21 @@ internal sealed class ProfileSubscriptionScheduler : IRuntimeParticipant
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            if (await _catalog.RefreshDueTunProvidersAsync(_timeProvider.GetUtcNow(), dueLinks, cancellationToken).ConfigureAwait(false))
+            {
+                _appendLog("Info", "Profiles", "Scheduled TUN provider refresh completed.", null);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (ProfileCatalogMutationCanceledException failure) when (!ExceptionGraphClassifier.IsProcessFatal(failure)) { return; }
+        catch (Exception failure) when (!ExceptionGraphClassifier.IsProcessFatal(failure))
+        {
+            _appendLog("Warning", "Profiles", "Scheduled TUN provider refresh failed.", failure.GetType().Name);
+        }
+
         RunAfterPass();
     }
 
@@ -181,10 +199,28 @@ internal sealed class ProfileSubscriptionScheduler : IRuntimeParticipant
 }
 
 /// <summary>Adapts the profile catalog to the automatic update scheduler.</summary>
-internal sealed class ProfileSubscriptionSchedulerCatalogAdapter(IProfileCatalog catalog, IUserOperationNotifications? notifications = null) :
+internal sealed class ProfileSubscriptionSchedulerCatalogAdapter(IProfileCatalog catalog, IUserOperationNotifications? notifications = null,
+    Func<DateTimeOffset, TunProviderRefresh?>? getDueProviders = null) :
     IProfileSubscriptionSchedulerCatalog
 {
     private readonly OperationNotificationRunner _notifications = new(notifications);
+    public Task<bool> RefreshDueTunProvidersAsync(DateTimeOffset now, IReadOnlyList<ProfileSubscriptionLink> attempted,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (getDueProviders?.Invoke(now) is not { ScheduledFrom: { } schedule } request)
+        {
+            return Task.FromResult(false);
+        }
+        // Subscription application already resolves all HTTP sources. Do not issue
+        // a second request in the same pass if that transaction was rejected.
+        foreach (var link in attempted)
+        {
+            if (schedule.ProfileId == "subscription-" + link.Id) { return Task.FromResult(false); }
+        }
+        return catalog.RefreshTunProvidersAsync(request, cancellationToken);
+    }
+
     public IReadOnlyList<ProfileSubscriptionLink> GetDueSubscriptionLinks(DateTimeOffset now)
     {
         return catalog.GetDueSubscriptionLinks(now);

@@ -340,6 +340,8 @@ public sealed partial class ProductionDataGenerationTests
 
     private sealed class Runtime : ProfileRuntime
     {
+        public Task<bool> RefreshTunProvidersAsync(ClashSharpUi::ClashSharp.Service.TunProviderRefresh request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
         public Task<bool> ApplyProfileAsync(string profileId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<ProfileRuntimeImport> ImportAndApplyProfileAsync(string profileId, string profileName, string configurationText, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> DeleteImportedProfileAsync(string profileId, CancellationToken cancellationToken) => throw new NotSupportedException();

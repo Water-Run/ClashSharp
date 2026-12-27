@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Threading;
@@ -18,23 +19,32 @@ internal static class TunProxyProviderSnapshot
 {
     private const int MaximumDownloadBytes = 4 * 1024 * 1024;
 
+    internal static bool IsHttpSource(YamlMappingNode profile, string providerName) =>
+        profile.Children.TryGetValue("proxy-providers", out YamlNode? node) && node is YamlMappingNode providers
+        && providers.Children.TryGetValue(providerName, out var source) && source is YamlMappingNode definition
+        && definition.Children.TryGetValue("type", out var type) && type is YamlScalarNode { Value: "http" };
+
     /// <remarks>Only the in-memory runtime candidate is edited. A later activation reads the original URLs again.</remarks>
-    internal static async Task PrepareAsync(YamlMappingNode profile, SubscriptionHttpTransport transport, CancellationToken cancellationToken)
+    internal static async Task PrepareAsync(YamlMappingNode profile, SubscriptionHttpTransport transport, CancellationToken cancellationToken,
+        Dictionary<string, TunProviderTiming>? timings = null, int retainedBytes = 0,
+        Action<string, DateTimeOffset>? defer = null, DateTimeOffset? scheduledAt = null)
     {
         if (!profile.Children.TryGetValue("proxy-providers", out YamlNode? node) || node is not YamlMappingNode providers) { return; }
 
         using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(30));
-        int remaining = MaximumDownloadBytes;
+        int remaining = MaximumDownloadBytes - retainedBytes;
+        if (remaining < 0) { throw new InvalidDataException("Provider snapshot exceeds the total byte budget."); }
         try
         {
             if (providers.Children.Count > ServiceProtocol.MihomoServiceIpcProtocol.MaximumControllerProviders)
             {
                 throw new MihomoServiceConfigurationTrustException("Too many proxy providers.");
             }
-            foreach (YamlMappingNode provider in providers.Children.Values.OfType<YamlMappingNode>())
+            foreach (var (keyNode, value) in providers.Children)
             {
                 deadline.Token.ThrowIfCancellationRequested();
+                if (value is not YamlMappingNode provider || keyNode is not YamlScalarNode { Value: { } name }) { continue; }
                 if (!provider.Children.TryGetValue("type", out YamlNode? type) || type is not YamlScalarNode { Value: "http" }) { continue; }
                 if (!provider.Children.TryGetValue("url", out YamlNode? url) || url is not YamlScalarNode { Value: { } address }
                     || address.Length > 4096 || !Uri.TryCreate(address, UriKind.Absolute, out Uri? uri)
@@ -56,11 +66,17 @@ internal static class TunProxyProviderSnapshot
                 if (limit == 0) { throw new InvalidDataException("Proxy provider data is too large."); }
 
                 using HttpResponseMessage response = await transport.SendProviderAsync(uri, ReadHeaders(provider), deadline.Token).ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
-                if (response.Content.Headers.ContentEncoding.Any(value => !value.Equals("identity", StringComparison.OrdinalIgnoreCase)))
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+                if (scheduledAt is { } tick && tick > now) { now = tick; }
+                if (defer is not null && response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
                 {
-                    throw new InvalidDataException("Unsupported proxy provider encoding.");
+                    var retry = response.Headers.RetryAfter;
+                    if ((retry?.Delta ?? retry?.Date - now) is { } wait && wait > TimeSpan.Zero)
+                    {
+                        defer(name, now + (wait > TimeSpan.FromDays(1) ? TimeSpan.FromDays(1) : wait));
+                    }
                 }
+                SubscriptionHttpTransport.RequireCompleteDocument(response);
                 await response.Content.LoadIntoBufferAsync(limit, deadline.Token).ConfigureAwait(false);
                 byte[] bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token).ConfigureAwait(false);
                 if (bytes.Length > limit) { throw new InvalidDataException("Proxy provider data is too large."); }
@@ -68,9 +84,8 @@ internal static class TunProxyProviderSnapshot
                 string document = new UTF8Encoding(false, true).GetString(bytes).TrimStart('\uFEFF');
                 YamlSequenceNode payload = MihomoServiceConfigurationTrustValidator.ReadProxyPayload(document);
                 deadline.Token.ThrowIfCancellationRequested();
-                foreach (string key in new[] { "url", "path", "header", "interval", "size-limit" }) { provider.Children.Remove(key); }
-                provider.Children["type"] = new YamlScalarNode("inline");
-                provider.Children["payload"] = payload;
+                timings?.Add(name, TunProviderTiming.From(provider, bytes.Length, now));
+                UseInlinePayload(provider, payload);
             }
         }
         catch (MihomoServiceConfigurationTrustException)
@@ -84,6 +99,13 @@ internal static class TunProxyProviderSnapshot
             throw new StableRuntimeDiagnosticException(RuntimeFailureDiagnostics.ProviderUpdateFailed,
                 "The proxy provider snapshot could not be prepared.");
         }
+    }
+
+    internal static void UseInlinePayload(YamlMappingNode provider, YamlSequenceNode payload)
+    {
+        foreach (string key in new[] { "url", "path", "header", "interval", "size-limit" }) { provider.Children.Remove(key); }
+        provider.Children["type"] = new YamlScalarNode("inline");
+        provider.Children["payload"] = payload;
     }
 
     private static Dictionary<string, string[]> ReadHeaders(YamlMappingNode provider)

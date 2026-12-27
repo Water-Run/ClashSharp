@@ -33,6 +33,7 @@ internal sealed partial class MasterControlViewModel
     private string UpdateStatus => _checkingUpdate ? _localization.GetString("About.Update.Checking")
         : _updateResult?.Availability switch
         {
+            ApplicationUpdateAvailability.StoreManaged => _localization.GetString(AboutViewModel.StoreStatusKey),
             ApplicationUpdateAvailability.Current => _localization.GetString("About.Update.Current"),
             ApplicationUpdateAvailability.UpdateAvailable => string.Format(CultureInfo.CurrentCulture,
                 _localization.GetString("About.Update.Available.Format"), _updateResult.LatestVersion),
@@ -40,7 +41,8 @@ internal sealed partial class MasterControlViewModel
             _ => _localization.GetString("Master.Diagnostics.NotTested"),
         };
 
-    public string UpdateDetails => $"{UpdateStatus}\n{_updateCheckedAt?.ToLocalTime():G}\nGitHub Releases · Water-Run/ClashSharp";
+    public string UpdateDetails => Distribution.AppDistribution.IsStore || _updateResult?.Availability == ApplicationUpdateAvailability.StoreManaged
+        ? UpdateStatus : $"{UpdateStatus}\n{_updateCheckedAt?.ToLocalTime():G}\nGitHub Releases · Water-Run/ClashSharp";
 
     /// <summary>Checks release availability and records the time of this explicit check.</summary>
     public async Task CheckUpdatesAsync(CancellationToken cancellationToken)
@@ -68,6 +70,7 @@ internal sealed partial class MasterControlViewModel
             _checkingUpdate = false;
             RefreshTileValues();
         }
+        if (_updateResult?.Availability == ApplicationUpdateAvailability.StoreManaged) { return; }
         if (_updateResult?.Availability == ApplicationUpdateAvailability.UpdateAvailable)
         {
             _notifications?.ReportAvailability("Nav.About", "Notification.Update.Available", false);

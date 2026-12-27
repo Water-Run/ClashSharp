@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using ClashSharp.Model;
@@ -167,7 +168,7 @@ public sealed partial class MihomoControllerClient
     private static DateTimeOffset? ParseUpdatedAt(JsonElement element)
     {
         string value = GetString(element, "updatedAt");
-        return DateTimeOffset.TryParse(value, out DateTimeOffset parsed) ? parsed : null;
+        return DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset parsed) ? parsed : null;
     }
 
     /// <summary>Returns the first non-empty value.</summary>

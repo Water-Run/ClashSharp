@@ -48,7 +48,7 @@ internal sealed class SettingsNetworkRepairPresenter(SettingsViewModel viewModel
         StackPanel panel = new()
         {
             Spacing = 8,
-            MinWidth = 360,
+            MinWidth = Math.Max(1, Math.Min(360, DialogViewport.GetAvailableSize(root).Width - 100)),
             MaxWidth = 640,
         };
 
@@ -120,11 +120,15 @@ internal sealed class SettingsNetworkRepairPresenter(SettingsViewModel viewModel
         {
             ColumnSpacing = 8,
         };
-        for (int index = 0; index < 3; index++) { buttonPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); }
+        bool canRepair = !Distribution.AppDistribution.IsStore;
+        for (int index = 0; index < (canRepair ? 3 : 1); index++) { buttonPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); }
         Grid.SetRow(buttonPanel, 1);
         AddDiagnosticButton(buttonPanel, 0, "\uE9D9", () => viewModel.DiagnoseText, $"{targetTag}:Diagnose", diagnostics, refreshText, cancellationToken);
-        AddDiagnosticButton(buttonPanel, 1, "\uE73E", () => viewModel.ApplyText, $"{targetTag}:Apply", diagnostics, refreshText, cancellationToken);
-        AddDiagnosticButton(buttonPanel, 2, "\uE72C", () => viewModel.ResetText, $"{targetTag}:Reset", diagnostics, refreshText, cancellationToken);
+        if (canRepair)
+        {
+            AddDiagnosticButton(buttonPanel, 1, "\uE73E", () => viewModel.ApplyText, $"{targetTag}:Apply", diagnostics, refreshText, cancellationToken);
+            AddDiagnosticButton(buttonPanel, 2, "\uE72C", () => viewModel.ResetText, $"{targetTag}:Reset", diagnostics, refreshText, cancellationToken);
+        }
         row.Children.Add(buttonPanel);
 
         panel.Children.Add(row);

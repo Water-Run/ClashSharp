@@ -47,6 +47,11 @@ public sealed class InstallerShellViewModelSequenceTests
             {
                 bool canExecute = viewModel.PrimaryActionCommand.CanExecute(null);
                 Task click = viewModel.PrimaryActionCommand.ExecuteAsync();
+                if (viewModel.IsStandaloneRemovalVisible)
+                {
+                    Assert.Equal(operationsBefore, runtime.Operations.Count);
+                    click = viewModel.ConfirmStandaloneRemovalCommand.ExecuteAsync();
+                }
                 Assert.Equal(canExecute && !wasBusy ? operationsBefore + 1 : operationsBefore, runtime.Operations.Count);
                 if (canExecute && !wasBusy)
                 {
@@ -59,6 +64,11 @@ public sealed class InstallerShellViewModelSequenceTests
             {
                 bool canExecute = viewModel.SecondaryActionCommand.CanExecute(null);
                 Task click = viewModel.SecondaryActionCommand.ExecuteAsync();
+                if (viewModel.IsStandaloneRemovalVisible)
+                {
+                    Assert.Equal(operationsBefore, runtime.Operations.Count);
+                    click = viewModel.ConfirmStandaloneRemovalCommand.ExecuteAsync();
+                }
                 Assert.Equal(canExecute && !wasBusy ? operationsBefore + 1 : operationsBefore, runtime.Operations.Count);
                 if (canExecute && !wasBusy)
                 {

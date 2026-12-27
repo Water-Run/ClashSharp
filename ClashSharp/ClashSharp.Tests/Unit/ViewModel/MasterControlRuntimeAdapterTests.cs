@@ -434,6 +434,9 @@ public sealed partial class MasterControlRuntimeAdapterTests
 
     private sealed class UnusedProfileCatalogRuntime : IProfileCatalogRuntime
     {
+        public Task<bool> RefreshTunProvidersAsync(ClashSharpUi::ClashSharp.Service.TunProviderRefresh request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<bool> ApplyProfileAsync(string profileId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 

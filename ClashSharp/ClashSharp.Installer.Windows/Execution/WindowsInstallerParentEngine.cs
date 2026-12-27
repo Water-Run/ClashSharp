@@ -154,7 +154,9 @@ public sealed class WindowsInstallerParentEngine : IInstallerRuntimeBackend, IIn
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (WindowsInstallerCurrentUser.GetSid() != _targetSid) { throw new InstallerProtocolException("installer.launch.target_user_mismatch"); }
-            InstallerInstalledPackage? installed = WindowsPackageRegistrationInspector.Inspect(new WindowsPackageManagerFacade(), _targetSid, _manifest);
+            var packages = new WindowsPackageManagerFacade();
+            WindowsStoreRegistrationInspector.RequireStandalone(packages, _targetSid, cancellationToken);
+            InstallerInstalledPackage? installed = WindowsPackageRegistrationInspector.Inspect(packages, _targetSid, _manifest);
             if (installed is not { IsHealthy: true } || installed.Version != _manifest.ExpectedPackageVersion)
             {
                 throw new InstallerProtocolException("installer.launch.installed_release_unconfirmed");
@@ -189,6 +191,15 @@ public sealed class WindowsInstallerParentEngine : IInstallerRuntimeBackend, IIn
             request.Validate();
             using IDisposable applicationLease = _applicationLock.Acquire(_targetSid, cancellationToken)
                 ?? throw new InstallerProtocolException("installer.application_lock.lease_missing");
+            if (_preferences is not null)
+            {
+                InstallerRuntimeInspection inspection = await _inspector.InspectAsync(request, cancellationToken).ConfigureAwait(false);
+                ValidateInspection(inspection);
+                if (inspection.Environment.DistributionBlock(request.Operation) is { } channel)
+                {
+                    return new(InstallerExecutionOutcome.Blocked, channel, null, false);
+                }
+            }
             await using IWindowsInstallerExecutionSession session = await _sessionFactory.CreateAsync(cancellationToken).ConfigureAwait(false)
                 ?? throw new InstallerProtocolException("installer.runtime.execution_session_missing");
             if (session is not IWindowsInstallerOriginalRestorationSession recovery)
@@ -223,9 +234,18 @@ public sealed class WindowsInstallerParentEngine : IInstallerRuntimeBackend, IIn
                     _manifest.ExpectedPackageVersion, _manifest.InstallerPayloadSha256);
                 InstallerRuntimeInspection inspection = await _inspector.InspectAsync(request, cancellationToken).ConfigureAwait(false);
                 ValidateInspection(inspection);
+                if (inspection.Environment.DistributionBlock(request.Operation,
+                    inspection.DurableTransaction?.Journal.Operation == InstallerOperation.Uninstall) is { } channel)
+                {
+                    return new(InstallerExecutionOutcome.Blocked, channel, null, false);
+                }
                 if (inspection.Environment.IsApplicationRunning)
                 {
                     return new(InstallerExecutionOutcome.Blocked, "installer.application_running", null, false);
+                }
+                if (inspection.Environment.Store is not null)
+                {
+                    return new(InstallerExecutionOutcome.Blocked, "installer.package.channels_conflict", null, false);
                 }
                 if (await PrepareNetworkRemovalAsync(inspection, cancellationToken).ConfigureAwait(false) is { } blocked) { return blocked; }
             }
@@ -295,6 +315,11 @@ public sealed class WindowsInstallerParentEngine : IInstallerRuntimeBackend, IIn
                 var request = new InstallerRequest(operation, _targetSid, false, _manifest.ExpectedPackageVersion, _manifest.InstallerPayloadSha256);
                 InstallerRuntimeInspection inspection = await _inspector.InspectAsync(request, cancellationToken).ConfigureAwait(false);
                 ValidateInspection(inspection);
+                if (inspection.Environment.DistributionBlock(request.Operation,
+                    inspection.DurableTransaction?.Journal.Operation == InstallerOperation.Uninstall) is { } channel)
+                {
+                    return new(InstallerExecutionOutcome.Blocked, channel, null, false);
+                }
                 if (inspection.Environment.IsApplicationRunning)
                 {
                     return new(InstallerExecutionOutcome.Blocked, "installer.application_running", null, false);
@@ -344,8 +369,12 @@ public sealed class WindowsInstallerParentEngine : IInstallerRuntimeBackend, IIn
             ValidateInspection(inspection);
             if (_preferences is not null)
             {
-                _usesServiceProfile = _preferences.UsesService;
-                inspection = inspection with { PendingUserPreferences = inspection.DurableTransaction is null && _preferences.HasPending };
+                _usesServiceProfile = inspection.Environment.Store is null && _preferences.UsesService;
+                inspection = inspection with
+                {
+                    PendingUserPreferences = inspection.Environment.Store is null
+                        && inspection.DurableTransaction is null && _preferences.HasPending,
+                };
             }
             return inspection;
         }
@@ -427,6 +456,11 @@ public sealed class WindowsInstallerParentEngine : IInstallerRuntimeBackend, IIn
             {
                 InstallerRuntimeInspection inspection = await _inspector.InspectAsync(request, cancellationToken).ConfigureAwait(false);
                 ValidateInspection(inspection);
+                if (inspection.Environment.DistributionBlock(request.Operation,
+                    inspection.DurableTransaction?.Journal.Operation == InstallerOperation.Uninstall) is { } channel)
+                {
+                    return new(InstallerExecutionOutcome.Blocked, channel, null, false);
+                }
                 if (inspection.Environment.IsApplicationRunning)
                 {
                     return new(InstallerExecutionOutcome.Blocked, "installer.application_running", null, false);
@@ -511,6 +545,10 @@ public sealed class WindowsInstallerParentEngine : IInstallerRuntimeBackend, IIn
                 _manifest.ExpectedPackageVersion, _manifest.InstallerPayloadSha256);
             InstallerRuntimeInspection inspection = await _inspector.InspectAsync(request, cancellationToken).ConfigureAwait(false);
             ValidateInspection(inspection);
+            if (inspection.Environment.DistributionBlock(request.Operation) is { } channel)
+            {
+                return new(InstallerExecutionOutcome.Blocked, channel, null, false);
+            }
             if (inspection.DurableTransaction is not null || inspection.Environment.IsApplicationRunning
                 || inspection.Environment.InstalledPackageVersion != _manifest.ExpectedPackageVersion)
             {
@@ -762,6 +800,10 @@ internal sealed class WindowsInstallerExecutionSessionFactory
             _manifest.ExpectedPackageVersion, _manifest.InstallerPayloadSha256);
         var environment = new WindowsInstallerEnvironment(_manifest);
         InstallerEnvironmentSnapshot inspection = await environment.InspectAsync(request, cancellationToken).ConfigureAwait(false);
+        if (inspection.Store is not null)
+        {
+            return new(InstallerExecutionOutcome.Blocked, "installer.package.store_managed", null, false);
+        }
         if (inspection.IsApplicationRunning)
         {
             return new(InstallerExecutionOutcome.Blocked, "installer.application_running", null, false);
@@ -786,7 +828,8 @@ internal sealed class WindowsInstallerExecutionSessionFactory
             _manifest.ExpectedPackageVersion, _manifest.InstallerPayloadSha256);
         InstallerEnvironmentSnapshot environment = await new WindowsInstallerEnvironment(_manifest)
             .InspectAsync(request, cancellationToken).ConfigureAwait(false);
-        string? blocked = !environment.IsSupported ? environment.BlockingDiagnosticCode ?? "installer.platform.unsupported"
+        string? blocked = environment.Store is not null ? "installer.package.store_managed"
+            : !environment.IsSupported ? environment.BlockingDiagnosticCode ?? "installer.platform.unsupported"
             : environment.IsApplicationRunning ? "installer.application_running"
             : environment.InstalledPackageVersion is { } installed
                 && InstallerProtocolValidation.ParsePackageVersion(installed) > InstallerProtocolValidation.ParsePackageVersion(_manifest.ExpectedPackageVersion)

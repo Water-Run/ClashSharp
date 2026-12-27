@@ -129,6 +129,8 @@ public sealed class WindowsMaintenanceOriginalContentsReaderTests
         IWindowsPackageFootprintReader, IWindowsMaintenancePayloadStateReader, IWindowsMaintenancePackageStateReader,
         IWindowsMachineAssociationStore, IWindowsMaintenanceTrustStateReader
     {
+        public IReadOnlyList<ClashSharp.Distribution.StoreProduct> StoreIdentities { get; init; } = [];
+
         private readonly WindowsMachineDeploymentPlan _plan;
         internal State(WindowsMachineDeploymentPlan plan)
         {

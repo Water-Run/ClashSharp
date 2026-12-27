@@ -64,6 +64,9 @@ public sealed record InstallerRuntimeReadiness(
     IReadOnlyList<InstallerOperation> AllowedOperations,
     IReadOnlyList<InstallerCapabilityStatus> Capabilities)
 {
+    /// <summary>Gets separately managed Store registration facts, if present.</summary>
+    public InstallerStoreRegistration? Store { get; init; }
+
     /// <summary>Whether the verified maintenance action installs a newer package version.</summary>
     public bool IsUpgrade { get; init; }
 

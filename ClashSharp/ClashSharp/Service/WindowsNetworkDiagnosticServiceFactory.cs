@@ -36,7 +36,9 @@ internal static class WindowsNetworkDiagnosticServiceFactory
             new WindowsDiagnosticProcessRunner(),
             new WindowsDiagnosticMutationJournalFileStore(
                 Path.Combine(AppDataPathService.ResolveLocalDataDirectory(), InstallationSetupProtocol.NetworkJournalFileName)),
-            LocalizationService.Instance.GetString, admission);
+            LocalizationService.Instance.GetString, admission,
+            // Windows uninstalls the Store package without invoking our rollback coordinator.
+            allowPersistentRepairs: !Distribution.AppDistribution.IsStore);
     }
 }
 

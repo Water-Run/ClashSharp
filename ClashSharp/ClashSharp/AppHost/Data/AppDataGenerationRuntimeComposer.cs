@@ -90,7 +90,8 @@ internal sealed class AppDataGenerationRuntimeComposer(
         SubscriptionReminderMonitor reminders = new(() => ReadActiveSubscription(repositories), new LocalSubscriptionReminderStore(),
             notifications.Show, getString, new DisplayFormatter(() => ReadDisplayFormatting(repositories.Session)), time);
         ProfileSubscriptionScheduler subscriptions = repositories.OwnProducer(new ProfileSubscriptionScheduler(
-            new ProfileSubscriptionSchedulerCatalogAdapter(repositories.Profiles, notifications), time, repositories.Logs.AppendLog, producerClock,
+            new ProfileSubscriptionSchedulerCatalogAdapter(repositories.Profiles, notifications, repositories.Configuration.GetDueTunProviderRefresh),
+            time, repositories.Logs.AppendLog, producerClock,
             waitForExecution: publication.WaitAsync, afterPass: reminders.Evaluate));
         repositories.AttachRuntime(new(repositories, admission, generations, sampling, scopedTakeover, triggers, definitions,
             new TriggerActionReconciler(repositories.Triggers, executor, admission), executions, context, network, observer, subscriptions,

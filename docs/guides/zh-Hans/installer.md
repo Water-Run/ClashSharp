@@ -4,6 +4,8 @@
 
 **系统要求**：Windows 11 x64，或带桌面体验的 Windows Server 2025。
 
+Clash# 1.0.0 仅通过独立安装器分发。它支持系统代理，也可按需安装透明代理（TUN）服务。请保留完整的解压目录，日后用 `Setup.exe` 更新、修复或卸载。
+
 正式发布后，可从 [GitHub Releases](https://github.com/Water-Run/ClashSharp/releases) 下载 Windows x64 安装包。每个版本的 ZIP、`SHA256SUMS.txt` 和发布说明放在一起。
 
 ## 运行前核对来源
@@ -78,12 +80,16 @@
 
 下图先切换一次证书清理选项，再恢复默认值并卸载。安装器只清理自己安装且已无其他用途的证书。
 
+当前版本会在卸载前提示导出数据。选择“暂不卸载”可返回，确认后才开始移除。下面的录屏早于这一步。
+
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hans/remove.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hans/remove.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hans/remove.night.webp"><img src="../../assets/guide/zh-Hans/remove.day.webp" width="100%" alt="先关闭再重新打开证书清理开关，按默认选项卸载"></picture>
 </p>
 
 > [!WARNING]
-> 卸载应通过 `Setup.exe` 进行。仅在 Windows 的“设置 › 应用”中移除时，Mihomo 服务等机器级资源不会同步清理。
+> 独立版请通过 `Setup.exe` 卸载。只从 Windows 的“设置 › 应用”移除应用包，可能会留下 Mihomo 服务等系统组件。
+
+若 Windows 中断了安装或更新，请等系统完成正在处理的应用操作，再从原完整目录打开同一份 `Setup.exe`，按提示继续。若再次失败，请保留诊断代码。不要手动删除共享运行库或安装记录。
 
 了解更多有关核对下载来源与证书指纹的内容，参阅 [安全说明](../../../SECURITY.md#verifying-a-download)。
 

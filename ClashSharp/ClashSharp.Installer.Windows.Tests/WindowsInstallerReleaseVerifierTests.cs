@@ -25,8 +25,10 @@ public sealed class WindowsInstallerReleaseVerifierTests
         await lease.ReverifyAsync(request, CancellationToken.None);
     }
 
-    [Fact]
-    public async Task InstallFailsClosedWhenPayloadRootIsMissing()
+    [Theory]
+    [InlineData(InstallerOperation.Install)]
+    [InlineData(InstallerOperation.Repair)]
+    public async Task MissingPayloadRootReportsIncompleteExtractionBeforeMutation(InstallerOperation operation)
     {
         WindowsPayloadFixture.AssertWindows11X64();
         using var fixture = new WindowsPayloadFixture(createPayload: false);
@@ -35,9 +37,9 @@ public sealed class WindowsInstallerReleaseVerifierTests
             fixture.ExecutablePath);
 
         InstallerProtocolException exception = await Assert.ThrowsAsync<InstallerProtocolException>(
-            () => verifier.VerifyAsync(fixture.Request(), CancellationToken.None));
+            () => verifier.VerifyAsync(fixture.Request(operation), CancellationToken.None));
 
-        Assert.Equal("installer.release.payload_lock_failed", exception.DiagnosticCode);
+        Assert.Equal("installer.release.payload_file_set_invalid", exception.DiagnosticCode);
     }
 
     [Fact]

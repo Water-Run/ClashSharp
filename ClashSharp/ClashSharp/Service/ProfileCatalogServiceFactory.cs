@@ -74,6 +74,9 @@ internal sealed class ProfileCatalogRuntimeAdapter(
         (await takeover.ObserveNetworkSettingsAsync(configuration.ObserveRuntimeConfigurationIntegrity,
             proxy.ObserveOwnership, cancellationToken).ConfigureAwait(false)).ProfileId;
 
+    public Task<bool> RefreshTunProvidersAsync(TunProviderRefresh request, CancellationToken cancellationToken) =>
+        takeover.RefreshTunProvidersAsync(configuration, request, proxy.ObserveOwnership, cancellationToken);
+
     public async Task<bool> ApplyProfileAsync(string profileId, CancellationToken cancellationToken)
     {
         RuntimeConfigurationTransactionResult result = await takeover.ApplyProfileConfigurationAsync(
@@ -109,9 +112,10 @@ internal sealed class ProfileCatalogRuntimeAdapter(
 
     public Task<ProfileCatalogRuntimeImportResult> ImportProfileContentAsync(string profileId, string profileName,
         string content, bool expectedActive, Func<bool>? mayEditActive,
-        Func<CancellationToken, Task<ProfileImportResult>> importInactive, CancellationToken cancellationToken) =>
+        Func<CancellationToken, Task<ProfileImportResult>> importInactive, CancellationToken cancellationToken,
+        bool protectDownloadedRoutes = false) =>
         takeover.ImportObservedProfileContentAsync(configuration, profileId, profileName, content,
-            mayEditActive, proxy.ObserveOwnership, cancellationToken);
+            mayEditActive, proxy.ObserveOwnership, cancellationToken, protectDownloadedRoutes);
 }
 
 internal sealed class ProfileCatalogSettingsAdapter(AppSettingsService settings) :

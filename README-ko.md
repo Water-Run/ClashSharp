@@ -20,7 +20,7 @@
 </div>
 
 > [!IMPORTANT]
-> Clash# 1.0.0은 출시 전 검증 단계에 있으며 아직 정식 버전이 없다. CI 산출물은 테스트용이다. 패키지 다운로드와 확인 절차는 [설치](./docs/guides/ko/installer.md)에서 설명한다.
+> Clash# 1.0.0은 아직 정식 출시 전이다. 첫 정식 버전은 [GitHub Releases](https://github.com/Water-Run/ClashSharp/releases)에서 독립 실행형 설치 프로그램으로만 배포한다. CI 빌드는 테스트용이다. 다운로드와 검증 방법은 [설치 안내서](./docs/guides/ko/installer.md)를 참조한다.
 
 Clash#는 Windows용 프록시 클라이언트이며, [Mihomo](https://github.com/MetaCubeX/mihomo)로 프록시 트래픽을 처리한다.
 

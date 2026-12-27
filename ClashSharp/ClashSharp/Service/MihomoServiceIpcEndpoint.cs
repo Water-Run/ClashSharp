@@ -15,6 +15,7 @@ internal sealed record MihomoServiceIpcEndpoint(
     string PipeName,
     string? ProvisioningFailureCode = null)
 {
+    internal const string StoreEditionCode = "service.provisioning.store_edition";
     internal const string AssociationInvalidCode = "service.provisioning.association_invalid";
     internal const string AssociationMissingCode = "service.provisioning.association_missing";
     internal const string OwnerMismatchCode = "service.provisioning.owner_mismatch";
@@ -29,6 +30,11 @@ internal sealed record MihomoServiceIpcEndpoint(
     /// <summary>Loads the Installer-owned machine association for the current Windows user.</summary>
     internal static MihomoServiceIpcEndpoint LoadForCurrentUser()
     {
+        if (Distribution.AppDistribution.IsStore)
+        {
+            return Unprovisioned(StoreEditionCode);
+        }
+
         try
         {
             string commonApplicationData = Environment.GetFolderPath(

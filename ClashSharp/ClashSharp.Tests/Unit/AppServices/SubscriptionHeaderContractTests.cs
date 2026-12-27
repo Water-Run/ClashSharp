@@ -424,6 +424,9 @@ public sealed class SubscriptionHeaderContractTests
 
     [Theory]
     [InlineData("Subscription-Userinfo", "upload=10; download=20; total=1000; expire=1893456000", 10L, 20L, 1000L, 1893456000L)]
+    [InlineData("X-Amz-Meta-Subscription-Userinfo", "upload=20; total=1000", 20L, null, 1000L, null)]
+    [InlineData("x-oss-meta-SUBSCRIPTION-userinfo", "download=5; expire=0", null, 5L, null, 0L)]
+    [InlineData("NonSubscription-Userinfo", "upload=99", null, null, null, null)]
     [InlineData("Subscription-Userinfo", "upload=-5; download=oops; total=1e30; expire=999999999999999", null, null, null, null)]
     [InlineData("Subscription-Userinfo", "total=5", null, null, 5L, null)]
     public async Task UsageHeaderIsCommittedWithTheImportAndMalformedFieldsStayUnknown(
@@ -445,6 +448,25 @@ public sealed class SubscriptionHeaderContractTests
         {
             Assert.Equal(new SubscriptionUsage(upload, download, total, expire), usage);
         }
+    }
+
+    [Fact]
+    public async Task ACheckAndImportPreferTheCanonicalUsageHeaderAndRejectAmbiguousAliases()
+    {
+        await using CatalogHarness harness = new();
+        await using LoopbackHttpServer server = new((c, _) => Reply.TextAsync(c, 200, "rules: []\n",
+            headers: [("X-Amz-Meta-Subscription-Userinfo", "upload=5; total=6")]));
+        var link = await harness.Service.AddSubscriptionLinkAsync("P", server.Url(), default);
+        await harness.Service.CheckSubscriptionLinkAsync(link, default);
+        Assert.Equal(new SubscriptionUsage(5, null, 6, null), Assert.Single(harness.Service.GetSubscriptionLinks()).Usage);
+        server.Handler = (c, _) => Reply.TextAsync(c, 200, "rules: []\n",
+            headers: [("X-Amz-Meta-Subscription-Userinfo", "upload=5"), ("Subscription-Userinfo", "total=80")]);
+        await harness.Service.ImportSubscriptionLinkAsync(link, default);
+        Assert.Equal(new SubscriptionUsage(null, null, 80, null), Assert.Single(harness.Service.GetSubscriptionLinks()).Usage);
+        server.Handler = (c, _) => Reply.TextAsync(c, 200, "rules: []\n",
+            headers: [("X-Amz-Meta-Subscription-Userinfo", "upload=8"), ("X-Subscription-Userinfo", "total=40")]);
+        await harness.Service.ImportSubscriptionLinkAsync(link, default);
+        Assert.Null(Assert.Single(harness.Service.GetSubscriptionLinks()).Usage);
     }
 
     [Theory]

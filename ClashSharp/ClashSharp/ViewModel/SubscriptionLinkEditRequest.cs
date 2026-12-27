@@ -6,4 +6,7 @@ internal readonly record struct SubscriptionLinkEditRequest(
     string Name,
     string Uri,
     bool IsEnabled,
-    int UpdateIntervalHours);
+    int UpdateIntervalHours)
+{
+    public override string ToString() => nameof(SubscriptionLinkEditRequest);
+}

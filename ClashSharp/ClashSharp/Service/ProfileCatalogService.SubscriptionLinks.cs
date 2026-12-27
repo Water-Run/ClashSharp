@@ -137,7 +137,8 @@ public sealed partial class ProfileCatalogService
                 schedule.LastSuccessfulUpdateAt = null;
                 schedule.LastAttemptAt = null;
             }
-            else if (isEnabled)
+            // A rename or interval edit must not defeat a pending server or local retry delay.
+            else if (isEnabled && schedule.ConsecutiveFailures == 0)
             {
                 schedule.NextAttemptAt = schedule.LastSuccessfulUpdateAt is { } lastSuccessful
                     ? lastSuccessful.AddHours(updateIntervalHours)

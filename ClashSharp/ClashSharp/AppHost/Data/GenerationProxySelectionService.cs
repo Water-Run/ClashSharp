@@ -12,6 +12,8 @@ internal sealed class GenerationProxySelectionService(
 {
     public Task SelectAsync(string groupName, string proxyName, CancellationToken cancellationToken) =>
         ExecuteAsync((service, token) => service.SelectAsync(groupName, proxyName, token), cancellationToken);
+    public Task ClearFixedAsync(string groupName, CancellationToken cancellationToken) =>
+        ExecuteAsync((service, token) => service.ClearFixedAsync(groupName, token), cancellationToken);
     public Task RestoreAsync(RuntimeConfigurationActivationPlan plan, CancellationToken cancellationToken) =>
         ExecuteAsync((service, token) => service.RestoreAsync(plan, token), cancellationToken);
 

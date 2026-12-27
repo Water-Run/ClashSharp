@@ -18,6 +18,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <ScrollViewer Background="Transparent" Padding="{StaticResource ClashPagePadding}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch">
             <StackPanel Spacing="24">
@@ -58,17 +59,33 @@
                                             <ColumnDefinition Width="2*" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{Binding NameDisplay}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding NameDisplay}" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                        <TextBlock Grid.Column="1" Text="{Binding TypeDisplay}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding TypeDisplay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                                        <ComboBox
-                                            Grid.Column="2"
-                                            MinWidth="0"
-                                            AutomationProperties.Name="{Binding NameDisplay}"
-                                            ToolTipService.ToolTip="{Binding CurrentSelectionDisplay}"
-                                            HorizontalAlignment="Stretch"
-                                            ItemsSource="{Binding Candidates}"
-                                            IsEnabled="{Binding CanSelect}"
-                                            SelectedItem="{Binding CurrentSelection, Mode=OneWay}"
-                                            SelectionChanged="ProxyGroupSelectionChanged" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                            <TextBlock Text="{Binding TypeDisplay}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding TypeDisplay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock Text="{Binding PinStatusText}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding PinStatusText}"
+                                                       Visibility="{Binding IsPinned, Converter={StaticResource BooleanToVisibilityConverter}}" Style="{ThemeResource CaptionTextBlockStyle}" />
+                                        </StackPanel>
+                                        <Grid Grid.Column="2" VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox MinWidth="0"
+                                                      AutomationProperties.Name="{Binding NameDisplay}"
+                                                      ToolTipService.ToolTip="{Binding CurrentSelectionDisplay}"
+                                                      HorizontalAlignment="Stretch"
+                                                      ItemsSource="{Binding Candidates}"
+                                                      IsEnabled="{Binding CanSelect}"
+                                                      SelectedItem="{Binding CurrentSelection, Mode=OneWay}"
+                                                      SelectionChanged="ProxyGroupSelectionChanged" />
+                                            <Button Grid.Column="1" Margin="4,0,0,0" Padding="8" Click="TogglePin_Click"
+                                                    Visibility="{Binding SupportsPinning, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                    AutomationProperties.Name="{Binding PinActionText}" ToolTipService.ToolTip="{Binding PinActionText}">
+                                                <Grid AutomationProperties.AccessibilityView="Raw">
+                                                    <FontIcon Glyph="&#xE718;" FontSize="14" Visibility="{Binding CanPin, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                    <FontIcon Glyph="&#xE77A;" FontSize="14" Visibility="{Binding IsPinned, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                </Grid>
+                                            </Button>
+                                        </Grid>
                                     </Grid>
                                 </DataTemplate>
                             </ListView.ItemTemplate>
@@ -117,23 +134,28 @@
                         <ListView x:Name="ProviderResourcesList" Style="{StaticResource ClashDataListStyle}" ItemsSource="{Binding ProviderResources}" MaxHeight="220" GotFocus="List_GotFocus" AutomationProperties.Name="{Binding ProviderResourcesSectionTitleText}" Visibility="{Binding HasProviderResources, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <ListView.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid Padding="4,8" ColumnSpacing="12">
+                                    <Grid Padding="4,8" ColumnSpacing="12" RowSpacing="3">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="2*" />
-                                            <ColumnDefinition Width="1.4*" />
+                                            <ColumnDefinition Width="1.15*" />
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="0.5*" />
-                                            <ColumnDefinition Width="1.7*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding NameDisplay}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding NameDisplay}" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                        <TextBlock Grid.Column="1" Text="{Binding TypeDisplay}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="2" Text="{Binding DetailDisplay}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding DetailDisplay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="3" Text="{Binding ItemCountDisplay}" TextWrapping="Wrap" ToolTipService.ToolTip="{Binding ItemCountDisplay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="4" Text="{Binding UpdatedAtDisplay}" TextWrapping="Wrap" ToolTipService.ToolTip="{Binding UpdatedAtDisplay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="{Binding NameDisplay}" TextTrimming="CharacterEllipsis"
+                                                   ToolTipService.ToolTip="{Binding NameDisplay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                        <TextBlock Grid.Row="1" Text="{Binding DetailDisplay}" TextTrimming="CharacterEllipsis"
+                                                   ToolTipService.ToolTip="{Binding DetailDisplay}" Style="{ThemeResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding KindAndCountText}" TextWrapping="Wrap" TextAlignment="Right" />
+                                        <TextBlock Grid.Column="1" Grid.Row="1" Text="{Binding UpdatedAtDisplay}" TextWrapping="Wrap" TextAlignment="Right"
+                                                   Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                         <Button
-                                            Grid.Column="5"
+                                            Grid.Column="2" Grid.RowSpan="2" VerticalAlignment="Center"
                                             Padding="8,4"
+                                            IsEnabled="{Binding CanUpdate}"
                                             ToolTipService.ToolTip="{Binding UpdateActionText}"
                                             AutomationProperties.Name="{Binding UpdateActionText}"
                                             Click="UpdateProvider_Click">
@@ -147,7 +169,9 @@
                 </Grid>
             </StackPanel>
         </ScrollViewer>
-        <Grid Grid.Row="1" Margin="24,8,24,16" MinHeight="20">
+        <InfoBar Grid.Row="1" Margin="24,8,24,0" IsOpen="{Binding HasLatencyFailure, Mode=TwoWay}"
+                 Severity="Warning" Message="{Binding LatencyFailureText}" AutomationProperties.LiveSetting="Polite" />
+        <Grid Grid.Row="2" Margin="24,8,24,16" MinHeight="20">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />

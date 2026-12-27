@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ClashSharp.Model;
 
 namespace ClashSharp.Service;
@@ -8,8 +9,8 @@ namespace ClashSharp.Service;
 internal interface IMihomoProfileTextSource
 {
     /// <summary>Attempts to read the active imported profile configuration text.</summary>
-    /// <returns>Configuration text when an imported active profile exists; otherwise null.</returns>
-    string? TryReadActiveProfileText();
+    /// <returns>The imported source and its verified runtime identity, if available.</returns>
+    (string? Text, string? ConfigurationIdentity) ReadActiveProfile();
 }
 
 /// <summary>Extracts proxy node and rule preview rows from imported mihomo configuration files.</summary>
@@ -41,15 +42,16 @@ public sealed partial class MihomoProfileParserService
     /// <returns>Parsed proxy node rows; empty when no imported profile is active or parsing finds no nodes.</returns>
     public IReadOnlyList<ProxyNode> ParseActiveProfileNodes()
     {
-        string? profileText = _profileTextSource.TryReadActiveProfileText();
-        return string.IsNullOrWhiteSpace(profileText) ? [] : ParseNodes(profileText);
+        var (text, identity) = _profileTextSource.ReadActiveProfile();
+        if (string.IsNullOrWhiteSpace(text)) { return []; }
+        return [.. ParseNodes(text).Select(node => node with { ConfigurationIdentity = identity })];
     }
 
     /// <summary>Parses rule preview rows from the active imported profile.</summary>
     /// <returns>Parsed rule preview rows; empty when no imported profile is active or parsing finds no rules.</returns>
     public IReadOnlyList<RulePreview> ParseActiveProfileRules()
     {
-        string? profileText = _profileTextSource.TryReadActiveProfileText();
+        string? profileText = _profileTextSource.ReadActiveProfile().Text;
         return string.IsNullOrWhiteSpace(profileText) ? [] : ParseRules(profileText);
     }
 

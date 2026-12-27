@@ -420,7 +420,7 @@ internal sealed class MihomoServiceControllerBroker
         CancellationToken cancellationToken)
     {
         EnsureRouteSegment(selection.GroupName, "proxy group");
-        EnsureIdentifier(selection.ProxyName, "proxy candidate");
+        if (!selection.ClearFixed) { EnsureIdentifier(selection.ProxyName, "proxy candidate"); }
         MihomoServiceIpcProxyGroup[] groups = await GetProxyGroupsAsync(
                 transport,
                 cancellationToken)
@@ -428,19 +428,21 @@ internal sealed class MihomoServiceControllerBroker
         MihomoServiceIpcProxyGroup? group = groups.SingleOrDefault(candidate =>
             string.Equals(candidate.Name, selection.GroupName, StringComparison.Ordinal));
         if (group is null
-            || !group.Candidates.Contains(selection.ProxyName, StringComparer.Ordinal))
+            || (selection.ClearFixed
+                ? group.Type is not ("URLTest" or "Fallback") || group.FixedSelection is null || selection.ProxyName != string.Empty
+                : !group.Candidates.Contains(selection.ProxyName, StringComparer.Ordinal)))
         {
             throw new MihomoControllerUpstreamException(
                 "service.controller.proxy_selection_invalid");
         }
 
-        byte[] body = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, string>
+        byte[]? body = selection.ClearFixed ? null : JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, string>
         {
             ["name"] = selection.ProxyName,
         });
         _ = await SendExpectedAsync(
                 transport,
-                HttpMethod.Put,
+                selection.ClearFixed ? HttpMethod.Delete : HttpMethod.Put,
                 "/proxies/" + Uri.EscapeDataString(selection.GroupName),
                 body,
                 maximumResponseBytes: 8 * 1024,
@@ -525,6 +527,8 @@ internal sealed class MihomoServiceControllerBroker
                 Name = name,
                 Type = type,
                 CurrentSelection = current,
+                FixedSelection = type is "URLTest" or "Fallback" && proxy.TryGetProperty("fixed", out var pin)
+                    && pin.ValueKind == JsonValueKind.String ? pin.GetString() : null,
                 Candidates = candidates,
             });
         }

@@ -98,13 +98,19 @@ public sealed class WindowsInstallerEnvironment : IInstallerEnvironment
         }
 
         InstallerInstalledPackage? installed;
+        InstallerStoreRegistration? store;
         try
         {
             installed = WindowsPackageRegistrationInspector.Inspect(
                 _packageManager,
                 userSecurityId: string.Empty,
                 _manifest);
+            store = WindowsStoreRegistrationInspector.Inspect(_packageManager, string.Empty, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (InstallerProtocolException)
         {
@@ -123,7 +129,10 @@ public sealed class WindowsInstallerEnvironment : IInstallerEnvironment
             platform.IsSupported,
             installed?.Version,
             isApplicationRunning,
-            platform.IsSupported ? null : platform.DiagnosticCode));
+            platform.IsSupported ? null : platform.DiagnosticCode)
+        {
+            Store = store,
+        });
     }
 
     private void ValidateReleaseIdentity(InstallerRequest request)

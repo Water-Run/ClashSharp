@@ -70,7 +70,7 @@
         </StackPanel>
         <!-- Native list inside one surface card: hover, selection and the accent indicator stay standard WinUI. -->
         <ListView Grid.Row="3" Margin="0,16,0,0" x:Name="SubscriptionLinksList" ItemsSource="{Binding SubscriptionLinks}" SelectedItem="{Binding SelectedLink, Mode=TwoWay}" SelectionMode="Single"
-                  Style="{StaticResource ClashDataListStyle}" VerticalAlignment="Top"
+                  Style="{StaticResource ClashDataListStyle}" VerticalAlignment="Top" AutomationProperties.Name="{Binding PageTitleText}"
                   Visibility="{Binding HasLinks, Converter={StaticResource BooleanToVisibilityConverter}}">
             <ListView.ItemTemplate>
                 <DataTemplate>
@@ -87,7 +87,8 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <FontIcon Grid.RowSpan="2" Glyph="&#xE71B;" Style="{StaticResource ClashCardIconStyle}" VerticalAlignment="Top" Margin="0,2,0,0" AutomationProperties.AccessibilityView="Raw" />
-                        <TextBlock Grid.Column="1" Text="{Binding NameDisplay}" TextWrapping="Wrap" Style="{ThemeResource BodyStrongTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                        <TextBlock Grid.Column="1" Text="{Binding NameDisplay}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                   ToolTipService.ToolTip="{Binding NameDisplay}" Style="{ThemeResource BodyStrongTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                         <Border Grid.Column="2" Style="{StaticResource ClashNeutralBadgeStyle}" ToolTipService.ToolTip="{Binding StatusDisplay}">
                             <TextBlock Text="{Binding StatusDisplay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" MaxWidth="240" TextTrimming="CharacterEllipsis" />
                         </Border>
@@ -97,15 +98,21 @@
                             <ProgressBar Minimum="0" Maximum="100" Value="{Binding UsagePercent}" AutomationProperties.AccessibilityView="Raw"
                                          Visibility="{Binding HasUsageQuota, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         </StackPanel>
-                        <Grid Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" ColumnSpacing="24" RowSpacing="4">
+                        <Grid Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" ColumnSpacing="16" RowSpacing="4">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
                             <TextBlock Text="{Binding ScheduleDisplay}" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Grid.Column="1" Text="{Binding UpdatedSummary}" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Grid.Column="2" Text="{Binding ExpiryDisplay}" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Grid.Column="1" Text="{Binding ExpiryDisplay}" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Grid.Row="1" Text="{Binding UpdatedSummary}" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding NextAttemptDisplay}" TextWrapping="Wrap"
+                                       Visibility="{Binding HasNextAttempt, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                       Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </Grid>
                     </Grid>
                 </DataTemplate>

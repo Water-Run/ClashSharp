@@ -266,16 +266,15 @@ public sealed partial class SettingsRegistry
             DefaultProfileId,
             NormalizeProfileId,
             Metadata(SettingCategory.Network, SettingsResetScope.None, SettingAuthority.ExternallyObserved, SettingApplicationKind.Network, "Settings.Proxy"));
-        yield return SettingDefinition.CreateBoolean(
-            Keys.TransparentProxyEnabled,
-            defaultValue: true,
-            safeFallback: false,
-            Metadata(
-                SettingCategory.Network,
-                SettingsResetScope.TransparentProxy | SettingsResetScope.Proxy,
-                SettingAuthority.ExternallyObserved,
-                SettingApplicationKind.Network,
-                "Settings.Proxy"));
+        SettingDefinitionMetadata transparentProxy = Metadata(
+            SettingCategory.Network,
+            SettingsResetScope.TransparentProxy | SettingsResetScope.Proxy,
+            SettingAuthority.ExternallyObserved,
+            SettingApplicationKind.Network,
+            "Settings.Proxy");
+        yield return Distribution.AppDistribution.IsStore
+            ? SettingDefinition.CreateDisabledBoolean(Keys.TransparentProxyEnabled, transparentProxy)
+            : SettingDefinition.CreateBoolean(Keys.TransparentProxyEnabled, defaultValue: true, safeFallback: false, transparentProxy);
         yield return SettingDefinition.CreateInteger(
             Keys.MixedPort,
             defaultValue: 10000,

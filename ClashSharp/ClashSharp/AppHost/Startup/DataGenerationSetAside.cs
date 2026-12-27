@@ -4,8 +4,8 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using ClashSharp.ApplicationModel.Startup;
-using ClashSharp.Service;
 using ClashSharp.Infrastructure.Data;
+using ClashSharp.Service;
 
 namespace ClashSharp.Hosting.Startup;
 

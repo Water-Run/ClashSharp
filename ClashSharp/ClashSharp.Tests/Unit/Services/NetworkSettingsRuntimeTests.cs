@@ -1,6 +1,7 @@
 extern alias ClashSharpUi;
 
 using System.Globalization;
+using System.Net;
 using ClashSharp.ApplicationModel.Mutations;
 using ClashSharp.ApplicationModel.Settings;
 using ClashSharp.Infrastructure.Settings;
@@ -18,6 +19,81 @@ namespace ClashSharp.Tests.Unit.Services;
 /// <summary>Verifies actual production network observation and transaction code with isolated operating-system ports.</summary>
 public sealed class NetworkSettingsRuntimeTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GenerationProfileRuntime_RefreshesAnHttpSourceAndRejectsAnEmptyRoute(bool automatic)
+    {
+        await using DataGenerationTestDirectory directory = new();
+        var generation = directory.CreateGeneration(1);
+        JsonSettingsRepository repository = new(generation, SettingsRegistry.Default);
+        Assert.True((await repository.SaveAsync(SettingsEnvelopeTestData.CreateMatchingEnvelope(), 0, default)).IsSucceeded);
+        MutationAdmissionBarrier admission = new();
+        await using SettingsAuthoritySession session = new(repository, SettingsRegistry.Default, admission);
+        NativePorts ports = new()
+        {
+            DataGenerationId = generation.GenerationId,
+            ServiceStatus = new(true, false, "idle") { IsScmRunning = true },
+        };
+        var handler = new ProviderReply();
+        using var transport = new Host.Service.SubscriptionHttpTransport(handler, new HttpClientHandler(), new WebProxy());
+        var config = new Host.Service.CoreConfigurationService(Path.Combine(generation.RootPath, "mihomo"), new RejectLegacySettings(),
+            new FixedControllerCredentialProvider(), new EmptyMetrics(), new Validator(), static key => key, generation.GenerationId, transport);
+        var runtime = new Host.Hosting.Data.GenerationProfileRuntime(session, config, ports.WindowsProxy);
+        runtime.BindTakeover(ports.Takeover);
+        const string profile = """
+            proxy-providers:
+              Remote: { type: http, url: https://provider.example/nodes, interval: 600 }
+            proxy-groups: [{name: Main, type: select, use: [Remote]}]
+            rules: ['MATCH,Main']
+            """;
+        var imported = await config.ImportProfileConfigurationAsync("subscription-office", "Office", profile, default);
+        var network = new NetworkSettingsConfiguration(ClashSharpMode.RuleTakeover, "subscription-office", true, 18489);
+        await ports.Takeover.ApplyNetworkSettingsConfigurationAsync(config, network, default);
+        var initial = config.ObserveRuntimeConfigurationIntegrity();
+        var originalSource = await File.ReadAllTextAsync(imported.ConfigPath);
+        DateTimeOffset tick = DateTimeOffset.UtcNow;
+        Host.Service.TunProviderRefresh ReadRequest()
+        {
+            tick = tick.AddHours(1);
+            return automatic
+                ? Assert.IsType<Host.Service.TunProviderRefresh>(config.GetDueTunProviderRefresh(tick))
+                : new("Remote", initial.StatisticsIdentity);
+        }
+        int writes = ports.Writes;
+        Assert.True(await runtime.RefreshTunProvidersAsync(ReadRequest(), default));
+        Assert.Equal(writes, ports.Writes);
+        Assert.Equal(initial, config.ObserveRuntimeConfigurationIntegrity());
+
+        handler.Content = "proxies: [{name: Lost, type: direct}]";
+        await Assert.ThrowsAsync<Host.Model.SubscriptionRouteLossException>(() =>
+            runtime.RefreshTunProvidersAsync(ReadRequest(), default));
+        Assert.Equal(writes, ports.Writes);
+        Assert.Equal(initial, config.ObserveRuntimeConfigurationIntegrity());
+
+        handler.Content = "proxies: [{name: New, type: http, server: 127.0.0.1, port: 8051}]";
+        var last = ReadRequest();
+        Assert.True(await runtime.RefreshTunProvidersAsync(last, default));
+        Assert.False(await runtime.RefreshTunProvidersAsync(last, default));
+        Assert.Equal(4, handler.Requests);
+        Assert.NotEqual(initial.StatisticsIdentity, config.ObserveRuntimeConfigurationIntegrity().StatisticsIdentity);
+        Assert.Equal(originalSource, await File.ReadAllTextAsync(imported.ConfigPath));
+        Assert.Equal(network, await ports.Takeover.ObserveNetworkSettingsAsync(config.ObserveRuntimeConfigurationIntegrity,
+            ports.WindowsProxy.ObserveOwnership, default));
+    }
+
+    private sealed class ProviderReply : HttpMessageHandler
+    {
+        internal string Content { get; set; } = "proxies: [{name: Old, type: http, server: 127.0.0.1, port: 8041}]";
+        internal int Requests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Content) });
+        }
+    }
+
     [Fact]
     public async Task GenerationProfileRuntime_PreservesTheInstalledNetworkAndLivePermissionAfterAFailedSettingsBatch()
     {
@@ -95,6 +171,73 @@ public sealed class NetworkSettingsRuntimeTests
             configuration.ObserveRuntimeConfigurationIntegrity, ports.WindowsProxy.ObserveOwnership, CancellationToken.None);
 
         Assert.Equal(new NetworkSettingsConfiguration(installed.Mode, "local-b", false, installed.MixedPort), observed);
+    }
+
+    [Theory]
+    [InlineData(ClashSharpMode.Disabled, false)]
+    [InlineData(ClashSharpMode.Standby, false)]
+    [InlineData(ClashSharpMode.RuleTakeover, false)]
+    [InlineData(ClashSharpMode.FullTakeover, false)]
+    [InlineData(ClashSharpMode.RuleTakeover, true)]
+    public async Task IdenticalActiveRefreshRechecksOwnershipWithoutRestartingOrRewritingTheProxy(ClashSharpMode mode, bool tun)
+    {
+        await using DataGenerationTestDirectory directory = new();
+        NativePorts ports = new();
+        if (tun) { ports.ServiceStatus = new(true, false, "idle") { IsScmRunning = true }; }
+        var configuration = CreateConfiguration(directory.RootPath);
+        const string original = "proxies: []\nrules: ['MATCH,DIRECT']\n";
+        const string id = "subscription-a";
+        await configuration.ImportProfileConfigurationAsync(id, "A", original, default);
+        var plan = new NetworkSettingsConfiguration(mode, id, tun, 18392);
+        await ports.Takeover.ApplyNetworkSettingsConfigurationAsync(configuration, plan, default);
+        var baseline = configuration.ObserveRuntimeConfigurationIntegrity();
+        int writes = ports.Writes;
+        int checks = ports.ReadinessCalls;
+        int registryWrites = ports.Registry.Writes;
+        var result = await ports.Takeover.ImportObservedProfileContentAsync(
+            configuration, id, "Renamed", original, null, ports.WindowsProxy.ObserveOwnership, default);
+        Assert.True(result.IsApplied && result.WasActive);
+        Assert.Equal("Renamed", result.Profile.ProfileName);
+        Assert.Equal(baseline, configuration.ObserveRuntimeConfigurationIntegrity());
+        Assert.Equal(writes, ports.Writes);
+        Assert.Equal(registryWrites, ports.Registry.Writes);
+        if (mode != ClashSharpMode.Disabled) { Assert.True(ports.ReadinessCalls >= checks + 2); }
+
+        result = await ports.Takeover.ImportObservedProfileContentAsync(configuration, id, "Renamed",
+            "proxies: []\nrules: ['MATCH,REJECT']\n", null, ports.WindowsProxy.ObserveOwnership, default);
+        Assert.True(result.IsApplied);
+        Assert.True(ports.Writes > writes);
+        Assert.Equal(baseline.AppliedGeneration + 1, configuration.ObserveRuntimeConfigurationIntegrity().AppliedGeneration);
+    }
+
+    [Theory]
+    [InlineData("proxy")]
+    [InlineData("core")]
+    [InlineData("file")]
+    public async Task IdenticalActiveRefreshRejectsDriftDuringTheSecondObservation(string changed)
+    {
+        await using DataGenerationTestDirectory directory = new();
+        NativePorts ports = new();
+        var configuration = CreateConfiguration(directory.RootPath);
+        const string original = "proxies: []\nrules: ['MATCH,DIRECT']\n";
+        const string id = "subscription-a";
+        await configuration.ImportProfileConfigurationAsync(id, "A", original, default);
+        await ports.Takeover.ApplyNetworkSettingsConfigurationAsync(configuration,
+            new(ClashSharpMode.RuleTakeover, id, false, 18392), default);
+        int writes = ports.Writes;
+        int probes = 0;
+        ports.OnReadiness = () =>
+        {
+            if (++probes != 2) { return; }
+            if (changed == "core") { ports.CoreRunning = false; }
+            else if (changed == "proxy") { ports.Proxy = new(true, "external.invalid:8000"); }
+            else { File.AppendAllText(configuration.GetState().ConfigPath, "# external change"); }
+        };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ports.Takeover.ImportObservedProfileContentAsync(
+            configuration, id, "A", "# source change only\n" + original, null, ports.WindowsProxy.ObserveOwnership, default));
+        Assert.Equal(2, probes);
+        Assert.Equal(writes, ports.Writes);
+        Assert.Equal(original, await configuration.ReadImportedProfileConfigurationAsync(id, default));
     }
 
     [Fact]
@@ -783,6 +926,12 @@ public sealed class NetworkSettingsRuntimeTests
             };
             return Task.FromResult(ServiceStatus);
         }
+        public Task<Host.Model.MihomoServiceStatus> RestartAsync(Host.Model.CoreConfigurationState configuration,
+            long generation, string configurationHash, CancellationToken cancellationToken)
+        {
+            Assert.Equal(DataGenerationId, configuration.DataGenerationId);
+            return RestartAsync(generation, configurationHash, cancellationToken);
+        }
         public Task<Host.Model.MihomoServiceStatus> RestartAsync(long generation, string configurationHash, CancellationToken cancellationToken)
         {
             if (RequireRunningServiceHost && !ServiceStatus.IsScmRunning)
@@ -791,7 +940,12 @@ public sealed class NetworkSettingsRuntimeTests
             }
             ++Writes;
             ServiceStatus = new(true, true, "isolated running")
-            { ServiceSessionId = Guid.NewGuid(), ActiveGeneration = generation, ActiveConfigurationHash = configurationHash };
+            {
+                ServiceSessionId = Guid.NewGuid(),
+                ActiveGeneration = generation,
+                ActiveConfigurationHash = configurationHash,
+                ActiveDataGenerationId = DataGenerationId,
+            };
             return Task.FromResult(ServiceStatus);
         }
         public Task<bool> MatchesRuntimeConfigurationAsync(RuntimeConfigurationActivationPlan plan, long generation, string configurationHash,

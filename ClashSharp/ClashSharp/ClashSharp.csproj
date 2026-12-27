@@ -22,6 +22,14 @@
     <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <ClashSharpDistribution Condition="'$(ClashSharpDistribution)'==''">Standalone</ClashSharpDistribution>
+    <ClashSharpIsStore Condition="'$(ClashSharpDistribution)'=='Store' or '$(ClashSharpDistribution)'=='StorePreview'">true</ClashSharpIsStore>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ClashSharpIsStore)'=='true' and '$(ClashSharpStoreManifestPath)'!=''">
+    <AppxManifest Include="$(ClashSharpStoreManifestPath)" />
+  </ItemGroup>
+
   <ItemGroup>
     <TargetDeviceFamily Include="Windows.Desktop">
       <TargetPlatformMinVersion>$(TargetPlatformMinVersion)</TargetPlatformMinVersion>
@@ -94,13 +102,15 @@
     </Content>
   </ItemGroup>
 
-  <ItemGroup Condition="'$(ClashSharpInstallerServiceRoot)'!='' and '$(ClashSharpInstallerWatchdogRoot)'!=''">
+  <ItemGroup Condition="'$(ClashSharpIsStore)'!='true' and '$(ClashSharpInstallerServiceRoot)'!='' and '$(ClashSharpInstallerWatchdogRoot)'!=''">
     <Content Include="$(ClashSharpInstallerServiceRoot)\**\*">
       <Link>Binaries\Service\%(RecursiveDir)%(Filename)%(Extension)</Link>
       <TargetPath>Binaries\Service\%(RecursiveDir)%(Filename)%(Extension)</TargetPath>
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       <CopyToPublishDirectory>Always</CopyToPublishDirectory>
     </Content>
+  </ItemGroup>
+  <ItemGroup Condition="'$(ClashSharpInstallerWatchdogRoot)'!=''">
     <Content Include="$(ClashSharpInstallerWatchdogRoot)\ClashSharp.RecoveryWatchdog.exe">
       <Link>ClashSharp.RecoveryWatchdog.exe</Link>
       <TargetPath>ClashSharp.RecoveryWatchdog.exe</TargetPath>
@@ -135,7 +145,7 @@
     <!-- Formal packaging consumes only separately verified component staging. These references
          establish development build order and must not leak apphosts into the MSIX publish. -->
     <ProjectReference Include="..\ClashSharp.MihomoService\ClashSharp.MihomoService.csproj"
-                      Condition="'$(GenerateAppxPackageOnBuild)'!='true'"
+                      Condition="'$(GenerateAppxPackageOnBuild)'!='true' and '$(ClashSharpIsStore)'!='true'"
                       ReferenceOutputAssembly="false" Private="false" PrivateAssets="all" />
     <ProjectReference Include="..\ClashSharp.RecoveryWatchdog\ClashSharp.RecoveryWatchdog.csproj"
                       Condition="'$(GenerateAppxPackageOnBuild)'!='true'"
@@ -148,12 +158,19 @@
     <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
+  <Target Name="ValidateClashSharpDistribution" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(ClashSharpDistribution)'!='Standalone' and '$(ClashSharpIsStore)'!='true'" Text="Unknown ClashSharp distribution." />
+    <Error Condition="'$(ClashSharpIsStore)'!='true' and '$(ClashSharpStoreManifestPath)'!=''" Text="The installer edition must use its own manifest." />
+    <Error Condition="'$(ClashSharpIsStore)'=='true' and '$(ClashSharpInstallerServiceRoot)'!=''" Text="A Store package cannot contain the installer service." />
+    <Error Condition="'$(ClashSharpIsStore)'=='true' and '$(GenerateAppxPackageOnBuild)'=='true' and !Exists('$(ClashSharpStoreManifestPath)')" Text="Store packaging requires a generated Store manifest." />
+  </Target>
+
   <Target Name="ValidateInstallerPackageContent" BeforeTargets="PrepareForBuild" Condition="'$(GenerateAppxPackageOnBuild)'=='true'">
     <Error Condition="'$(SelfContained)'!='true'" Text="Formal MSIX packaging must include the .NET runtime for offline installation." />
     <Error Condition="'$(WindowsAppSDKSelfContained)'!='false'" Text="Formal MSIX packaging uses the separately pinned Windows App Runtime framework package." />
-    <Error Condition="'$(ClashSharpInstallerServiceRoot)'=='' or '$(ClashSharpInstallerWatchdogRoot)'==''" Text="Formal MSIX packaging must provide fresh Installer component staging roots." />
+    <Error Condition="('$(ClashSharpIsStore)'!='true' and '$(ClashSharpInstallerServiceRoot)'=='') or '$(ClashSharpInstallerWatchdogRoot)'==''" Text="Formal MSIX packaging must provide fresh Installer component staging roots." />
     <Error Condition="'$(ClashSharpThirdPartyNoticesPath)'=='' or !Exists('$(ClashSharpThirdPartyNoticesPath)')" Text="Formal MSIX packaging must provide the verified third-party notices archive." />
-    <Error Condition="!Exists('$(ClashSharpInstallerServiceRoot)\ClashSharp.MihomoService.exe')" Text="Installer service staging is missing ClashSharp.MihomoService.exe." />
+    <Error Condition="'$(ClashSharpIsStore)'!='true' and !Exists('$(ClashSharpInstallerServiceRoot)\ClashSharp.MihomoService.exe')" Text="Installer service staging is missing ClashSharp.MihomoService.exe." />
     <Error Condition="!Exists('$(ClashSharpInstallerWatchdogRoot)\ClashSharp.RecoveryWatchdog.exe')" Text="Installer watchdog staging is missing ClashSharp.RecoveryWatchdog.exe." />
     <Error Condition="!Exists('Binaries\mihomo.exe')" Text="MSIX content is missing Binaries\mihomo.exe." />
     <Error Condition="!Exists('Binaries\mihomo-LICENSE.txt')" Text="MSIX content is missing the pinned mihomo license." />
@@ -177,7 +194,7 @@
       Condition="'@(RecoveryWatchdogFiles)'!=''" />
   </Target>
 
-  <Target Name="CopyMihomoServiceHost" AfterTargets="Build" Condition="'$(DesignTimeBuild)'!='true' and '$(GenerateAppxPackageOnBuild)'!='true'">
+  <Target Name="CopyMihomoServiceHost" AfterTargets="Build" Condition="'$(ClashSharpIsStore)'!='true' and '$(DesignTimeBuild)'!='true' and '$(GenerateAppxPackageOnBuild)'!='true'">
     <ItemGroup>
       <MihomoServiceHostFiles Include="..\ClashSharp.MihomoService\bin\$(Platform)\$(Configuration)\$(TargetFramework)\win-x64\*.*" />
     </ItemGroup>

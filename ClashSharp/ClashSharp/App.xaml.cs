@@ -84,6 +84,14 @@ public partial class App : Microsoft.UI.Xaml.Application
         RegisterTerminalFailureDiagnostics();
         try
         {
+            if (Distribution.AppDistribution.StoreIdentity is { } store
+                && !string.Equals(global::Windows.ApplicationModel.Package.Current.Id.FamilyName,
+                    store.PackageFamilyName, StringComparison.Ordinal))
+            {
+                Environment.ExitCode = 2;
+                Exit();
+                return;
+            }
             int? installerSetup = await InstallerSetupBootstrap.TryRunAsync(Environment.GetCommandLineArgs()[1..], CancellationToken.None);
             if (installerSetup is { } setupExitCode)
             {

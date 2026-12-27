@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "preview": {
+    "name": "WaterRun.ClashSharp.StorePreview",
+    "publisher": "CN=ClashSharp Store Preview",
+    "publisherDisplayName": "Clash# Store Preview",
+    "packageFamilyName": "WaterRun.ClashSharp.StorePreview_p0ne6qnv360kj",
+    "productId": null,
+    "published": false
+  },
+  "product": null
+}

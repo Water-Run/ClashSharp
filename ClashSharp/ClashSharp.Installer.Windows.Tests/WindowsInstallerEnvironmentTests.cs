@@ -261,6 +261,8 @@ public sealed class WindowsInstallerEnvironmentTests
 
     private sealed class RecordingPackageManager : IWindowsPackageManagerFacade
     {
+        public IReadOnlyList<ClashSharp.Distribution.StoreProduct> StoreIdentities { get; init; } = [];
+
         internal IReadOnlyList<WindowsPackageRegistration> Registrations { get; init; } = [];
 
         internal Exception? Failure { get; init; }

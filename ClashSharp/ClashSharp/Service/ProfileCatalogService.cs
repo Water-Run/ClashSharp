@@ -71,6 +71,8 @@ internal interface IProfileCatalogRuntime
 
     Task<bool> ApplyProfileAsync(string profileId, CancellationToken cancellationToken);
 
+    Task<bool> RefreshTunProvidersAsync(TunProviderRefresh request, CancellationToken cancellationToken);
+
     Task<ProfileCatalogRuntimeImportResult> ImportAndApplyProfileAsync(
         string profileId,
         string profileName,
@@ -83,7 +85,7 @@ internal interface IProfileCatalogRuntime
     async Task<ProfileCatalogRuntimeImportResult> ImportProfileContentAsync(
         string profileId, string profileName, string content, bool expectedActive,
         Func<bool>? mayEditActive, Func<CancellationToken, Task<ProfileImportResult>> importInactive,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool protectDownloadedRoutes = false)
     {
         if (expectedActive && mayEditActive is not null && !mayEditActive())
         {
@@ -184,6 +186,9 @@ public sealed partial class ProfileCatalogService : IProfileCatalog, IAsyncDispo
     private static readonly TimeSpan MinimumSubscriptionRetryDelay = TimeSpan.FromMinutes(5);
 
     private static readonly TimeSpan MaximumSubscriptionRetryDelay = TimeSpan.FromHours(6);
+
+    // A valid Retry-After may extend the local backoff, but a server cannot silence updates indefinitely.
+    private static readonly TimeSpan MaximumServerRetryDelay = TimeSpan.FromDays(1);
 
     // How far the clock may step back after a schedule was set before the schedule counts as set by a wrong clock.
     private static readonly TimeSpan ScheduleClockCorrectionAllowance = TimeSpan.FromHours(1);
@@ -296,9 +301,19 @@ public sealed partial class ProfileCatalogService : IProfileCatalog, IAsyncDispo
         using IDisposable operation = _operations.Enter();
         lock (_syncLock)
         {
-            return [.. LoadDocument().Links.Select(link => link with
+            ProfileCatalogDocument document = LoadDocument();
+            Dictionary<string, DateTimeOffset> attempts = new(StringComparer.Ordinal);
+            foreach (var state in document.SubscriptionSchedules)
+            {
+                if (state.LastAttemptAt.HasValue || state.LastSuccessfulUpdateAt.HasValue)
+                {
+                    attempts.TryAdd(state.LinkId, state.NextAttemptAt);
+                }
+            }
+            return [.. document.Links.Select(link => link with
             {
                 Status = SubscriptionStatusText.Localize(link.Status, GetString),
+                NextAttemptAt = link.IsEnabled && attempts.TryGetValue(link.Id, out var time) ? time : null,
             })];
         }
     }
@@ -327,9 +342,7 @@ public sealed partial class ProfileCatalogService : IProfileCatalog, IAsyncDispo
             List<ProfileSubscriptionLink> dueLinks = [];
             foreach (ProfileSubscriptionLink link in document.Links)
             {
-                DateTimeOffset nextAttemptAt = FindScheduleState(document, link.Id)?.NextAttemptAt
-                    ?? GetInitialNextAttemptAt(link, now);
-                if (link.IsEnabled && IsAttemptDue(link, nextAttemptAt, now))
+                if (link.IsEnabled && IsAttemptDue(link, FindScheduleState(document, link.Id), now))
                 {
                     dueLinks.Add(link);
                 }

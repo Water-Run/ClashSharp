@@ -33,7 +33,8 @@ public sealed partial class ProbeApplication
         string Text(string key) => strings.GetValueOrDefault(key, key);
         ImportCatalog catalog = new();
         ProbeSink sink = new();
-        V.ModelDisplayMapper mapper = new(static text => text);
+        V.ModelDisplayMapper mapper = new(static text => text,
+            subscriptionStatusLocalizer: Product::ClashSharp.Service.SubscriptionStatusText.Localize);
         V.ProfilesViewModel profiles = new(Text, catalog, catalog, () => "builtin-direct", sink, mapper, catalog);
         await profiles.LoadAsync(CancellationToken.None);
         Require(!string.IsNullOrWhiteSpace(profiles.ActiveProfileText), "initial-profile-snapshot-not-loaded");
@@ -45,8 +46,17 @@ public sealed partial class ProbeApplication
             await WaitAsync(() => page.XamlRoot is not null && page.ActualWidth > 0);
             double scale = page.XamlRoot.RasterizationScale;
             window.AppWindow.ResizeClient(new SizeInt32((int)(720 * scale), (int)(800 * scale)));
-            profiles.SubscriptionUri = "https://example.invalid/subscription";
-            profiles.SubscriptionName = "示例订阅";
+            var url = (TextBox)page.FindName("SubscriptionImportUrl");
+            var name = (TextBox)page.FindName("SubscriptionImportName");
+            url.Text = "clash://install-config?name=" + Uri.EscapeDataString("示例订阅")
+                + "&url=" + Uri.EscapeDataString("https://example.invalid/subscription");
+            await WaitAsync(() => profiles.SubscriptionUri.StartsWith("clash://", StringComparison.Ordinal));
+            await profiles.ImportSubscriptionAsync(default);
+            await WaitAsync(() => url.Text == "https://example.invalid/subscription" && name.Text == "示例订阅");
+            Require(catalog.GetSubscriptionLinks().Count == 0 && !profiles.IsImporting
+                && Descendants<InfoBar>(page).Any(bar => bar.IsOpen && bar.Message.Contains("example.invalid", StringComparison.Ordinal)
+                    && !bar.Message.Contains("/subscription", StringComparison.Ordinal)), "install-link-skipped-review");
+            await CapturePageAsync(page, output, "profiles-link-review");
             Task importing = profiles.ImportSubscriptionAsync(CancellationToken.None);
             await WaitAsync(() => profiles.IsImporting);
             await CapturePageAsync(page, output, "profiles-progress");
@@ -109,13 +119,24 @@ public sealed partial class ProbeApplication
             Require(Descendants<Button>(page).Any(button => Equals(button.Content, links.RetryImportText) && button.ActualWidth > 0), "links-retry-not-visible");
             page.RequestedTheme = ElementTheme.Dark;
             await CapturePageAsync(page, output, "links-error-dark");
+            var link = links.SubscriptionLinks.Single();
+            Require(link.HasNextAttempt && !string.IsNullOrWhiteSpace(link.NextAttemptDisplay)
+                && Descendants<TextBlock>(page).Any(label => label.Text == link.NextAttemptDisplay && label.ActualWidth > 0),
+                "links-retry-time-not-visible");
+            string originalNextAttempt = link.NextAttemptDisplay;
+            strings = Product::ClashSharp.Strings.LocalizationResources.Translations[ClashSharp.Model.AppLanguage.German];
+            links.RefreshLocalization();
+            await CapturePageAsync(page, output, "links-error-german");
+            Require(link.NextAttemptDisplay != originalNextAttempt && link.StatusDisplay == Text("ProfileCatalog.Subscription.UpdateFailed")
+                && Descendants<TextBlock>(page).Any(label => label.Text == link.NextAttemptDisplay && !label.IsTextTrimmed),
+                "links-retry-time-not-localized");
             Require(sink.Errors.Count == 0, "unexpected-presentation-error");
             _results.Add(new
             {
                 name = "subscription-import-ui",
                 passed = true,
                 widths = ImportLayoutWidths,
-                captures = 10,
+                captures = 12,
                 productionMarkup = true,
                 productionViewModels = true,
                 isolatedCatalog = true,
@@ -192,7 +213,8 @@ public sealed partial class ProbeApplication
         public IReadOnlyList<M.ProfileSubscriptionLink> GetSubscriptionLinks() => _links;
         public Task<M.ProfileSubscriptionLink> AddSubscriptionLinkAsync(string name, string uri, CancellationToken token)
         {
-            M.ProfileSubscriptionLink link = new("fixture", name, uri, true, 24, DateTimeOffset.MinValue, "更新失败");
+            M.ProfileSubscriptionLink link = new("fixture", name, uri, true, 24, DateTimeOffset.MinValue, "更新失败")
+            { NextAttemptAt = DateTimeOffset.Now.AddHours(1) };
             _links.Add(link);
             return Task.FromResult(link);
         }

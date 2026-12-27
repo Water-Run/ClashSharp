@@ -62,6 +62,9 @@ if ($packagingContractModuleItem.PSIsContainer -or
 }
 Import-Module -Name $packagingContractModule -Force
 Import-Module -Name (Join-Path $installerRoot 'AuthenticodeSigning.psm1') -Force
+Import-Module -Name (Join-Path $installerRoot 'StoreDistribution.psm1') -Force
+# Validate all catalog entries, including a reserved product before it is publicly listed.
+$null = Get-ClashSharpStoreProfile -Mode Preview
 
 $authenticodeThumbprint = if ($Development) {
     '0000000000000000000000000000000000000000'
@@ -551,6 +554,7 @@ dotnet publish $serviceProject `
     -c Release `
     --no-restore `
     -p:Platform=x64 `
+    -p:ClashSharpDistribution=Standalone `
     -p:ClashSharpFormalInstallerComponent=true `
     -r win-x64 `
     --self-contained true `
@@ -578,6 +582,7 @@ dotnet publish $watchdogProject `
     -c Release `
     --no-restore `
     -p:Platform=x64 `
+    -p:ClashSharpDistribution=Standalone `
     -p:ClashSharpFormalInstallerComponent=true `
     -r win-x64 `
     --self-contained true `
@@ -606,6 +611,7 @@ dotnet publish $appProject `
     -c Release `
     --no-restore `
     -p:Platform=x64 `
+    -p:ClashSharpDistribution=Standalone `
     -r win-x64 `
     --self-contained true `
     -p:GenerateAppxPackageOnBuild=true `
@@ -860,6 +866,7 @@ dotnet publish $installerProject `
     -c Release `
     --no-restore `
     -p:Platform=x64 `
+    -p:ClashSharpDistribution=Standalone `
     -r win-x64 `
     --self-contained true `
     -p:PublishSingleFile=true `

@@ -178,7 +178,8 @@ public sealed partial class MihomoControllerClient
                 group.Name,
                 group.Type,
                 group.CurrentSelection,
-                group.Candidates));
+                group.Candidates)
+            { FixedSelection = group.FixedSelection });
         }
 
         return result;

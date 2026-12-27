@@ -11,14 +11,15 @@ internal interface IProxyRuntimeController
     /// <summary>Returns false only when both runtime owners are confirmed inactive.</summary>
     Task<bool> IsRuntimeActiveAsync(CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<MihomoProxyGroup>> GetProxyGroupsAsync(CancellationToken cancellationToken);
-
-    Task<IReadOnlyList<MihomoProviderResource>> GetProviderResourcesAsync(CancellationToken cancellationToken);
+    Task<(IReadOnlyList<MihomoProxyGroup> Groups, IReadOnlyList<MihomoProviderResource> Providers)>
+        GetProxyRuntimeAsync(CancellationToken cancellationToken);
 
     Task SelectProxyAsync(
         string groupName,
         string proxyName,
         CancellationToken cancellationToken);
+
+    Task ClearFixedProxyAsync(string groupName, CancellationToken cancellationToken);
 
     Task UpdateProviderAsync(
         MihomoProviderResource provider,

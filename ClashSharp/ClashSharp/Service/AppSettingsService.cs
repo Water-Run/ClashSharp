@@ -293,7 +293,7 @@ public sealed partial class AppSettingsService :
     /// <value>True when TUN-based transparent proxy should be used; defaults to true.</value>
     public bool TransparentProxyEnabled
     {
-        get => GetBoolean(KeyTransparentProxyEnabled, true);
+        get => !Distribution.AppDistribution.IsStore && GetBoolean(KeyTransparentProxyEnabled, true);
         set => WriteOrdinary(editor => editor.TransparentProxyEnabled = value);
     }
 

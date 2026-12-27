@@ -6,6 +6,57 @@ namespace ClashSharp.Tests.Unit.ViewModel;
 public sealed partial class ProxiesViewModelTests
 {
     [Theory]
+    [InlineData("URLTest")]
+    [InlineData("Fallback")]
+    public async Task OnlyExplicitActionsPinTheCurrentWinnerAndClearThePin(string type)
+    {
+        FakeProxyRuntimeController runtime = new()
+        {
+            AppliesSelection = true,
+            ProxyGroups = [new("Auto", type, "Node A", ["Node A", "Node B"]) { FixedSelection = string.Empty }],
+        };
+        var (page, session, _, errors) = await CreateGroupSelectionSessionAsync(runtime);
+        var row = Assert.Single(page.ProxyGroups);
+        Assert.True(row.CanPin);
+        await session.SelectAsync(row, row.CurrentSelection);
+        Assert.Null(runtime.LastSelection);
+        await session.TogglePinAsync(row);
+        Assert.Equal(("Auto", "Node A"), runtime.LastSelection);
+        var pinned = Assert.Single(page.ProxyGroups);
+        Assert.True(pinned.IsPinned);
+        Assert.Equal("Node A", pinned.Model.FixedSelection);
+        await session.TogglePinAsync(row);
+        Assert.Same(pinned, Assert.Single(page.ProxyGroups));
+        await session.TogglePinAsync(pinned);
+        Assert.True(Assert.Single(page.ProxyGroups).CanPin);
+        Assert.Equal("ProxyNodes.Status.Automatic", page.RuntimeStatusText);
+        Assert.Empty(errors.Errors);
+    }
+
+    [Fact]
+    public async Task PendingPinIsRevokedIfTheRowWasReplacedBeforeDispatch()
+    {
+        FakeProxyRuntimeController runtime = new()
+        {
+            ProxyGroups = [new("Auto", "URLTest", "Node A", ["Node A", "Node B"]) { FixedSelection = string.Empty }],
+        };
+        var (page, session, queue, errors) = await CreateGroupSelectionSessionAsync(runtime);
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task busy = queue.RunAsync(token => release.Task.WaitAsync(token));
+        var row = Assert.Single(page.ProxyGroups);
+        Task pin = session.TogglePinAsync(row);
+        try
+        {
+            await session.TogglePinAsync(row);
+            await page.RefreshRuntimeAsync(default);
+        }
+        finally { release.TrySetResult(); }
+        await Task.WhenAll(busy, pin).WaitAsync(TestTimeouts.Completion);
+        Assert.Null(runtime.LastSelection);
+        Assert.Empty(errors.Errors);
+    }
+
+    [Theory]
     [InlineData("Node A")]
     [InlineData("DIRECT")]
     public async Task RapidSelection_PreservesTheLastChoiceWhileTheFirstWriteIsOutstanding(string finalChoice)

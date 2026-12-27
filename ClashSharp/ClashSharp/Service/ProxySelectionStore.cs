@@ -13,6 +13,8 @@ internal interface IProxySelectionStore
     IReadOnlyDictionary<string, string> Read(string profileId);
 
     void Save(string profileId, string groupName, string proxyName);
+
+    void Remove(string profileId, string groupName);
 }
 
 /// <summary>Reads bounded, uncached selection data so import and reset take effect immediately.</summary>
@@ -63,6 +65,21 @@ internal sealed class ProxySelectionStore : IProxySelectionStore
         }
 
         selections[groupName] = proxyName;
+        Write(profiles);
+    }
+
+    public void Remove(string profileId, string groupName)
+    {
+        ValidateName(profileId);
+        ValidateName(groupName);
+        var profiles = ReadAll();
+        if (!profiles.TryGetValue(profileId, out var selections) || !selections.Remove(groupName)) { return; }
+        if (selections.Count == 0) { profiles.Remove(profileId); }
+        Write(profiles);
+    }
+
+    private void Write(Dictionary<string, Dictionary<string, string>> profiles)
+    {
         string json = JsonSerializer.Serialize(new { version = 1, profiles });
         if (System.Text.Encoding.UTF8.GetByteCount(json) >= MaximumFileBytes) { throw InvalidStore(); }
         DurableAtomicFile.WriteText(_path, json);

@@ -5,6 +5,8 @@ using ClashSharp.Model;
 
 namespace ClashSharp.Service;
 
+internal readonly record struct NodeLatencyObservation(int Milliseconds, string? ProviderName, long? ProviderUpdatedAtTicks);
+
 /// <summary>Provides complete operations on logs, traffic, and rule statistics, without exposing repository ownership.</summary>
 /// <remarks>Results are detached values. Consumers must not retain file handles or dispose the underlying generation.</remarks>
 internal interface ILogStorage
@@ -25,7 +27,9 @@ internal interface ILogStorage
 
     void StoreNodeHealth(string profileId, IReadOnlyList<ProxyNode> nodes, CancellationToken cancellationToken);
 
-    int? GetNodeLatencyMilliseconds(string nodeName);
+    int? GetNodeLatencyMilliseconds(string nodeName) => ReadNodeLatency(nodeName, null, null)?.Milliseconds;
+
+    NodeLatencyObservation? ReadNodeLatency(string nodeName, string? appliedProfileId, string? configurationIdentity);
 
     void EnsureRuleHitRows(IEnumerable<RulePreview> rules);
 

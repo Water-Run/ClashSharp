@@ -1,6 +1,7 @@
 using ClashSharp.Installer.Contracts;
 using ClashSharp.Installer.Packages;
 using ClashSharp.Installer.Payloads;
+using Windows.ApplicationModel;
 
 namespace ClashSharp.Installer.Windows.Packages;
 
@@ -53,6 +54,13 @@ internal static class WindowsPackageRegistrationInspector
         WindowsPackageRegistration registration = registrations[0]
             ?? throw new InstallerProtocolException(
                 "installer.package.inspection_result_invalid");
+        // Even a future same-family migration must never grant this installer
+        // servicing rights over a Microsoft Store signed package.
+        if (registration.SignatureKind == PackageSignatureKind.Store)
+        {
+            throw new InstallerProtocolException("installer.package.store_managed");
+        }
+
         if (registration.IsBundle
             || registration.IsDevelopmentMode
             || registration.IsFramework
@@ -135,7 +143,15 @@ internal sealed class WindowsTargetUserPackageCommitInspector
                 _packageManager,
                 request.TargetSid,
                 manifest);
+            if (request.Operation != InstallerOperation.Uninstall)
+            {
+                WindowsStoreRegistrationInspector.RequireStandalone(_packageManager, request.TargetSid, cancellationToken);
+            }
             cancellationToken.ThrowIfCancellationRequested();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (InstallerProtocolException)
         {

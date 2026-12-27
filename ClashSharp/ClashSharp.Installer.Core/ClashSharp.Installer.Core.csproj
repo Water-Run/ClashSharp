@@ -6,4 +6,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\Windows\PackagePublisherIdentity.cs" Link="Packaging\PackagePublisherIdentity.cs" />
+  </ItemGroup>
 </Project>

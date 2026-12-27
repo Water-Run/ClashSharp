@@ -189,6 +189,11 @@ public sealed class InstallerDirectoryCleanupPresentationTests
         await viewModel.InitializeAsync();
         await (operation == InstallerOperation.Uninstall
             ? viewModel.SecondaryActionCommand : viewModel.PrimaryActionCommand).ExecuteAsync();
+        if (operation == InstallerOperation.Uninstall)
+        {
+            Assert.True(viewModel.IsStandaloneRemovalVisible);
+            await viewModel.ConfirmStandaloneRemovalCommand.ExecuteAsync();
+        }
     }
 
     private sealed class AccountActionRuntime : IInstallerRuntime, IInstallerOwnerTransferRuntime, IInstallerRetiredUninstallRuntime

@@ -131,6 +131,24 @@
             Text="{Binding StatusDetail, Mode=OneWay}"
             Style="{StaticResource MutedTextStyle}"
             AutomationProperties.LiveSetting="Polite" />
+          <TextBlock TextWrapping="Wrap" Margin="0,8,0,0"
+                     Visibility="{Binding IsStoreLinkVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <Hyperlink Command="{Binding OpenStoreCommand}" AutomationProperties.Name="{l:T '在 Microsoft Store 中查看'}"><Run Text="{l:T '在 Microsoft Store 中查看'}" /></Hyperlink>
+            <Run Text="{l:T '商店版使用系统代理。透明代理需要独立版。'}" />
+          </TextBlock>
+          <TextBlock TextWrapping="Wrap" Margin="0,8,0,0"
+                     Visibility="{Binding IsInstalledAppsLinkVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <Hyperlink Command="{Binding OpenInstalledAppsCommand}" AutomationProperties.Name="{l:T '打开已安装的应用'}"><Run Text="{l:T '打开已安装的应用'}" /></Hyperlink>
+          </TextBlock>
+          <TextBlock TextWrapping="Wrap" Text="{Binding LinkFailure, Mode=OneWay}" AutomationProperties.LiveSetting="Polite">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource MutedTextStyle}">
+                <Style.Triggers>
+                  <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
           <StackPanel
             Margin="0,12,0,0"
             Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -349,6 +367,26 @@
             </WrapPanel>
           </StackPanel>
         </Border>
+        <Border
+          Style="{StaticResource InstallerConfirmationStyle}"
+          AutomationProperties.Name="{l:T '卸载独立版？'}"
+          IsVisibleChanged="OnStandaloneRemovalVisibilityChanged"
+          Visibility="{Binding IsStandaloneRemovalVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+          <StackPanel>
+            <TextBlock Text="{l:T '卸载独立版？'}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
+                       AutomationProperties.HeadingLevel="Level1" AutomationProperties.LiveSetting="Assertive" />
+            <TextBlock Margin="0,10,0,16" Style="{StaticResource MutedTextStyle}"
+                       Text="{Binding StandaloneRemovalDetail, Mode=OneWay}" />
+            <WrapPanel HorizontalAlignment="Right">
+              <Button x:Name="DeclineStandaloneRemovalButton" Margin="0,0,10,0"
+                      Content="{l:T '暂不卸载'}" Command="{Binding DeclineStandaloneRemovalCommand}"
+                      IsCancel="True" AutomationProperties.Name="{l:T '暂不卸载'}" />
+              <Button x:Name="ConfirmStandaloneRemovalButton"
+                      Content="{l:T '确认卸载独立版'}" Command="{Binding ConfirmStandaloneRemovalCommand}"
+                      AutomationProperties.Name="{l:T '确认卸载独立版'}" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
         <Expander
           x:Name="DetailsExpander"
           Margin="0,24,0,0"
@@ -561,7 +599,7 @@
             Command="{Binding PrimaryActionCommand}"
             Visibility="{Binding IsPrimaryActionVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
             Style="{StaticResource InstallerPrimaryButtonStyle}"
-            IsDefault="True"
+            IsDefault="{Binding IsPrimaryActionDefault, Mode=OneWay}"
             AutomationProperties.Name="{Binding PrimaryActionAutomationName, Mode=OneWay}" />
           <Button
             x:Name="CancelOperationButton"

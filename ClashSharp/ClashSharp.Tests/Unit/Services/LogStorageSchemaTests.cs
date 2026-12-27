@@ -27,8 +27,25 @@ public sealed class LogStorageSchemaTests
         LogStorageSchema.EnsureCreated(connection);
         command.CommandText = "SELECT LatencyMilliseconds FROM NodeHealthStats WHERE ProfileId = '' AND NodeName = 'Exit';";
         Assert.Equal(42L, command.ExecuteScalar());
-        command.CommandText = "INSERT INTO NodeHealthStats VALUES ('profile', 'Exit', 'JP', 10, 1710000001);";
+        command.CommandText = "INSERT INTO NodeHealthStats (ProfileId, NodeName, RegionCode, LatencyMilliseconds, UpdatedAtUnixTime) VALUES ('profile', 'Exit', 'JP', 10, 1710000001);";
         Assert.Equal(1, command.ExecuteNonQuery());
+    }
+
+    [Fact]
+    public void ExistingProfileHealthMigratesWithoutClaimingTheCurrentGeneration()
+    {
+        using SqliteConnection connection = OpenInMemoryConnection();
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = """
+            CREATE TABLE NodeHealthStats (ProfileId TEXT, NodeName TEXT, RegionCode TEXT, LatencyMilliseconds INTEGER,
+                UpdatedAtUnixTime INTEGER, PRIMARY KEY (ProfileId, NodeName));
+            INSERT INTO NodeHealthStats VALUES ('a', 'Exit', 'HK', 42, 1710000000);
+            """;
+        command.ExecuteNonQuery();
+        LogStorageSchema.EnsureCreated(connection);
+        LogStorageSchema.EnsureCreated(connection);
+        command.CommandText = "SELECT LatencyMilliseconds FROM NodeHealthStats WHERE ProfileId='a' AND ConfigurationIdentity IS NULL;";
+        Assert.Equal(42L, command.ExecuteScalar());
     }
 
     [Fact]

@@ -1,5 +1,4 @@
 using System;
-using System.Net.Http;
 using ClashSharp.ApplicationModel.Presentation;
 using ClashSharp.Model;
 using ClashSharp.Presentation.Adapters;
@@ -11,8 +10,6 @@ namespace ClashSharp.Presentation.Composition;
 /// <summary>Builds the explicit dependency graph for the about page.</summary>
 internal static class AboutPageComposition
 {
-    private static readonly HttpClient ReleaseHttpClient = GitHubReleaseUpdateChecker.CreateHttpClient();
-
     /// <summary>Creates dependencies from the AppHost-owned page context.</summary>
     public static Dependencies Create(PageCompositionContext context)
     {
@@ -21,7 +18,7 @@ internal static class AboutPageComposition
         AboutViewModel viewModel = new(
             new DisplayPageLocalizationAdapter(context.Localization, context.CreateDisplayFormatter()),
             new AboutCoreAdapter(context.MihomoCore),
-            new GitHubReleaseUpdateChecker(ReleaseHttpClient, applicationVersion),
+            ApplicationUpdateCheckerFactory.Create(applicationVersion),
             new WindowsUriLauncher(),
             context.ErrorSink, context.Notifications,
             ApplicationVersion.SourceRevision, ApplicationVersion.BuildTimestamp);

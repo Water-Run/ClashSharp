@@ -353,7 +353,7 @@ internal sealed partial class MasterControlViewModel : ObservableObject, ILocali
             operationName: "master-load");
         _toggleTransparentProxyCommand = CreatePageCommand(
             ToggleTransparentProxyAsync,
-            "master-transparent-proxy-setting");
+            "master-transparent-proxy-setting", () => !Distribution.AppDistribution.IsStore);
         _toggleStartupLaunchCommand = CreatePageCommand(
             ToggleStartupLaunchAsync,
             "master-startup-launch-setting");
@@ -374,8 +374,8 @@ internal sealed partial class MasterControlViewModel : ObservableObject, ILocali
                 token => TogglePreferenceAsync(key, token),
                 $"master-preference-{key.Value}"));
 
-        AsyncRelayCommand CreatePageCommand(Func<CancellationToken, Task> apply, string operationName) =>
-            new(token => runTileOperationAsync(apply, token), errorSink, operationName: operationName);
+        AsyncRelayCommand CreatePageCommand(Func<CancellationToken, Task> apply, string operationName, Func<bool>? canExecute = null) =>
+            new(token => runTileOperationAsync(apply, token), errorSink, canExecute, operationName: operationName);
 
         CoreStatusText = string.Empty;
         SystemProxyStatusText = string.Empty;
@@ -810,7 +810,7 @@ internal sealed partial class MasterControlViewModel : ObservableObject, ILocali
             string fallbackMessage = _localization.GetString("Master.Log.ApplyModeFailed");
             SetLocalizedOperationError("Master.Log.ApplyModeFailed",
                 RuntimeFailureDiagnostics.TryExtractCode(exception, out string? diagnosticCode) ? diagnosticCode : null);
-            _log.Append("Error", "MasterControl", fallbackMessage, exception.Message);
+            _log.Append("Error", "MasterControl", fallbackMessage, exception.GetType().Name);
         }
         catch (OperationCanceledException)
         {

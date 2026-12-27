@@ -112,11 +112,13 @@ internal sealed partial class SettingsViewModel
 
     public string TransparentProxyTitleText => _getString("Settings.TransparentProxy.Title");
 
-    public string TransparentProxyDescriptionText => _getString("Settings.TransparentProxy.Description");
+    public string TransparentProxyDescriptionText => _getString(Distribution.AppDistribution.IsStore
+        ? "Settings.TransparentProxy.StoreEdition" : "Settings.TransparentProxy.Description");
 
     public string TransparentProxyServiceTitleText => _getString("Settings.TransparentProxy.Service.Title");
 
-    public string TransparentProxyServiceDescriptionText => _getString("Settings.TransparentProxy.Service.Description");
+    public string TransparentProxyServiceDescriptionText => _getString(Distribution.AppDistribution.IsStore
+        ? "Settings.TransparentProxy.Service.StoreEdition" : "Settings.TransparentProxy.Service.Description");
 
     public string RemoveRegistrationText => _getString("Command.RemoveRegistration");
 
@@ -238,9 +240,11 @@ internal sealed partial class SettingsViewModel
 
     public string WindowsNativeSectionTitleText => _getString("Settings.Section.WindowsNative");
 
-    public string WindowsNativeTitleText => _getString("Settings.WindowsNative.Title");
+    public string WindowsNativeTitleText => _getString(Distribution.AppDistribution.IsStore
+        ? "Settings.WindowsNative.StoreTitle" : "Settings.WindowsNative.Title");
 
-    public string WindowsNativeDescriptionText => _getString("Settings.WindowsNative.Description");
+    public string WindowsNativeDescriptionText => _getString(Distribution.AppDistribution.IsStore
+        ? "Settings.WindowsNative.StoreDescription" : "Settings.WindowsNative.Description");
 
     public string OpenText => _getString("Command.Open");
 

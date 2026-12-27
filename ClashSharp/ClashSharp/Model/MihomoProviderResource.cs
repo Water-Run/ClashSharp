@@ -20,4 +20,12 @@ public readonly record struct MihomoProviderResource(
     DateTimeOffset? UpdatedAt)
 {
     internal IReadOnlyList<MihomoProviderMember>? Members { get; init; }
+
+    // A TUN service sees only inline data. The UI binds an original HTTP source to
+    // the exact profile generation shown, never to a URL supplied by the controller.
+    internal string? TunSnapshotIdentity { get; init; }
+
+    internal bool CanUpdate => TunSnapshotIdentity is not null ||
+        !(string.Equals(VehicleType, "Inline", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(VehicleType, "Compatible", StringComparison.OrdinalIgnoreCase));
 }

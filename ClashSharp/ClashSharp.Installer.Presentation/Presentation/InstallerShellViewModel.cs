@@ -84,8 +84,9 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
     /// <param name="packageVersion">Display-only version from the executable's embedded manifest, independent of successful inspection.</param>
     /// <param name="isInternalCandidate">Whether the executable was built as an internal test candidate.</param>
     /// <param name="text">Localized text shared with the window; Simplified Chinese when omitted.</param>
+    /// <param name="distributionLinks">Optional fixed navigation destinations provided by Windows.</param>
     public InstallerShellViewModel(IInstallerRuntime runtime, string? packageVersion = null, bool isInternalCandidate = false,
-        InstallerText? text = null)
+        InstallerText? text = null, IInstallerDistributionLinks? distributionLinks = null)
     {
         ArgumentNullException.ThrowIfNull(runtime);
         _runtime = runtime;
@@ -101,12 +102,20 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
             _displayVersion = packageVersion;
         }
         _isInternalCandidate = isInternalCandidate;
+        _distributionLinks = distributionLinks;
+        OpenStoreCommand = new AsyncDelegateCommand(() => OpenDistributionLinkAsync(false),
+            () => IsStoreLinkVisible, SetUnhandledCommandFailure);
+        OpenInstalledAppsCommand = new AsyncDelegateCommand(() => OpenDistributionLinkAsync(true),
+            () => IsInstalledAppsLinkVisible, SetUnhandledCommandFailure);
         LaunchApplicationCommand = new AsyncDelegateCommand(LaunchInstalledApplicationAsync,
             () => IsLaunchApplicationVisible, SetUnhandledCommandFailure);
         CompletePreferencesCommand = new AsyncDelegateCommand(
             () => ExecuteOperationAsync(null, completePreferences: true), () => IsCompletePreferencesVisible, SetUnhandledCommandFailure);
         ResetInstallPreferencesCommand = new DelegateCommand(ResetInstallPreferences,
             () => CanEditInstallPreferences && HasCustomInstallPreferences);
+        ConfirmStandaloneRemovalCommand = new AsyncDelegateCommand(ConfirmStandaloneRemovalAsync,
+            () => IsStandaloneRemovalVisible, SetUnhandledCommandFailure);
+        DeclineStandaloneRemovalCommand = new DelegateCommand(DeclineStandaloneRemoval, () => IsStandaloneRemovalVisible);
         RefreshCommand = new AsyncDelegateCommand(
             RefreshAsync,
             () => CanStartOperation,
@@ -209,6 +218,9 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
     /// <summary>Gets whether the trusted idle state exposes its one primary mutation.</summary>
     public bool IsPrimaryActionVisible => CanStartOperation && CanExecuteMutations;
 
+    /// <summary>Prevents an unintentional Enter key from confirming a destructive removal.</summary>
+    public bool IsPrimaryActionDefault => IsPrimaryActionVisible && _primaryOperation != InstallerOperation.Uninstall;
+
     /// <summary>Gets whether the trusted installed state exposes its secondary mutation.</summary>
     public bool IsSecondaryActionVisible => IsPrimaryActionVisible && HasSecondaryAction;
 
@@ -220,7 +232,8 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
     public bool IsCancelActionVisible => IsBusy && !IsOwnerTransferConfirmationVisible && !IsRetiredUninstallConfirmationVisible;
 
     /// <summary>Gets whether the ordinary status and diagnostics are shown instead of an explicit confirmation.</summary>
-    public bool IsOperationSummaryVisible => !IsOwnerTransferConfirmationVisible && !IsRetiredUninstallConfirmationVisible;
+    public bool IsOperationSummaryVisible => !IsOwnerTransferConfirmationVisible && !IsRetiredUninstallConfirmationVisible
+        && !IsStandaloneRemovalVisible;
 
     /// <summary>Gets whether this generation is waiting for a requested cancellation to finish.</summary>
     public bool IsCancellationRequested
@@ -496,9 +509,10 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
             }
 
             ValidateReadiness(readiness);
-            _canLaunchApplication = readiness.ProductState == InstallerProductState.Installed
+            SetDistribution(readiness);
+            _canLaunchApplication = !_storeInstalled && readiness.ProductState == InstallerProductState.Installed
                 && _runtime is IInstallerApplicationLaunchRuntime { SupportsApplicationLaunch: true };
-            _accountActionsBlocked = false;
+            _accountActionsBlocked = _storeInstalled;
             _canRestoreOriginal = readiness.CanRestoreOriginal;
             _hasPendingUserPreferences = readiness.PendingUserPreferences && readiness.CanExecute && readiness.ProductState == InstallerProductState.Installed;
             CanExecuteMutations = readiness.CanExecute;
@@ -508,7 +522,7 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
             DisplayVersion = readiness.DisplayVersion;
             Capabilities = readiness.Capabilities.ToArray();
             ApplyProductState(readiness);
-            StatusBadge = readiness.CanExecute
+            StatusBadge = _storeInstalled ? T("商店版") : readiness.CanExecute
                 ? readiness.ProductState switch
                 {
                     InstallerProductState.Available => T("未安装"),
@@ -542,9 +556,9 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
         }
     }
 
-    private Task ExecutePrimaryOperationAsync() => ExecuteOperationAsync(_primaryOperation);
+    private Task ExecutePrimaryOperationAsync() => RequestOperationAsync(_primaryOperation);
 
-    private Task ExecuteSecondaryOperationAsync() => ExecuteOperationAsync(_secondaryOperation);
+    private Task ExecuteSecondaryOperationAsync() => RequestOperationAsync(_secondaryOperation);
 
     private async Task ExecuteOperationAsync(InstallerOperation? requestedOperation, bool ownerTransfer = false,
         bool retiredUninstall = false, bool originalRestore = false, bool completePreferences = false)
@@ -658,6 +672,11 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
                 throw new InstallerProtocolException("installer.runtime.result_invalid");
             }
             ApplyExecutionResult(result);
+            if (_storeInstalled && requestedOperation == InstallerOperation.Uninstall
+                && result.Outcome == InstallerExecutionOutcome.Succeeded && result.DirectoryCleanupReport is null)
+            {
+                StatusDetail = T("独立版已移除。商店版仍由 Windows 管理。");
+            }
             ApplyPreferencesWarnings(result, requestedOperation);
             OfferInstalledApplication(result, !originalRestore && !retiredUninstall
                 && (ownerTransfer || completePreferences || requestedOperation is InstallerOperation.Install or InstallerOperation.Repair));
@@ -729,13 +748,13 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
         }
     }
 
-    private bool CanStartOperation => !_disposed && !_shutdownRequested && !IsBusy;
+    private bool CanStartOperation => !_disposed && !_shutdownRequested && !_awaitingRemoval && !IsBusy;
 
     private OperationGeneration? TryBeginOperation()
     {
         lock (_operationSync)
         {
-            if (_disposed || _shutdownRequested || _activeCancellation is not null)
+            if (_disposed || _shutdownRequested || _awaitingRemoval || _activeCancellation is not null)
             {
                 return null;
             }
@@ -901,7 +920,14 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
 
     private void ApplyFailureGuidance(string diagnosticCode)
     {
-        if (diagnosticCode == "installer.preferences.network_restore_unconfirmed")
+        if (diagnosticCode is "installer.package.store_managed" or "installer.package.channels_conflict"
+            or "installer.package.store_identity_invalid")
+        {
+            _accountActionsBlocked = true;
+            StatusTitle = T("请检查安装渠道");
+            StatusDetail = T("无法确认安装渠道。请在 Windows 设置中检查已安装的 Clash#，然后重新检查。");
+        }
+        else if (diagnosticCode == "installer.preferences.network_restore_unconfirmed")
         {
             StatusTitle = T("请先还原网络修正");
             StatusDetail = T("无法确认网络修正已还原，已停止卸载。请在 Clash# 的设置中打开 Windows 集成，还原终端、WSL 和 Microsoft Store 的修正，然后退出应用并重试。");
@@ -981,7 +1007,8 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
         if (!cleanup.HasRetained)
         {
             StatusTitle = T("卸载已完成");
-            StatusDetail = T("Clash# 已从此电脑移除。可以关闭安装器，或重新检查以再次安装。");
+            StatusDetail = _storeInstalled ? T("独立版已移除。商店版仍由 Windows 管理。")
+                : T("Clash# 已从此电脑移除。可以关闭安装器，或重新检查以再次安装。");
             return;
         }
 
@@ -1025,6 +1052,8 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
     private void InvalidateReadiness()
     {
         _offersCertificateRemoval = false;
+        _offerStore = false;
+        LinkFailure = string.Empty;
         _canLaunchApplication = false;
         _canRestoreOriginal = false;
         Capabilities = Array.Empty<InstallerCapabilityStatus>();
@@ -1037,6 +1066,10 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
 
     private void NotifyCommandAvailability()
     {
+        ConfirmStandaloneRemovalCommand.NotifyCanExecuteChanged();
+        DeclineStandaloneRemovalCommand.NotifyCanExecuteChanged();
+        OpenStoreCommand.NotifyCanExecuteChanged();
+        OpenInstalledAppsCommand.NotifyCanExecuteChanged();
         LaunchApplicationCommand.NotifyCanExecuteChanged();
         RefreshCommand.NotifyCanExecuteChanged();
         PrimaryActionCommand.NotifyCanExecuteChanged();
@@ -1051,10 +1084,15 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
 
     private void NotifyActionVisibility()
     {
+        OnPropertyChanged(nameof(StandaloneRemovalDetail));
+        OnPropertyChanged(nameof(IsStandaloneRemovalVisible));
+        OnPropertyChanged(nameof(IsStoreLinkVisible));
+        OnPropertyChanged(nameof(IsInstalledAppsLinkVisible));
         OnPropertyChanged(nameof(IsLaunchApplicationVisible));
         OnPropertyChanged(nameof(IsLaunchApplicationEmphasized));
         OnPropertyChanged(nameof(IsLaunchApplicationSecondary));
         OnPropertyChanged(nameof(IsPrimaryActionVisible));
+        OnPropertyChanged(nameof(IsPrimaryActionDefault));
         OnPropertyChanged(nameof(IsSecondaryActionVisible));
         OnPropertyChanged(nameof(IsOriginalRestoreActionVisible));
         OnPropertyChanged(nameof(IsCancelActionVisible));
@@ -1069,11 +1107,12 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
     private void ApplyProductState(InstallerRuntimeReadiness readiness)
     {
         _isUpgrade = readiness.IsUpgrade;
+        _resumeRemoval = readiness.RecoveryOperation == InstallerOperation.Uninstall;
         _offersCertificateRemoval = readiness.ProductState == InstallerProductState.Installed
             && readiness.AllowedOperations.Contains(InstallerOperation.Uninstall)
             && _runtime is IInstallerCertificateRetention { SupportsCertificateRetention: true };
         OnPropertyChanged(nameof(IsCertificateRemovalVisible));
-        _offersInstallPreferences = readiness.ProductState == InstallerProductState.Available
+        _offersInstallPreferences = !_storeInstalled && readiness.ProductState == InstallerProductState.Available
             && _runtime is IInstallerPreferencesRuntime { SupportsInstallPreferences: true };
         InstallerOperation fallbackOperation = readiness.ProductState switch
         {
@@ -1089,7 +1128,9 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
         _secondaryOperation = readiness.AllowedOperations.Count > 1
             ? readiness.AllowedOperations[1]
             : null;
-        PrimaryActionText = readiness.ProductState == InstallerProductState.RecoveryRequired
+        PrimaryActionText = _storeInstalled && _primaryOperation == InstallerOperation.Uninstall
+            ? T("仅卸载独立版")
+            : readiness.ProductState == InstallerProductState.RecoveryRequired
             ? GetContinueLabel(_primaryOperation)
             : GetOperationLabel(_primaryOperation, _isUpgrade);
         SecondaryActionText = _secondaryOperation is { } secondary
@@ -1132,6 +1173,8 @@ public sealed partial class InstallerShellViewModel : INotifyPropertyChanged, ID
         if (readiness is null
             || !HasValidProductState(readiness)
             || !HasValidAllowedOperations(readiness)
+            || readiness.Store is not null && (readiness.CanRestoreOriginal || readiness.PendingUserPreferences
+                || readiness.AllowedOperations.Any(static operation => operation != InstallerOperation.Uninstall))
             || readiness.IsUpgrade && (!readiness.CanExecute || readiness.ProductState != InstallerProductState.Installed
                 || !readiness.AllowedOperations.Contains(InstallerOperation.Repair))
             || readiness.CanRestoreOriginal && (!readiness.CanExecute || readiness.ProductState != InstallerProductState.RecoveryRequired

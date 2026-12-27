@@ -14,7 +14,7 @@ public sealed class TrayStatusServiceTests
     {
         _ = RuntimeDnsConfigurationReader.Read(text, out string? fallback);
         var state = ActiveRuntime(ClashSharpMode.RuleTakeover) with { RuleFallback = fallback };
-        TrayStatusRuntimeAdapter runtime = new(_ => Task.FromResult<IReadOnlyList<MihomoProxyGroup>>(
+        TrayStatusRuntimeAdapter runtime = new(_ => StaticGroups(
             [new("AAA", "Selector", "DIRECT", ["DIRECT"]), new("Main", "Selector", "Exit", ["Exit"])]), () => state);
         TrayStatusService service = new(runtime, new FakeHealthStorage(), static name => name);
         var snapshot = await service.GetSnapshotAsync(default);
@@ -34,7 +34,7 @@ public sealed class TrayStatusServiceTests
         TrayStatusRuntimeAdapter adapter = new(_ =>
         {
             reads++;
-            return Task.FromResult<IReadOnlyList<MihomoProxyGroup>>([new("GLOBAL", "Selector", "Inactive selection", ["Inactive selection"])]);
+            return StaticGroups([new("GLOBAL", "Selector", "Inactive selection", ["Inactive selection"])]);
         }, () => state);
         FakeHealthStorage health = new() { LatencyMilliseconds = 42 };
         TrayStatusService service = new(adapter, health, static text => text);
@@ -66,7 +66,7 @@ public sealed class TrayStatusServiceTests
         TrayStatusService service = new(new TrayStatusRuntimeAdapter(_ =>
         {
             state = state with { AppliedPlan = state.AppliedPlan! with { ProfileId = "custom-profile" } };
-            return Task.FromResult<IReadOnlyList<MihomoProxyGroup>>([]);
+            return StaticGroups([]);
         }, () => state), new FakeHealthStorage(), static text => text);
 
         Assert.Equal(TrayStatusSnapshot.Unavailable, await service.GetSnapshotAsync(CancellationToken.None));
@@ -200,7 +200,7 @@ public sealed class TrayStatusServiceTests
                 state = changeMode
                     ? ActiveRuntime(ClashSharpMode.RuleTakeover)
                     : state with { AppliedGeneration = 2 };
-                return Task.FromResult<IReadOnlyList<MihomoProxyGroup>>([]);
+                return StaticGroups([]);
             },
             () => state);
 
@@ -217,7 +217,7 @@ public sealed class TrayStatusServiceTests
             _ =>
             {
                 if (cancelDuringRead) { cancellation.Cancel(); }
-                return Task.FromResult<IReadOnlyList<MihomoProxyGroup>>(
+                return StaticGroups(
                     [new("GLOBAL", "Selector", "Node", ["Node"])]);
             },
             () => ActiveRuntime(ClashSharpMode.FullTakeover));
@@ -278,16 +278,19 @@ public sealed class TrayStatusServiceTests
         }
     }
 
+    private static Task<TrayProxyData> StaticGroups(IReadOnlyList<MihomoProxyGroup> groups) =>
+        Task.FromResult(new TrayProxyData(groups));
+
     private sealed class FakeHealthStorage : ITrayStatusHealthStorage
     {
         public int? LatencyMilliseconds { get; init; }
 
         public string? RequestedNodeName { get; private set; }
 
-        public int? GetNodeLatencyMilliseconds(string nodeName)
+        public NodeLatencyObservation? ReadNodeLatency(string nodeName, string profileId, string? configurationIdentity)
         {
             RequestedNodeName = nodeName;
-            return LatencyMilliseconds;
+            return LatencyMilliseconds is int ms ? new NodeLatencyObservation(ms, string.Empty, null) : null;
         }
     }
 }

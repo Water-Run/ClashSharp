@@ -93,7 +93,7 @@ public sealed partial class Links : Page
             TextBox uriBox = new()
             {
                 Header = _getString("Links.Dialog.Uri"),
-                PlaceholderText = "https://example.com/subscription.yaml",
+                PlaceholderText = _getString("Profiles.Import.Placeholder"),
                 Text = _viewModel.ImportUriDraft,
             };
             StackPanel content = new()
@@ -121,6 +121,7 @@ public sealed partial class Links : Page
                 dialog.CloseButtonText = _getString("Command.Cancel");
                 nameBox.Header = _getString("Links.Dialog.Name");
                 uriBox.Header = _getString("Links.Dialog.Uri");
+                uriBox.PlaceholderText = _getString("Profiles.Import.Placeholder");
             });
             AttachInputValidation(dialog, content, nameBox, uriBox);
             ContentDialogResult result = await dialog.ShowManagedAsync(cancellationToken);
@@ -321,15 +322,37 @@ public sealed partial class Links : Page
     {
         InfoBar error = new() { IsClosable = false, Severity = InfoBarSeverity.Error };
         content.Children.Add(error);
-        string? validationKey = null;
-        dialog.Localize(() => error.Message = validationKey is null ? string.Empty : _getString(validationKey));
+        Func<string>? message = null;
+        uriBox.TextChanging += (_, _) =>
+        {
+            message = null;
+            error.IsOpen = false;
+        };
+        dialog.Localize(() => error.Message = message?.Invoke() ?? string.Empty);
         dialog.PrimaryButtonClick += (_, args) =>
         {
+            if (SubscriptionInstallLink.TryDecode(uriBox.Text, out var install))
+            {
+                args.Cancel = true;
+                uriBox.Text = install.Address;
+                uriBox.SelectionStart = 0;
+                if (install.SuggestedName is { } name && (string.IsNullOrWhiteSpace(nameBox.Text)
+                    || (intervalBox is null && nameBox.Text == _getString("Links.Dialog.DefaultName"))))
+                {
+                    nameBox.Text = name;
+                }
+                message = install.CreateReviewText(_getString);
+                error.Severity = InfoBarSeverity.Informational;
+                error.Message = message();
+                error.IsOpen = true;
+                return;
+            }
             string? key = LinksViewModel.ValidateInput(nameBox.Text, uriBox.Text, intervalBox?.Value ?? 24);
-            validationKey = key;
+            message = key is null ? null : () => _getString(key);
             args.Cancel = key is not null;
+            error.Severity = InfoBarSeverity.Error;
             error.IsOpen = key is not null;
-            error.Message = key is null ? string.Empty : _getString(key);
+            error.Message = message?.Invoke() ?? string.Empty;
         };
     }
 }

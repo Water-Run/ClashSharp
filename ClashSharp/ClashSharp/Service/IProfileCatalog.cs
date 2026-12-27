@@ -53,6 +53,8 @@ internal interface IProfileCatalog
 
     Task<bool> TryApplyActiveProfileAsync(string profileId, CancellationToken cancellationToken);
 
+    Task<bool> RefreshTunProvidersAsync(TunProviderRefresh request, CancellationToken cancellationToken);
+
     Task RetryPendingProfileCleanupAsync(CancellationToken cancellationToken);
 
     /// <summary>Invalidates cached rows after an externally coordinated catalog replacement.</summary>

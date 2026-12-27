@@ -40,6 +40,8 @@ public sealed class InstallerLaunchPresentationTests
         Assert.False(model.IsLaunchApplicationEmphasized);
 
         await model.SecondaryActionCommand.ExecuteAsync();
+        Assert.True(model.IsStandaloneRemovalVisible);
+        await model.ConfirmStandaloneRemovalCommand.ExecuteAsync();
 
         Assert.False(model.IsLaunchApplicationVisible);
         Assert.Equal(0, runtime.Launches);

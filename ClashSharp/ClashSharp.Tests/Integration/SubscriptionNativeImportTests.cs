@@ -34,7 +34,18 @@ public sealed class SubscriptionNativeImportTests
         int mixedPort = mixedReservation.Port;
         int controllerPort = ((IPEndPoint)controllerReservation.LocalEndpoint).Port;
         const string secret = "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef";
-        string candidate = MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(Profile, mixedPort, ClashSharpMode.RuleTakeover, false, secret);
+        await using LoopbackHttpServer health = new((context, _) =>
+        {
+            context.Response.StatusCode = 204;
+            context.Response.Close();
+            return Task.CompletedTask;
+        });
+        string profile = Profile.Replace("rules:", $$"""
+              - { name: Fast, type: url-test, proxies: [Import smoke node, DIRECT], url: '{{health.Url()}}', interval: 3600 }
+              - { name: Backup, type: fallback, proxies: [Import smoke node, DIRECT], url: '{{health.Url()}}', interval: 3600 }
+            rules:
+            """, StringComparison.Ordinal);
+        string candidate = MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(profile, mixedPort, ClashSharpMode.RuleTakeover, false, secret);
         // Keep the production overlay, isolating only its fixed controller port from the user's live clients.
         candidate = candidate.Replace("127.0.0.1:9090", $"127.0.0.1:{controllerPort}", StringComparison.Ordinal);
         string config = scratch.Combine("config.yaml");
@@ -81,6 +92,24 @@ public sealed class SubscriptionNativeImportTests
             using StringContent selection = new("{\"name\":\"Import smoke node\"}", Encoding.UTF8, "application/json");
             using HttpResponseMessage selected = await controller.PutAsync("proxies/Import%20smoke%20group", selection, deadline.Token);
             selected.EnsureSuccessStatusCode();
+            var client = new MihomoControllerClient(controller, controller.BaseAddress, secret);
+            var store = new ProxySelectionStore(scratch.Combine("choices.json"));
+            var plan = new RuntimeConfigurationActivationPlan(ClashSharpMode.RuleTakeover, false, mixedPort, "native");
+            var choices = new ProxySelectionService(store, client.GetProxyGroupsAsync, client.SelectProxyAsync,
+                () => new(true, plan), UncoordinatedProfileCatalogMutationCoordinator.Instance,
+                clearFixed: client.ClearFixedProxyAsync);
+            foreach (string name in new[] { "Fast", "Backup" })
+            {
+                async Task<MihomoProxyGroup> ReadGroupAsync() =>
+                    (await client.GetProxyGroupsAsync(deadline.Token)).Single(group => group.Name == name);
+                Assert.Equal(string.Empty, (await ReadGroupAsync()).FixedSelection);
+                await choices.SelectAsync(name, "DIRECT", deadline.Token);
+                Assert.Equal("DIRECT", (await ReadGroupAsync()).FixedSelection);
+                Assert.Equal("DIRECT", store.Read("native")[name]);
+                await choices.ClearFixedAsync(name, deadline.Token);
+                Assert.Equal(string.Empty, (await ReadGroupAsync()).FixedSelection);
+                Assert.Empty(store.Read("native"));
+            }
             await using LoopbackHttpServer target = new(async (context, token) =>
             {
                 byte[] payload = "clashsharp-native-import-ok"u8.ToArray();

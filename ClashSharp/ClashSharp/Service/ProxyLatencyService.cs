@@ -41,13 +41,15 @@ public sealed partial class ProxyLatencyService
     private readonly IProxyLatencyProbe _probe;
     private readonly MihomoControllerClient? _controller;
     private readonly Func<string> _getProfileId;
+    private readonly Func<RuntimeConfigurationIntegrityObservation>? _observeRuntime;
 
     private IReadOnlyDictionary<MeasurementKey, ProxyNode> _latestMeasurements = new Dictionary<MeasurementKey, ProxyNode>();
 
-    private readonly record struct MeasurementKey(string Profile, string? Provider, string Name, string Protocol, string Host, int? Port)
+    private readonly record struct MeasurementKey(string Scope, string? Provider, DateTimeOffset? ProviderUpdatedAt,
+        string Name, string Protocol, string Host, int? Port)
     {
         internal static MeasurementKey For(string profile, ProxyNode node) =>
-            new(profile, node.ProviderName, node.Name, node.Protocol, node.ServerHost, node.ServerPort);
+            new(node.ConfigurationIdentity ?? profile, node.ProviderName, node.ProviderUpdatedAt, node.Name, node.Protocol, node.ServerHost, node.ServerPort);
     }
 
     /// <summary>Applies the last completed batch only when the node name and endpoint still match.</summary>
@@ -61,12 +63,14 @@ public sealed partial class ProxyLatencyService
 
     /// <summary>Initializes the latency service.</summary>
     internal ProxyLatencyService(IProxyLatencyStorage storage, IProxyLatencyProbe probe,
-        MihomoControllerClient? controller = null, Func<string>? getProfileId = null)
+        MihomoControllerClient? controller = null, Func<string>? getProfileId = null,
+        Func<RuntimeConfigurationIntegrityObservation>? observeRuntime = null)
     {
         _storage = storage ?? throw new ArgumentNullException(nameof(storage));
         _probe = probe ?? throw new ArgumentNullException(nameof(probe));
         _controller = controller;
         _getProfileId = getProfileId ?? (static () => string.Empty);
+        _observeRuntime = observeRuntime;
     }
 
     /// <summary>Tests all provided nodes and records health rows for each node.</summary>
@@ -83,7 +87,19 @@ public sealed partial class ProxyLatencyService
         ArgumentNullException.ThrowIfNull(nodes);
 
         cancellationToken.ThrowIfCancellationRequested();
-        string profile = _getProfileId();
+        // Read the manifest and configuration off the UI thread, twice per batch and never per row.
+        RuntimeConfigurationIntegrityObservation? baseline = _observeRuntime is null ? null
+            : await Task.Run(_observeRuntime, cancellationToken).ConfigureAwait(false);
+        if (baseline is { } observed)
+        {
+            string identity = observed.StatisticsIdentity;
+            if (!observed.IsKnown || nodes.Any(node => node.ConfigurationIdentity != identity
+                && (node.ConfigurationIdentity is not null || !node.Protocol.Equals("DIRECT", StringComparison.OrdinalIgnoreCase))))
+            {
+                throw new InvalidOperationException("The visible nodes do not belong to the applied configuration.");
+            }
+        }
+        string profile = baseline is null ? _getProfileId() : baseline.Value.AppliedPlan?.ProfileId ?? ProfileCatalogIds.BuiltInDirect;
         (bool route, bool viaService) = _controller is null
             ? (false, false)
             : await _controller.GetProbeRouteAsync(cancellationToken).ConfigureAwait(false);
@@ -140,7 +156,10 @@ public sealed partial class ProxyLatencyService
             measurements[MeasurementKey.For(profile, node)] = node;
         }
 
-        if (profile != _getProfileId()) { throw new InvalidOperationException("Profile changed during measurement."); }
+        if (_observeRuntime is not null ? baseline != _observeRuntime() : profile != _getProfileId())
+        {
+            throw new InvalidOperationException("Profile changed during measurement.");
+        }
         _storage.StoreNodeHealth(profile, results, cancellationToken);
         Volatile.Write(ref _latestMeasurements, measurements);
         return results;

@@ -54,7 +54,41 @@ public sealed partial class MihomoControllerClient
                 cancellationToken).ConfigureAwait(false);
             return MapProxyGroups(snapshot.Groups);
         }
+        return await GetDirectProxyGroupsAsync(cancellationToken).ConfigureAwait(false);
+    }
 
+    /// <summary>Shares the TUN snapshot. Direct mode reads provider metadata only for a measured provider member.</summary>
+    internal async Task<TrayProxyData> GetTrayProxyDataAsync(CancellationToken cancellationToken)
+    {
+        ControllerRoute route = await ResolveRouteAsync(cancellationToken).ConfigureAwait(false);
+        if (route.ServiceBinding is not null)
+        {
+            var snapshot = await GetServiceProxyRuntimeAsync(route.ServiceBinding, cancellationToken).ConfigureAwait(false);
+            return new TrayProxyData(MapProxyGroups(snapshot.Groups),
+                _ => Task.FromResult(MapProviders(snapshot.Providers, MihomoServiceIpcProviderKind.Proxy)));
+        }
+
+        return new TrayProxyData(await GetDirectProxyGroupsAsync(cancellationToken).ConfigureAwait(false), GetProxyProvidersAsync);
+    }
+
+    /// <summary>Projects both halves of a single service reply, avoiding mixed generations and a second full IPC frame.</summary>
+    internal async Task<(IReadOnlyList<MihomoProxyGroup> Groups, IReadOnlyList<MihomoProviderResource> Providers)>
+        GetProxyRuntimeAsync(CancellationToken cancellationToken)
+    {
+        ControllerRoute route = await ResolveRouteAsync(cancellationToken).ConfigureAwait(false);
+        if (route.ServiceBinding is not null)
+        {
+            var snapshot = await GetServiceProxyRuntimeAsync(route.ServiceBinding, cancellationToken).ConfigureAwait(false);
+            return (MapProxyGroups(snapshot.Groups), MapProviders(snapshot.Providers, kind: null));
+        }
+
+        var groups = await GetDirectProxyGroupsAsync(cancellationToken).ConfigureAwait(false);
+        var providers = await GetDirectProviderResourcesAsync(cancellationToken).ConfigureAwait(false);
+        return (groups, providers);
+    }
+
+    private async Task<IReadOnlyList<MihomoProxyGroup>> GetDirectProxyGroupsAsync(CancellationToken cancellationToken)
+    {
         using JsonDocument document = await GetJsonAsync("proxies", cancellationToken).ConfigureAwait(false);
         if (!document.RootElement.TryGetProperty("proxies", out JsonElement proxiesElement)
             || proxiesElement.ValueKind != JsonValueKind.Object)
@@ -89,11 +123,12 @@ public sealed partial class MihomoControllerClient
             }
 
             string name = FirstNonEmpty(GetString(proxyElement, "name"), proxyProperty.Name);
-            groups.Add(new MihomoProxyGroup(
-                name,
-                GetString(proxyElement, "type"),
-                FirstNonEmpty(GetString(proxyElement, "now"), candidates[0]),
-                candidates));
+            string type = GetString(proxyElement, "type");
+            groups.Add(new MihomoProxyGroup(name, type, FirstNonEmpty(GetString(proxyElement, "now"), candidates[0]), candidates)
+            {
+                FixedSelection = type is "URLTest" or "Fallback" && proxyElement.TryGetProperty("fixed", out var pin)
+                    && pin.ValueKind == JsonValueKind.String ? pin.GetString() : null,
+            });
         }
 
         return groups;
@@ -108,16 +143,24 @@ public sealed partial class MihomoControllerClient
     /// <exception cref="HttpRequestException">The mihomo API request fails.</exception>
     public async Task SelectProxyAsync(string groupName, string proxyName, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(groupName))
-        {
-            throw new ArgumentException("Proxy group name must not be empty.", nameof(groupName));
-        }
-
         if (string.IsNullOrWhiteSpace(proxyName))
         {
             throw new ArgumentException("Proxy name must not be empty.", nameof(proxyName));
         }
 
+        await ChangeSelectionAsync(groupName, proxyName, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Clears the fixed member of a verified automatic group, leaving health checks and live connections intact.</summary>
+    internal Task ClearFixedProxyAsync(string groupName, CancellationToken cancellationToken) =>
+        ChangeSelectionAsync(groupName, null, cancellationToken);
+
+    private async Task ChangeSelectionAsync(string groupName, string? proxyName, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(groupName) || groupName is "." or "..")
+        {
+            throw new ArgumentException("Invalid proxy group name.", nameof(groupName));
+        }
         ControllerRoute route = await ResolveRouteAsync(cancellationToken).ConfigureAwait(false);
         if (route.ServiceBinding is not null)
         {
@@ -127,16 +170,21 @@ public sealed partial class MihomoControllerClient
                 proxySelection: new MihomoServiceIpcProxySelection
                 {
                     GroupName = groupName,
-                    ProxyName = proxyName,
+                    ProxyName = proxyName ?? string.Empty,
+                    ClearFixed = proxyName is null,
                 },
                 cancellationToken: cancellationToken).ConfigureAwait(false);
             _ = RequireSuccessful(response);
             return;
         }
 
-        using HttpRequestMessage request = CreateRequest(
-            HttpMethod.Put,
-            $"proxies/{Uri.EscapeDataString(groupName)}");
+        string path = $"proxies/{Uri.EscapeDataString(groupName)}";
+        if (proxyName is null)
+        {
+            await SendWithoutBodyAsync(HttpMethod.Delete, path, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        using HttpRequestMessage request = CreateRequest(HttpMethod.Put, path);
         request.Content = JsonContent.Create(new Dictionary<string, string> { ["name"] = proxyName });
         using HttpResponseMessage httpResponse = await _httpClient
             .SendAsync(request, cancellationToken)

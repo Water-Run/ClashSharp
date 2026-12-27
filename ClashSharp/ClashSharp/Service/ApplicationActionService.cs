@@ -193,6 +193,10 @@ internal sealed class ApplicationActionService : IApplicationActionDispatcher
         bool transparentProxyEnabled,
         CancellationToken cancellationToken)
     {
+        if (transparentProxyEnabled && Distribution.AppDistribution.IsStore)
+        {
+            throw new InvalidOperationException(MihomoServiceIpcEndpoint.StoreEditionCode);
+        }
         return ApplyNetworkChangesAsync([Change(SettingsRegistry.Keys.TransparentProxyEnabled, transparentProxyEnabled)], cancellationToken);
     }
 

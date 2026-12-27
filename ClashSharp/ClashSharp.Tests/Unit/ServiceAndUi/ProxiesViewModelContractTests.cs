@@ -620,20 +620,21 @@ public sealed class ProxiesViewModelContractTests
 
         public Task<bool> IsRuntimeActiveAsync(CancellationToken cancellationToken) => Task.FromResult(Active);
 
-        public Task<IReadOnlyList<MihomoProxyGroup>> GetProxyGroupsAsync(CancellationToken cancellationToken)
+        public Task<(IReadOnlyList<MihomoProxyGroup> Groups, IReadOnlyList<MihomoProviderResource> Providers)>
+            GetProxyRuntimeAsync(CancellationToken cancellationToken)
         {
             if (FailNext is not null)
             {
                 Exception failure = FailNext;
                 FailNext = null;
-                return Task.FromException<IReadOnlyList<MihomoProxyGroup>>(failure);
+                return Task.FromException<(IReadOnlyList<MihomoProxyGroup>, IReadOnlyList<MihomoProviderResource>)>(failure);
             }
 
-            return Task.FromResult<IReadOnlyList<MihomoProxyGroup>>([.. Groups]);
+            return Task.FromResult<(IReadOnlyList<MihomoProxyGroup>, IReadOnlyList<MihomoProviderResource>)>(([.. Groups], [.. Providers]));
         }
 
-        public Task<IReadOnlyList<MihomoProviderResource>> GetProviderResourcesAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<MihomoProviderResource>>([.. Providers]);
+        public Task ClearFixedProxyAsync(string groupName, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("This fake has no pinnable groups.");
 
         public Task SelectProxyAsync(string groupName, string proxyName, CancellationToken cancellationToken)
         {

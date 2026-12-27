@@ -7,4 +7,6 @@ namespace ClashSharp.Service;
 internal interface IProxySelectionService : INetworkTakeoverProxySelections
 {
     Task SelectAsync(string groupName, string proxyName, CancellationToken cancellationToken);
+
+    Task ClearFixedAsync(string groupName, CancellationToken cancellationToken);
 }

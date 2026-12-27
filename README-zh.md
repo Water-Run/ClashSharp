@@ -20,7 +20,7 @@
 </div>
 
 > [!IMPORTANT]
-> Clash# 1.0.0 目前处于发布前验证阶段，尚未正式发布。CI 产物用于测试。安装包的来源和校验方式见[安装](./docs/guides/zh-Hans/installer.md)。
+> Clash# 1.0.0 尚未正式发布。首发仅通过 [GitHub Releases](https://github.com/Water-Run/ClashSharp/releases) 提供独立安装器。CI 产物仅供测试。下载与校验方法见[安装指南](./docs/guides/zh-Hans/installer.md)。
 
 Clash# 是 Windows 上的代理客户端，使用 [Mihomo](https://github.com/MetaCubeX/mihomo) 处理代理流量。
 

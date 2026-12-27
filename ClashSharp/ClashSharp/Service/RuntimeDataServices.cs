@@ -98,7 +98,8 @@ internal static class RuntimeDataServices
         public void StoreNodeHealth(string profileId, IReadOnlyList<ProxyNode> nodes, CancellationToken cancellationToken) =>
             RequireOwner().Logs.StoreNodeHealth(profileId, nodes, cancellationToken);
 
-        public int? GetNodeLatencyMilliseconds(string nodeName) => RequireOwner().Logs.GetNodeLatencyMilliseconds(nodeName);
+        public NodeLatencyObservation? ReadNodeLatency(string nodeName, string? appliedProfileId, string? configurationIdentity) =>
+            RequireOwner().Logs.ReadNodeLatency(nodeName, appliedProfileId, configurationIdentity);
 
         public void EnsureRuleHitRows(IEnumerable<RulePreview> rules) => RequireOwner().Logs.EnsureRuleHitRows(rules);
 
@@ -149,6 +150,8 @@ internal static class RuntimeDataServices
     {
         public Task SelectAsync(string groupName, string proxyName, CancellationToken cancellationToken) =>
             RequireOwner().Selections.SelectAsync(groupName, proxyName, cancellationToken);
+        public Task ClearFixedAsync(string groupName, CancellationToken cancellationToken) =>
+            RequireOwner().Selections.ClearFixedAsync(groupName, cancellationToken);
         public Task RestoreAsync(RuntimeConfigurationActivationPlan plan, CancellationToken cancellationToken) =>
             RequireOwner().Selections.RestoreAsync(plan, cancellationToken);
     }

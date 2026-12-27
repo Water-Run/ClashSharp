@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using ClashSharp.ApplicationModel.Presentation;
@@ -33,8 +32,6 @@ internal sealed record MasterControlPageDependencies(
 /// <summary>Builds the explicit dependency graph for the master-control page.</summary>
 internal static class MasterControlPageComposition
 {
-    private static readonly HttpClient ReleaseHttpClient = GitHubReleaseUpdateChecker.CreateHttpClient();
-
     /// <summary>Creates one page dependency graph from the AppHost-owned page context.</summary>
     public static MasterControlPageDependencies Create(
         PageCompositionContext context,
@@ -101,7 +98,7 @@ internal static class MasterControlPageComposition
             getRuntimeTrafficAsync: runtimeTrafficRate.GetSnapshotAsync,
             probeWebsiteAsync: networkProbe.CheckWebsiteAsync,
             probePublicIpAsync: networkProbe.GetPublicIpAsync,
-            updateChecker: new GitHubReleaseUpdateChecker(ReleaseHttpClient, ApplicationVersion.Current),
+            updateChecker: ApplicationUpdateCheckerFactory.Create(ApplicationVersion.Current),
             navigateToPage: navigateToPage, notifications: context.Notifications);
 
         return new MasterControlPageDependencies(

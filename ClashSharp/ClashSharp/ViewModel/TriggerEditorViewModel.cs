@@ -645,6 +645,7 @@ internal sealed class TriggerEditorViewModel : ObservableObject
     private ReadOnlyCollection<TriggerEditorOption<TriggerActionKind>> CreateActionOptions()
     {
         return Array.AsReadOnly(Enum.GetValues<TriggerActionKind>()
+            .Where(kind => !Distribution.AppDistribution.IsStore || kind != TriggerActionKind.SetTransparentProxy)
             .Select(kind => new TriggerEditorOption<TriggerActionKind>(
                 kind,
                 _getString($"Triggers.Action.{kind}"),

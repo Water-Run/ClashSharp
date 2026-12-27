@@ -54,6 +54,8 @@ public sealed class ProductionInstallerRuntime : IInstallerRuntime, IInstallerOw
         bool canExecute = allowedOperations.Count > 0;
         string diagnosticCode = inspection.Environment.IsApplicationRunning
             ? "installer.application_running"
+            : inspection.Environment.Store is not null
+                ? inspection.Environment.DistributionBlock(InstallerOperation.Install)!
             : !platformAllowsVisibleAction
                 ? inspection.Environment.BlockingDiagnosticCode!
                 : product.ProductState == InstallerProductState.RecoveryRequired
@@ -79,7 +81,8 @@ public sealed class ProductionInstallerRuntime : IInstallerRuntime, IInstallerOw
                 platformAllowsVisibleAction,
                 removalPathAvailable))
         {
-            PendingUserPreferences = inspection.PendingUserPreferences,
+            Store = inspection.Environment.Store,
+            PendingUserPreferences = inspection.Environment.Store is null && inspection.PendingUserPreferences,
             IsUpgrade = canExecute && product.ProductState == InstallerProductState.Installed
                 && allowedOperations.Contains(InstallerOperation.Repair) && IsNewerRelease(inspection),
             CanRestoreOriginal = canExecute && SupportsOriginalRestoration
@@ -279,6 +282,18 @@ public sealed class ProductionInstallerRuntime : IInstallerRuntime, IInstallerOw
                 T("关闭正在运行的应用后，选择“重新检查”继续。"));
         }
 
+        if (inspection.Environment.Store is { } store)
+        {
+            if (canExecute)
+            {
+                return (T("仅卸载独立版"), T("卸载前请备份独立版数据。Microsoft Store 版和它的数据将保留。"));
+            }
+
+            return (store.IsPreview ? T("已检测到商店预览版") : T("已通过 Microsoft Store 安装"),
+                store.IsPreview ? T("这是本地测试包。安装独立版前，请先备份数据，在 Windows 设置中卸载预览版，然后重新检查。")
+                    : T("请通过 Microsoft Store 更新。切换到独立版前，请先备份数据，在 Windows 设置中卸载商店版，然后重新检查。"));
+        }
+
         if (!canExecute)
         {
             InstallerPlatformGuidance guidance = InstallerPlatformGuidance.For(inspection.Environment.BlockingDiagnosticCode, _text);
@@ -351,7 +366,11 @@ public sealed class ProductionInstallerRuntime : IInstallerRuntime, IInstallerOw
             true),
         new(
             T("安装状态"),
-            inspection.Environment.InstalledPackageVersion is null
+            inspection.Environment.Store is { } store
+                ? store.IsHealthy
+                    ? F("Microsoft Store 版 {0} 由 Windows 管理。", store.Version)
+                    : F("Microsoft Store 版 {0} 需要在 Windows 设置中修复。", store.Version)
+                : inspection.Environment.InstalledPackageVersion is null
                 ? T("当前账户尚未安装 Clash#。")
                 : inspection.Environment.IsApplicationRunning
                     ? T("Clash# 正在运行，请关闭应用后继续。")
@@ -361,13 +380,18 @@ public sealed class ProductionInstallerRuntime : IInstallerRuntime, IInstallerOw
             !inspection.Environment.IsApplicationRunning),
         new(
             T("未完成的操作"),
-            inspection.DurableTransaction is null
+            inspection.DurableTransaction is not null && inspection.Environment.Store is not null
+                && inspection.DurableTransaction.Journal.Operation != InstallerOperation.Uninstall
+                ? T("切换渠道后，请使用原安装器继续未完成的操作。")
+                : inspection.DurableTransaction is null
                 ? T("没有需要继续的安装或维护操作。")
                 : T("发现上次未完成的操作，可使用此安装包继续。"),
             true),
         new(
             T("所需权限"),
-            T("配置系统组件时需要管理员权限；若 Windows 显示提示，请确认后继续。"),
+            inspection.Environment.Store is not null && !removalPathAvailable
+                ? T("检查商店版无需管理员权限。")
+                : T("配置系统组件时需要管理员权限；若 Windows 显示提示，请确认后继续。"),
             true),
     ];
 
@@ -378,6 +402,13 @@ public sealed class ProductionInstallerRuntime : IInstallerRuntime, IInstallerOw
         if (inspection.Environment.IsApplicationRunning)
         {
             return [];
+        }
+
+        if (inspection.Environment.Store is not null)
+        {
+            return product.ProductState == InstallerProductState.Installed
+                || product.RecoveryOperation == InstallerOperation.Uninstall
+                ? [InstallerOperation.Uninstall] : [];
         }
 
         return product.ProductState switch

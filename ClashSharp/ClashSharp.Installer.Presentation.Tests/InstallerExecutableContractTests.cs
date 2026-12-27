@@ -124,6 +124,13 @@ public sealed class InstallerExecutableContractTests
         XElement confirmation = Assert.Single(shell.Descendants(presentation + "Border"),
             static element => (string?)element.Attribute("AutomationProperties.Name") == "切换账户确认");
         Assert.DoesNotContain(confirmation, status.Descendants());
+        XElement removal = Assert.Single(shell.Descendants(presentation + "Border"),
+            static element => (string?)element.Attribute("AutomationProperties.Name") == "卸载独立版？");
+        XElement[] removalActions = removal.Descendants(presentation + "Button").ToArray();
+        Assert.Equal(2, removalActions.Length);
+        Assert.Equal("True", (string?)removalActions[0].Attribute("IsCancel"));
+        Assert.Equal("{Binding ConfirmStandaloneRemovalCommand}", (string?)removalActions[1].Attribute("Command"));
+        Assert.All(removalActions, static button => Assert.NotEqual("True", (string?)button.Attribute("IsDefault")));
         XElement[] decisions = confirmation.Descendants(presentation + "Button").ToArray();
         Assert.Equal(2, decisions.Length);
         Assert.All(decisions, static button => Assert.NotEqual("True", (string?)button.Attribute("IsDefault")));
@@ -201,6 +208,7 @@ public sealed class InstallerExecutableContractTests
         Assert.Equal(
             "{Binding IsPrimaryActionVisible, Converter={StaticResource BooleanToVisibilityConverter}}",
             (string?)primary.Attribute("Visibility"));
+        Assert.Equal("{Binding IsPrimaryActionDefault, Mode=OneWay}", (string?)primary.Attribute("IsDefault"));
     }
 
     [Fact]

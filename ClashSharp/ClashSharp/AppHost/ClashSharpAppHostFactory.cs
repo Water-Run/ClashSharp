@@ -226,7 +226,8 @@ internal static class ClashSharpAppHostFactory
                             provider.GetRequiredService<MihomoControllerClient>().SelectProxyAsync,
                             configuration.ObserveRuntimeConfigurationIntegrity,
                             new ProfileCatalogMutationCoordinator(mutationAdmission, provider.GetRequiredService<FairAsyncMutationGate>()),
-                            () => File.ReadAllText(configuration.GetState().ConfigPath))), runtime.ComposeAsync);
+                            () => File.ReadAllText(configuration.GetState().ConfigPath),
+                            provider.GetRequiredService<MihomoControllerClient>().ClearFixedProxyAsync)), runtime.ComposeAsync);
             });
             services.AddSingleton<DataGenerationBootstrapper>();
             services.AddSingleton(provider => new GenerationDataCandidatePreparer(dataRoot.Value, mutationAdmission,

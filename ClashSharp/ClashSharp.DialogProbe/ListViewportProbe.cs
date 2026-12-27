@@ -1,14 +1,14 @@
 extern alias Product;
 
+using ClashSharp.Model;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 using Windows.Graphics;
-using V = Product::ClashSharp.ViewModel;
 using Appearance = Product::ClashSharp.Service.AppThemeService;
 using TrafficTheme = Product::ClashSharp.Presentation.Adapters.ConnectionTrafficTheme;
-using ClashSharp.Model;
+using V = Product::ClashSharp.ViewModel;
 
 namespace ClashSharp.DialogProbe;
 

@@ -120,6 +120,20 @@ internal sealed class SubscriptionHttpTransport : IDisposable
         return client;
     }
 
+    /// <summary>A prefix of a YAML document can itself be valid YAML. Neither caller ever requests a range.</summary>
+    internal static void RequireCompleteDocument(HttpResponseMessage response)
+    {
+        response.EnsureSuccessStatusCode();
+        if (response.StatusCode == HttpStatusCode.PartialContent || response.Content.Headers.Contains("Content-Range"))
+        {
+            throw new InvalidDataException("A partial response cannot replace the complete configuration.");
+        }
+        if (response.Content.Headers.ContentEncoding.Any(static value => !value.Equals("identity", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidDataException("Unsupported configuration content encoding.");
+        }
+    }
+
     /// <summary>Routes each GET or HEAD redirect through system policy before considering recovery for that hop.</summary>
     internal Task<HttpResponseMessage> SendAsync(HttpMethod method, Uri uri, CancellationToken cancellationToken) =>
         SendAsync(method, uri, null, cancellationToken);

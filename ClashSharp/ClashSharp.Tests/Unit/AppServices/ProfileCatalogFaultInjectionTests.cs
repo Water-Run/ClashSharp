@@ -246,6 +246,29 @@ public sealed class ProfileCatalogFaultInjectionTests
         Assert.Contains(harness.Log.Entries, entry => entry.Message.Contains("kept aside", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("null")]
+    [InlineData("{\"Links\":[")]
+    public async Task FailedQuarantineDoesNotCacheDefaultsOrOverwriteTheOnlyCopy(string damaged)
+    {
+        await using CatalogHarness harness = new();
+        var oldLink = await harness.Service.AddSubscriptionLinkAsync("A", "https://example.invalid/a", default);
+        string original = await File.ReadAllTextAsync(harness.CatalogPath);
+        await File.WriteAllTextAsync(harness.CatalogPath, damaged);
+        await harness.ReopenAsync();
+        using (File.Open(harness.CatalogPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.Empty(harness.Service.GetSubscriptionLinks());
+            await Assert.ThrowsAsync<IOException>(() =>
+                harness.Service.AddSubscriptionLinkAsync("B", "https://example.invalid/b", default));
+            Assert.Equal(damaged, await File.ReadAllTextAsync(harness.CatalogPath));
+        }
+        await File.WriteAllTextAsync(harness.CatalogPath, original);
+        Assert.Equal(oldLink.Id, Assert.Single(harness.Service.GetSubscriptionLinks()).Id);
+        await harness.Service.AddSubscriptionLinkAsync("B", "https://example.invalid/b", default);
+        Assert.Equal(2, harness.Service.GetSubscriptionLinks().Count);
+    }
+
     /// <summary>Simulates another process holding the catalog without read sharing when the catalog is next read.</summary>
     /// <remarks>Before, the default catalog served for the failed read was cached, and the next save replaced the real one.</remarks>
     [Fact]

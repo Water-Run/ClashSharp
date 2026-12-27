@@ -20,7 +20,7 @@
 </div>
 
 > [!IMPORTANT]
-> Clash# 1.0.0 is in pre-release testing. There is no public release yet. CI artifacts are test builds. See [Installation](./docs/guides/en/installer.md) for the download and verification steps.
+> Clash# 1.0.0 is in pre-release testing. The first release will be available only as a standalone installer on [GitHub Releases](https://github.com/Water-Run/ClashSharp/releases). CI builds are for testing. See [Installation](./docs/guides/en/installer.md) for verification steps.
 
 Clash# is a proxy client for Windows. It uses [Mihomo](https://github.com/MetaCubeX/mihomo) to handle proxy traffic.
 

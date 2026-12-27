@@ -1,6 +1,5 @@
-using System.Security.Cryptography;
-using System.Text;
 using ClashSharp.Installer.Contracts;
+using ClashSharp.Packaging;
 
 namespace ClashSharp.Installer.Payloads;
 
@@ -116,8 +115,6 @@ public sealed record InstallerDependencyPackageIdentity(
 
 internal static class InstallerPackageIdentityValidation
 {
-    private const string PublisherAlphabet = "0123456789abcdefghjkmnpqrstvwxyz";
-
     internal static void ValidateCommon(
         string name,
         string publisher,
@@ -135,9 +132,7 @@ internal static class InstallerPackageIdentityValidation
             if (!IsPackageName(name)
                 || !IsPublisher(publisher)
                 || publisherId is not { Length: 13 }
-                || publisherId.Any(static character =>
-                    PublisherAlphabet.IndexOf(character) < 0)
-                || !string.Equals(publisherId, DerivePublisherId(publisher), StringComparison.Ordinal)
+                || !string.Equals(publisherId, PackagePublisherIdentity.DerivePublisherId(publisher), StringComparison.Ordinal)
                 || architecture != "x64"
                 || !IsResourceId(resourceId)
                 || !string.Equals(
@@ -194,36 +189,4 @@ internal static class InstallerPackageIdentityValidation
         && value.Length <= 30
         && value.All(static character => char.IsAsciiLetterOrDigit(character)
             || character is '.' or '-');
-
-    private static string DerivePublisherId(string publisher)
-    {
-        byte[] publisherBytes = Encoding.Unicode.GetBytes(publisher);
-        Span<byte> digest = stackalloc byte[32];
-        try
-        {
-            SHA256.HashData(publisherBytes, digest);
-            Span<char> encoded = stackalloc char[13];
-            for (int chunk = 0; chunk < encoded.Length; chunk++)
-            {
-                int value = 0;
-                for (int offset = 0; offset < 5; offset++)
-                {
-                    int bitIndex = (chunk * 5) + offset;
-                    int bit = bitIndex < 64
-                        ? (digest[bitIndex / 8] >> (7 - (bitIndex % 8))) & 1
-                        : 0;
-                    value = (value << 1) | bit;
-                }
-
-                encoded[chunk] = PublisherAlphabet[value];
-            }
-
-            return new string(encoded);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(publisherBytes);
-            CryptographicOperations.ZeroMemory(digest);
-        }
-    }
 }

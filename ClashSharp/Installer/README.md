@@ -6,6 +6,8 @@ Presentation 管理页面状态，Windows 适配器负责包、服务、证书�
 服务器同时核对原生产品类型与 64 位注册表的 InstallationType；Server Core、未知安装类型和较旧服务器仍被拒绝。
 平台检查通过后仍须完成签名、离线依赖、包、服务及最终状态验证；各候选的实际安装与故障验收以开发执行账本为准。
 
+1.0.0 只分发独立安装器。`build.ps1` 将应用、Mihomo 服务、恢复程序和安装器均指定为 `Standalone`。Microsoft Store 仅作[技术储备](../../docs/reviews/2026-12-27-store-distribution.md)。预览工具 `build-store.ps1` 单独运行，其输出不得进入发行 ZIP。保留安装器的包身份检查，以免误操作另一包族的数据。
+
 ## 单页安装与维护
 
 界面采用简化的 VS Installer 平面布局：页头显示版本和当前状态，底部固定可执行操作。

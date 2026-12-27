@@ -101,6 +101,69 @@ public sealed partial class ProxiesViewModelTests
         Assert.Equal(1, catalog.ReadCount);
     }
 
+    [Fact]
+    public async Task TunProviderRowRefreshRetainsFocusAndLoadsTheNewConfigurationStamp()
+    {
+        FakeProxyCatalog catalog = new()
+        {
+            Nodes = [new("Office", "PROVIDER/HTTP", default, null) { ConfigurationIdentity = "old" }],
+        };
+        var source = new MihomoProviderResource("Office", MihomoProviderKind.Proxy, "Inline", string.Empty, 1, DateTimeOffset.UnixEpoch)
+        { Members = [new("First", "http")] };
+        var embedded = source with { Name = "Local" };
+        FakeProxyRuntimeController runtime = new() { ProviderResources = [source, embedded] };
+        ProxiesViewModel page = new(new FakeProxiesLocalization(), catalog, new FakeProxyLatency(),
+            runtime, new FakeProxiesLog(), new TestApplicationErrorSink(), new ModelDisplayMapper(static text => text));
+
+        await page.LoadAsync(default);
+        var row = Assert.Single(page.ProviderResources, item => item.Model.Name == "Office");
+        Assert.Equal("old", row.Model.TunSnapshotIdentity);
+        Assert.True(row.CanUpdate);
+        var local = Assert.Single(page.ProviderResources, item => item.Model.Name == "Local");
+        Assert.False(local.CanUpdate);
+        await page.UpdateProviderAsync(local.Model, default);
+        Assert.Null(runtime.LastUpdatedProvider);
+
+        catalog.Nodes = [catalog.Nodes[0] with { ConfigurationIdentity = "new" }];
+        runtime.ProviderResources = [source with { Members = [new("Second", "http")] }, embedded];
+        await page.UpdateProviderCommand.ExecuteAsync(row);
+
+        Assert.Equal("old", runtime.LastUpdatedProvider?.TunSnapshotIdentity);
+        Assert.Same(row, Assert.Single(page.ProviderResources, item => item.Model.Name == "Office"));
+        Assert.Equal("new", row.Model.TunSnapshotIdentity);
+        var node = Assert.Single(page.ProxyNodes).Model;
+        Assert.Equal("Second", node.Name);
+        Assert.Equal("new", node.ConfigurationIdentity);
+    }
+
+    [Fact]
+    public async Task RefreshNodesKeepsLiveProviderMembersAndRevertsToTheCatalogWhenStopped()
+    {
+        FakeProxyCatalog catalog = new()
+        {
+            Nodes = [new("Office", "PROVIDER/HTTP", default, null) { ConfigurationIdentity = "generation-a" }],
+        };
+        var source = new MihomoProviderResource("Office", MihomoProviderKind.Proxy, "HTTP", string.Empty, 1, DateTimeOffset.UnixEpoch)
+        { Members = [new("First", "http")] };
+        FakeProxyRuntimeController runtime = new() { ProviderResources = [source] };
+        ProxiesViewModel page = new(new FakeProxiesLocalization(), catalog, new FakeProxyLatency(),
+            runtime, new FakeProxiesLog(), new TestApplicationErrorSink(), new ModelDisplayMapper(static text => text));
+        await page.LoadAsync(default);
+        Assert.Equal("First", Assert.Single(page.ProxyNodes).Model.Name);
+        Assert.Equal(1, runtime.RefreshCount);
+        runtime.ProviderResources = [source with { Members = [new("Second", "http")] }];
+        await page.RefreshNodesCommand.ExecuteAsync(null);
+        var refreshed = Assert.Single(page.ProxyNodes).Model;
+        Assert.Equal("Second", refreshed.Name);
+        Assert.Equal("generation-a", refreshed.ConfigurationIdentity);
+        Assert.Equal("Office", refreshed.ProviderName);
+        Assert.Equal(2, runtime.RefreshCount);
+        runtime.IsActive = false;
+        await page.RefreshNodesCommand.ExecuteAsync(null);
+        Assert.Equal("Office", Assert.Single(page.ProxyNodes).Model.Name);
+        Assert.Empty(page.ProviderResources);
+    }
+
     /// <summary>Verifies latency testing updates visible nodes and logs success.</summary>
     [Fact]
     public async Task TestLatencyAsync_WhenSuccessful_UpdatesNodesAndLogs()
@@ -256,6 +319,49 @@ public sealed partial class ProxiesViewModelTests
         pending.SetResult([new("Restart", "HTTP", default, 12)]);
         await model.TestLatencyCommand.ExecuteAsync(null);
         Assert.Equal("Restart", Assert.Single(model.ProxyNodes).Model.Name);
+    }
+
+    [Fact]
+    public async Task LatencyFailureRetainsTheRuntimeObservationAndClearsWhenRetried()
+    {
+        FakeProxyLatency latency = new() { ReadNodes = (_, _) => throw new IOException("private") };
+        FakeProxiesLog log = new();
+        ProxiesViewModel model = new(new FakeProxiesLocalization(), new FakeProxyCatalog(), latency,
+            new FakeProxyRuntimeController(), log, new TestApplicationErrorSink(), new ModelDisplayMapper(static text => text));
+        await model.LoadAsync(default);
+        var previous = model.ProxyNodes;
+        await model.TestLatencyCommand.ExecuteAsync(null);
+        Assert.True(model.HasLatencyFailure);
+        Assert.Same(previous, model.ProxyNodes);
+        Assert.Equal("Runtime refreshed", model.RuntimeStatusText);
+        Assert.Equal(model.RuntimeStatusText, model.PageStatusText);
+        Assert.Equal("Master.LatencyDialog.Failed", model.LatencyFailureText);
+        Assert.Equal(nameof(IOException), Assert.Single(log.Entries).Detail);
+
+        latency.ReadNodes = null;
+        await model.TestLatencyCommand.ExecuteAsync(null);
+        Assert.False(model.HasLatencyFailure);
+        Assert.Equal("Runtime refreshed", model.PageStatusText);
+    }
+
+    [Fact]
+    public async Task LateFailureCannotAttachToAReplacementList()
+    {
+        TaskCompletionSource<IReadOnlyList<ProxyNode>> pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        FakeProxyLatency latency = new() { ReadNodes = (_, _) => pending.Task };
+        FakeProxyCatalog catalog = new();
+        FakeProxiesLog log = new();
+        ProxiesViewModel model = new(new FakeProxiesLocalization(), catalog, latency, log,
+            new TestApplicationErrorSink(), new ModelDisplayMapper(static text => text));
+        await model.RefreshNodesAsync(default);
+        Task first = model.TestLatencyCommand.ExecuteAsync(null);
+        catalog.Nodes = [new("Replacement", "HTTP", default, null)];
+        await model.RefreshNodesAsync(default);
+        pending.SetException(new TimeoutException());
+        await first;
+        Assert.False(model.HasLatencyFailure);
+        Assert.Equal("Runtime not refreshed", model.PageStatusText);
+        Assert.Empty(log.Entries);
     }
 
     [Fact]
@@ -849,13 +955,18 @@ public sealed partial class ProxiesViewModelTests
             return ObserveRuntime?.Invoke(cancellationToken) ?? Task.FromResult(IsActive);
         }
 
-        /// <summary>Gets fake strategy groups.</summary>
-        /// <param name="cancellationToken">Cancellation token observed by the fake.</param>
-        /// <returns>Configured groups.</returns>
-        public Task<IReadOnlyList<MihomoProxyGroup>> GetProxyGroupsAsync(CancellationToken cancellationToken)
+        public async Task<(IReadOnlyList<MihomoProxyGroup> Groups, IReadOnlyList<MihomoProviderResource> Providers)>
+            GetProxyRuntimeAsync(CancellationToken cancellationToken)
         {
             RefreshCount++;
-            return Task.FromResult(ProxyGroups);
+            return (ProxyGroups, await GetProviderResourcesAsync(cancellationToken));
+        }
+
+        public Task ClearFixedProxyAsync(string groupName, CancellationToken cancellationToken)
+        {
+            if (SelectFailure is not null) { throw SelectFailure; }
+            ProxyGroups = [.. ProxyGroups.Select(group => group.Name == groupName ? group with { FixedSelection = string.Empty } : group)];
+            return Task.CompletedTask;
         }
 
         /// <summary>Gets fake provider resources.</summary>
@@ -883,7 +994,11 @@ public sealed partial class ProxiesViewModelTests
             if (SelectGate is not null) { await SelectGate(cancellationToken); }
             if (AppliesSelection)
             {
-                ProxyGroups = [.. ProxyGroups.Select(group => group.Name == groupName ? group with { CurrentSelection = proxyName } : group)];
+                ProxyGroups = [.. ProxyGroups.Select(group => group.Name == groupName ? group with
+                {
+                    CurrentSelection = proxyName,
+                    FixedSelection = group.SupportsPinning ? proxyName : null,
+                } : group)];
             }
             if (SelectFailure is not null) { throw SelectFailure; }
         }

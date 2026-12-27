@@ -99,7 +99,7 @@ public sealed partial class ProfileCatalogService
             or AggregateException)
         {
             if (checkOnly) { TryRecordSubscriptionStatus(link, GetString("ProfileCatalog.Subscription.CheckFailed")); }
-            else { TryRecordSubscriptionFailure(link, failure is HttpRequestException { StatusCode: HttpStatusCode.Gone }, DateTimeOffset.Now); }
+            else { TryRecordSubscriptionFailure(link, failure as SubscriptionDownloadException, DateTimeOffset.Now); }
         }
     }
 
@@ -185,7 +185,7 @@ public sealed partial class ProfileCatalogService
             ProfileCatalogRuntimeImportResult runtimeResult = await _runtime.ImportProfileContentAsync(
                 profileId, resolvedName, configurationText, isActive, null,
                 token => _coreConfiguration.ImportProfileConfigurationAsync(profileId, resolvedName, configurationText, token),
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken, protectDownloadedRoutes: true).ConfigureAwait(false);
             if (!runtimeResult.IsApplied)
             {
                 throw new InvalidOperationException("Subscription candidate did not become verified.");
@@ -288,7 +288,7 @@ public sealed partial class ProfileCatalogService
 
     private void TryRecordSubscriptionFailure(
         ProfileSubscriptionLink link,
-        bool gone,
+        SubscriptionDownloadException? responseFailure,
         DateTimeOffset attemptedAt)
     {
         try
@@ -297,13 +297,14 @@ public sealed partial class ProfileCatalogService
             {
                 ProfileCatalogDocument document = CloneDocument(LoadDocument());
                 if (!MatchesSubscriptionSnapshot(document, link)) { return; }
+                bool gone = responseFailure?.StatusCode == HttpStatusCode.Gone;
                 if (gone)
                 {
                     int index = document.Links.FindIndex(link.HasSameDefinition);
                     document.Links[index] = document.Links[index] with { IsEnabled = false };
                 }
                 UpdateLinkStatus(document, link.Id, gone ? "Subscription.Error.LinkExpired" : "ProfileCatalog.Subscription.UpdateFailed");
-                RecordSubscriptionUpdateOutcome(document, link.Id, succeeded: false, attemptedAt);
+                RecordSubscriptionUpdateOutcome(document, link.Id, succeeded: false, attemptedAt, responseFailure?.RetryDelay);
                 SaveDocument(document);
             }
         }
@@ -348,12 +349,16 @@ public sealed partial class ProfileCatalogService
         download.CancelAfter(_subscriptionDownloadTimeout);
         CancellationToken downloadToken = download.Token;
         using HttpResponseMessage response = await _subscriptionTransport.SendAsync(HttpMethod.Get, uri, downloadToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-
-        if (response.Content.Headers.ContentEncoding.Any(static value => !value.Equals("identity", StringComparison.OrdinalIgnoreCase)))
+        // Only the subscription server can retire the link or request a later retry. A downstream
+        // provider or runtime failure must never be interpreted as the subscription expiring.
+        if (response.StatusCode is HttpStatusCode.Gone or HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
         {
-            throw new InvalidDataException("Unsupported subscription content encoding.");
+            var retry = response.Headers.RetryAfter;
+            TimeSpan? delay = response.StatusCode == HttpStatusCode.Gone ? null
+                : retry?.Delta ?? retry?.Date - DateTimeOffset.UtcNow;
+            throw new SubscriptionDownloadException(response.StatusCode, delay);
         }
+        SubscriptionHttpTransport.RequireCompleteDocument(response);
 
         if (response.Content.Headers.ContentLength is long contentLength
             && contentLength > MaxSubscriptionDownloadBytes)
@@ -382,10 +387,28 @@ public sealed partial class ProfileCatalogService
         return (DecodeStrictUtf8(buffer.ToArray()), ReadSubscriptionUsage(response), SubscriptionProfileName.Read(response), interval);
     }
 
+    private sealed class SubscriptionDownloadException(HttpStatusCode status, TimeSpan? retryDelay)
+        : HttpRequestException("The subscription endpoint rejected the download.", null, status)
+    {
+        internal TimeSpan? RetryDelay { get; } = retryDelay;
+    }
+
     private static SubscriptionUsage? ReadSubscriptionUsage(HttpResponseMessage response)
     {
-        return response.Headers.TryGetValues("Subscription-Userinfo", out IEnumerable<string>? values)
-            ? SubscriptionUsage.Parse(string.Join(';', values)) : null;
+        const string Header = "Subscription-Userinfo";
+        if (!response.Headers.TryGetValues(Header, out IEnumerable<string>? values))
+        {
+            // Object stores expose custom metadata with a provider-specific prefix.
+            // Do not combine counters from unrelated headers or let one override the standard field.
+            foreach (var entry in response.Headers)
+            {
+                if (entry.Key.Length <= Header.Length + 1
+                    || !entry.Key.EndsWith("-" + Header, StringComparison.OrdinalIgnoreCase)) { continue; }
+                if (values is not null) { return null; }
+                values = entry.Value;
+            }
+        }
+        return values is null ? null : SubscriptionUsage.Parse(string.Join(';', values));
     }
 
     /// <summary>Reads a local profile with byte-growth protection and strict UTF-8 decoding.</summary>

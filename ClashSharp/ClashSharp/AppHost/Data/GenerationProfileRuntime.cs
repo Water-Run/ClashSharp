@@ -36,6 +36,9 @@ internal sealed class GenerationProfileRuntime(SettingsAuthoritySession session,
         (await Takeover.ObserveNetworkSettingsAsync(configuration.ObserveRuntimeConfigurationIntegrity,
             proxy.ObserveOwnership, cancellationToken).ConfigureAwait(false)).ProfileId;
 
+    public Task<bool> RefreshTunProvidersAsync(TunProviderRefresh request, CancellationToken cancellationToken) =>
+        Takeover.RefreshTunProvidersAsync(configuration, request, proxy.ObserveOwnership, cancellationToken);
+
     public async Task<bool> ApplyProfileAsync(string profileId, CancellationToken cancellationToken)
     {
         var result = await Takeover.ApplyProfileConfigurationAsync(configuration, profileId,
@@ -53,9 +56,10 @@ internal sealed class GenerationProfileRuntime(SettingsAuthoritySession session,
 
     public Task<ProfileCatalogRuntimeImportResult> ImportProfileContentAsync(string profileId, string profileName,
         string content, bool expectedActive, Func<bool>? mayEditActive,
-        Func<CancellationToken, Task<ProfileImportResult>> importInactive, CancellationToken cancellationToken) =>
+        Func<CancellationToken, Task<ProfileImportResult>> importInactive, CancellationToken cancellationToken,
+        bool protectDownloadedRoutes = false) =>
         Takeover.ImportObservedProfileContentAsync(configuration, profileId, profileName, content,
-            mayEditActive, proxy.ObserveOwnership, cancellationToken);
+            mayEditActive, proxy.ObserveOwnership, cancellationToken, protectDownloadedRoutes);
 
     public Task<bool> DeleteImportedProfileAsync(string profileId, CancellationToken cancellationToken) =>
         Takeover.DeleteObservedProfileAsync(configuration, profileId, proxy.ObserveOwnership, cancellationToken);

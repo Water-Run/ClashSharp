@@ -69,6 +69,18 @@ public sealed class TunProviderSnapshotTests
             TunProxyProviderSnapshot.PrepareAsync(profile, transport, new CancellationToken(true)));
     }
 
+    [Fact]
+    public async Task PartialContentMustNotBePromotedToACompleteProvider()
+    {
+        using var transport = new SubscriptionHttpTransport(
+            new ProviderHandler(Nodes, HttpStatusCode.PartialContent), new HttpClientHandler(), new WebProxy());
+        var profile = Read(Source);
+        var failure = await Assert.ThrowsAsync<StableRuntimeDiagnosticException>(() =>
+            TunProxyProviderSnapshot.PrepareAsync(profile, transport, default));
+        Assert.Equal(RuntimeFailureDiagnostics.ProviderUpdateFailed, failure.DiagnosticCode);
+        Assert.Equal("http", profile["proxy-providers"]["office"]["type"].ToString());
+    }
+
     private static YamlMappingNode Read(string text)
     {
         var profile = MihomoProfileShapeValidator.ReadValidatedRoot(text);
@@ -78,7 +90,7 @@ public sealed class TunProviderSnapshotTests
 
     private static SubscriptionHttpTransport Transport(string body) => new(new ProviderHandler(body), new HttpClientHandler(), new WebProxy());
 
-    private sealed class ProviderHandler(string body) : HttpMessageHandler
+    private sealed class ProviderHandler(string body, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -92,7 +104,7 @@ public sealed class TunProviderSnapshotTests
             }
             Assert.Null(request.Headers.Authorization);
             Assert.Equal("cdn.example", request.RequestUri.Host);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
+            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
         }
     }
 }

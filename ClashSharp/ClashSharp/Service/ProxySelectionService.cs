@@ -21,6 +21,7 @@ internal sealed partial class ProxySelectionService : IProxySelectionService
     private readonly IProxySelectionStore _store;
     private readonly Func<CancellationToken, Task<IReadOnlyList<MihomoProxyGroup>>> _getGroups;
     private readonly Func<string, string, CancellationToken, Task> _select;
+    private readonly Func<string, CancellationToken, Task>? _clearFixed;
     private readonly Func<RuntimeConfigurationIntegrityObservation> _observeRuntime;
     private readonly IProfileCatalogMutationCoordinator _mutations;
     private readonly Func<string>? _readRuntime;
@@ -31,11 +32,13 @@ internal sealed partial class ProxySelectionService : IProxySelectionService
         Func<string, string, CancellationToken, Task> select,
         Func<RuntimeConfigurationIntegrityObservation> observeRuntime,
         IProfileCatalogMutationCoordinator mutations,
-        Func<string>? readRuntime = null)
+        Func<string>? readRuntime = null,
+        Func<string, CancellationToken, Task>? clearFixed = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _getGroups = getGroups ?? throw new ArgumentNullException(nameof(getGroups));
         _select = select ?? throw new ArgumentNullException(nameof(select));
+        _clearFixed = clearFixed;
         _observeRuntime = observeRuntime ?? throw new ArgumentNullException(nameof(observeRuntime));
         _mutations = mutations ?? throw new ArgumentNullException(nameof(mutations));
         _readRuntime = readRuntime;
@@ -43,8 +46,16 @@ internal sealed partial class ProxySelectionService : IProxySelectionService
 
     public Task SelectAsync(string groupName, string proxyName, CancellationToken cancellationToken)
     {
-        ProxySelectionStore.ValidateName(groupName);
         ProxySelectionStore.ValidateName(proxyName);
+        return ChangeAsync(groupName, proxyName, cancellationToken);
+    }
+
+    public Task ClearFixedAsync(string groupName, CancellationToken cancellationToken) =>
+        ChangeAsync(groupName, null, cancellationToken);
+
+    private Task ChangeAsync(string groupName, string? proxyName, CancellationToken cancellationToken)
+    {
+        ProxySelectionStore.ValidateName(groupName);
         // Profile activation, import/reset, shutdown, and node choice share admission and ordering.
         return _mutations.ExecuteAsync(
             Guid.NewGuid(),
@@ -81,6 +92,7 @@ internal sealed partial class ProxySelectionService : IProxySelectionService
                 Name = group.Name,
                 Type = group.Type,
                 CurrentSelection = group.CurrentSelection,
+                FixedSelection = group.FixedSelection,
                 Candidates = group.Candidates
             }).ToArray()
         };
@@ -93,7 +105,7 @@ internal sealed partial class ProxySelectionService : IProxySelectionService
         return before == _observeRuntime() ? new(plan.ProfileId, Array.AsReadOnly(snapshot)) : null;
     }
 
-    private async Task SelectCoreAsync(string groupName, string proxyName, CancellationToken cancellationToken)
+    private async Task SelectCoreAsync(string groupName, string? proxyName, CancellationToken cancellationToken)
     {
         RuntimeConfigurationIntegrityObservation before = _observeRuntime();
         if (!before.IsKnown || before.AppliedPlan is not { Mode: not ClashSharpMode.Disabled } plan)
@@ -106,7 +118,9 @@ internal sealed partial class ProxySelectionService : IProxySelectionService
         IReadOnlyList<MihomoProxyGroup> groups = await _getGroups(cancellationToken).ConfigureAwait(false);
         MihomoProxyGroup group = groups.FirstOrDefault(candidate =>
             StringComparer.Ordinal.Equals(candidate.Name, groupName));
-        if (group.Name is null || !group.Candidates.Contains(proxyName, StringComparer.Ordinal))
+        if (group.Name is null || (group.Type != "Selector" && !group.SupportsPinning)
+            || (group.SupportsPinning && _clearFixed is null)
+            || (proxyName is null ? !group.SupportsPinning : !group.Candidates.Contains(proxyName, StringComparer.Ordinal)))
         {
             throw new InvalidOperationException("The requested proxy is not in the current strategy group.");
         }
@@ -119,15 +133,15 @@ internal sealed partial class ProxySelectionService : IProxySelectionService
         cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            await _select(groupName, proxyName, cancellationToken).ConfigureAwait(false);
-            await VerifyAsync(groupName, proxyName, cancellationToken).ConfigureAwait(false);
+            await ApplyAndVerifyAsync(group, proxyName, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (before != _observeRuntime())
             {
                 throw new InvalidOperationException("The active proxy profile changed during selection.");
             }
 
-            _store.Save(plan.ProfileId, groupName, proxyName);
+            if (proxyName is null) { _store.Remove(plan.ProfileId, groupName); }
+            else { _store.Save(plan.ProfileId, groupName, proxyName); }
         }
         catch (Exception failure) when (!ExceptionGraphClassifier.IsProcessFatal(failure))
         {
@@ -141,8 +155,8 @@ internal sealed partial class ProxySelectionService : IProxySelectionService
                 // The failed request may already have reached mihomo. Compensate and verify even
                 // for caller cancellation, without allowing cancellation to strand a new choice.
                 using CancellationTokenSource rollback = new(TimeSpan.FromSeconds(5));
-                await _select(groupName, group.CurrentSelection, rollback.Token).ConfigureAwait(false);
-                await VerifyAsync(groupName, group.CurrentSelection, rollback.Token).ConfigureAwait(false);
+                // "now" can be a transient winner. Restoring it with PUT would silently pin an automatic group.
+                await ApplyAndVerifyAsync(group, StoredChoice(group), rollback.Token).ConfigureAwait(false);
             }
             catch (Exception rollbackFailure) when (!ExceptionGraphClassifier.IsProcessFatal(rollbackFailure))
             {
@@ -162,49 +176,76 @@ internal sealed partial class ProxySelectionService : IProxySelectionService
         IReadOnlyDictionary<string, string> saved = _store.Read(plan.ProfileId);
         IReadOnlyList<MihomoProxyGroup> groups = await _getGroups(cancellationToken).ConfigureAwait(false);
         ProfileRoutePolicy? policy = _readRuntime is null ? null : ProfileRoutePolicy.Parse(_readRuntime());
-        Dictionary<string, MihomoProxyGroup> byName = groups.ToDictionary(group => group.Name, StringComparer.Ordinal);
-        Dictionary<string, string> changed = new(StringComparer.Ordinal);
+        List<(MihomoProxyGroup Group, string? Choice)> changed = [];
+        // The implicit GLOBAL choice can depend on the live winner of a nested automatic
+        // group. Clear inherited pins before consulting the winner, regardless of JSON order.
         foreach (MihomoProxyGroup group in groups)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (group.Type is not ("Selector" or "URLTest" or "Fallback")) { continue; }
-            // The core cache keys by group name rather than profile. Resolve defaults from
-            // the just-promoted runtime, including during rollback, never from a stale source.
-            if (!saved.TryGetValue(group.Name, out string? selection)
-                || !group.Candidates.Contains(selection, StringComparer.Ordinal))
-            {
-                if (group.Type != "Selector" || group.Candidates.Count == 0)
-                {
-                    continue;
-                }
-
-                selection = policy?.InitialSelection(group, plan, byName, saved) ?? group.Candidates[0];
-            }
-
-            if (!StringComparer.Ordinal.Equals(group.CurrentSelection, selection))
-            {
-                await _select(group.Name, selection, cancellationToken).ConfigureAwait(false);
-                changed.Add(group.Name, selection);
-            }
+            if (!group.SupportsPinning) { continue; }
+            string? selection = SavedMember(group, saved);
+            if (StoredChoice(group) == selection) { continue; }
+            await ApplyChoiceAsync(group.Name, selection, cancellationToken).ConfigureAwait(false);
+            changed.Add((group, selection));
+        }
+        if (changed.Count != 0 && policy is not null && plan.Mode == ClashSharpMode.FullTakeover
+            && groups.Any(group => group.Name == "GLOBAL" && group.Type == "Selector" && SavedMember(group, saved) is null))
+        {
+            groups = await ReadRestoredGroupsAsync(changed, cancellationToken).ConfigureAwait(false);
+            changed.Clear();
         }
 
-        if (changed.Count == 0) { return; }
-        IReadOnlyList<MihomoProxyGroup> restored = await _getGroups(cancellationToken).ConfigureAwait(false);
-        foreach ((string groupName, string selection) in changed)
+        Dictionary<string, MihomoProxyGroup> byName = groups.ToDictionary(group => group.Name, StringComparer.Ordinal);
+        foreach (MihomoProxyGroup group in groups)
         {
-            if (!restored.Any(group => StringComparer.Ordinal.Equals(group.Name, groupName)
-                && StringComparer.Ordinal.Equals(group.CurrentSelection, selection)))
+            cancellationToken.ThrowIfCancellationRequested();
+            if (group.Type != "Selector" || group.Candidates.Count == 0) { continue; }
+            // The core cache keys by group name rather than profile. Resolve defaults from
+            // the just-promoted runtime, including during rollback, never from a stale source.
+            string selection = SavedMember(group, saved)
+                ?? policy?.InitialSelection(group, plan, byName, saved) ?? group.Candidates[0];
+            if (group.CurrentSelection == selection) { continue; }
+            await ApplyChoiceAsync(group.Name, selection, cancellationToken).ConfigureAwait(false);
+            changed.Add((group, selection));
+        }
+        if (changed.Count > 0) { await ReadRestoredGroupsAsync(changed, cancellationToken).ConfigureAwait(false); }
+    }
+
+    private static string? SavedMember(MihomoProxyGroup group, IReadOnlyDictionary<string, string> saved) =>
+        saved.TryGetValue(group.Name, out string? choice) && group.Candidates.Contains(choice, StringComparer.Ordinal)
+            ? choice : null;
+
+    private async Task<IReadOnlyList<MihomoProxyGroup>> ReadRestoredGroupsAsync(
+        List<(MihomoProxyGroup Group, string? Choice)> changed, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<MihomoProxyGroup> restored = await _getGroups(cancellationToken).ConfigureAwait(false);
+        foreach (var (group, choice) in changed)
+        {
+            if (!ConfirmsChoice(restored, group, choice))
             {
                 throw new InvalidOperationException("The controller did not restore a saved proxy choice.");
             }
         }
+        return restored;
     }
 
-    private async Task VerifyAsync(string groupName, string proxyName, CancellationToken cancellationToken)
+    private static string? StoredChoice(MihomoProxyGroup group) => group.SupportsPinning
+        ? (group.FixedSelection == string.Empty ? null : group.FixedSelection)
+        : group.CurrentSelection;
+
+    private static bool ConfirmsChoice(IReadOnlyList<MihomoProxyGroup> groups, MihomoProxyGroup original, string? choice) =>
+        groups.Any(group => group.Name == original.Name && group.Type == original.Type
+            && group.SupportsPinning == original.SupportsPinning && StoredChoice(group) == choice);
+
+    private Task ApplyChoiceAsync(string groupName, string? proxyName, CancellationToken cancellationToken) =>
+        proxyName is not null ? _select(groupName, proxyName, cancellationToken)
+            : (_clearFixed ?? throw new InvalidOperationException("Automatic proxy selection is unavailable."))(groupName, cancellationToken);
+
+    private async Task ApplyAndVerifyAsync(MihomoProxyGroup group, string? proxyName, CancellationToken cancellationToken)
     {
+        await ApplyChoiceAsync(group.Name, proxyName, cancellationToken).ConfigureAwait(false);
         IReadOnlyList<MihomoProxyGroup> groups = await _getGroups(cancellationToken).ConfigureAwait(false);
-        if (!groups.Any(group => StringComparer.Ordinal.Equals(group.Name, groupName)
-            && StringComparer.Ordinal.Equals(group.CurrentSelection, proxyName)))
+        if (!ConfirmsChoice(groups, group, proxyName))
         {
             throw new InvalidOperationException("The controller did not confirm the requested proxy choice.");
         }

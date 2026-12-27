@@ -394,6 +394,20 @@ catch { if ($_.Exception.Message -ceq 'sandbox.guest.required') { $hostRefused =
 if (-not $hostRefused) { throw 'Guest script admitted host execution.' }
 $assertions++
 
+# Guest-only helpers must reject the actual process identity before touching paths,
+# even if the environment variables passed to a child process resemble the sandbox.
+foreach ($child in @('SandboxProductActions.ps1', 'Test-InstalledNetwork.ps1', 'Test-StorePreview.ps1')) {
+    $refused = $false
+    $arguments = @{}
+    if ($child -eq 'Test-StorePreview.ps1') {
+        $arguments = @{ PreviewDirectory = 'fixture-only'; ReceiptSha256 = 'a' * 64; ResultsDirectory = 'fixture-only' }
+    }
+    try { & (Join-Path $PSScriptRoot $child) @arguments }
+    catch { if ($_.Exception.Message -ceq 'sandbox.guest.required') { $refused = $true } else { throw } }
+    if (-not $refused) { throw "Guest helper admitted host execution: $child" }
+    $assertions++
+}
+
 if ($PSVersionTable.PSVersion -ge [version]'7.4') {
     $hostModule = Import-Module (Join-Path $PSScriptRoot 'SandboxHost.psm1') -Force -PassThru
     $assertions += & $hostModule {

@@ -212,6 +212,12 @@ public sealed partial class CoreConfigurationService
             return RuntimeConfigurationIntegrityObservation.Unknown;
         }
 
+        try { return ObserveRuntimeIntegrityUnderGate(); }
+        finally { _runtimeConfigurationGate.Release(); }
+    }
+
+    private RuntimeConfigurationIntegrityObservation ObserveRuntimeIntegrityUnderGate()
+    {
         try
         {
             string statePath = GetRuntimeGenerationStatePath();
@@ -284,10 +290,6 @@ public sealed partial class CoreConfigurationService
         {
             return RuntimeConfigurationIntegrityObservation.Unknown;
         }
-        finally
-        {
-            _runtimeConfigurationGate.Release();
-        }
     }
 
     /// <summary>
@@ -335,11 +337,23 @@ public sealed partial class CoreConfigurationService
                 cancellationToken).ConfigureAwait(false);
 
             string normalizedProfileId = NormalizeProfileId(profileId);
+            TunProviderRefresh? requested = (runtime as IObservedProfileRefresh)?.ProviderRefresh;
+            if (requested is { } source)
+            {
+                var observed = ObserveRuntimeIntegrityUnderGate() with { DataGenerationId = _dataGenerationId };
+                if (!transparentProxyEnabled || !baseline.IsConverged || !observed.IsKnown
+                    || observed.AppliedPlan?.ProfileId != normalizedProfileId
+                    || observed.StatisticsIdentity == "unknown" || observed.StatisticsIdentity != source.ConfigurationIdentity)
+                {
+                    throw new InvalidOperationException("The selected provider no longer belongs to the applied TUN configuration.");
+                }
+            }
+            PreparedProviders? prepared = null;
             string candidateText;
             if (transparentProxyEnabled && normalizedProfileId != ProfileCatalogIds.BuiltInDirect)
             {
-                var profile = ReadExpandedProfile(normalizedProfileId);
-                await TunProxyProviderSnapshot.PrepareAsync(profile, SubscriptionHttpTransport.Shared, cancellationToken).ConfigureAwait(false);
+                var profile = ReadExpandedProfile(normalizedProfileId, out string profileSource);
+                prepared = await PrepareProvidersAsync(profile, ComputeContentHash(profileSource), requested, baseline, cancellationToken).ConfigureAwait(false);
                 candidateText = MihomoRuntimeConfigurationBuilder.BuildFromExpandedProfile(
                     profile, mixedPort, mode, transparentProxyEnabled, _controllerCredentials.GetSecret());
             }
@@ -353,6 +367,41 @@ public sealed partial class CoreConfigurationService
                 transparentProxyEnabled,
                 mixedPort,
                 normalizedProfileId);
+            // The source documents can contain identical HTTP provider URLs even though
+            // their resolved lists lost the last proxy. Compare the actual TUN candidates.
+            if (prepared is { Timings.Count: > 0 } && baseline.AppliedPlan == desiredPlan
+                && baseline.IsConverged && baseline.AppliedContentHash != candidateHash
+                && (requested is not null || runtime is IObservedProfileRefresh { ProtectDownloadedRoutes: true }))
+            {
+                string installed = File.ReadAllText(_configurationFilePath);
+                if (ComputeContentHash(installed) != baseline.AppliedContentHash)
+                {
+                    throw new InvalidOperationException("The verified TUN baseline changed during download.");
+                }
+                ProfileRoutePolicy.CheckReplacement(installed, candidateText);
+            }
+
+            // Compare the final candidate, including newly downloaded TUN provider snapshots,
+            // generated credentials and managed settings. Equal subscription text alone is insufficient.
+            if (runtime is IObservedProfileRefresh refresh && baseline.IsConverged && baseline.AppliedPlan == desiredPlan
+                && baseline.AppliedContentHash == candidateHash && baseline.AppliedGeneration is long generation)
+            {
+                RuntimeConfigurationIntegrityObservation ReadVerifiedBaseline()
+                {
+                    var observed = ObserveRuntimeIntegrityUnderGate();
+                    if (!observed.IsKnown || observed.AppliedGeneration != generation || observed.AppliedPlan != desiredPlan
+                        || observed.AppliedContentHash != candidateHash)
+                    {
+                        throw new InvalidOperationException("The verified runtime changed during profile refresh.");
+                    }
+                    return observed with { DataGenerationId = _dataGenerationId };
+                }
+
+                await refresh.VerifyUnchangedAsync(ReadVerifiedBaseline, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                PublishProviderSchedule(prepared, baseline);
+                return new(RuntimeConfigurationTransactionOutcome.Applied, baseline, GetState(), null, null);
+            }
             long desiredGeneration = checked(Math.Max(
                 baseline.DesiredGeneration,
                 baseline.AppliedGeneration ?? 0) + 1);
@@ -460,6 +509,7 @@ public sealed partial class CoreConfigurationService
                     AppliedPlan = desiredPlan,
                 };
                 await PersistRuntimeGenerationStateAsync(applied, cancellationToken).ConfigureAwait(false);
+                PublishProviderSchedule(prepared, applied);
                 Exception? maintenanceFailure = TryCleanupRuntimeSnapshots(applied);
                 return new RuntimeConfigurationTransactionResult(
                     RuntimeConfigurationTransactionOutcome.Applied,

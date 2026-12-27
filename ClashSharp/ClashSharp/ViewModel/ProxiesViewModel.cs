@@ -28,6 +28,7 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
         OnPropertyChanged(nameof(RefreshRuntimeText));
         OnPropertyChanged(nameof(TestLatencyText));
         OnPropertyChanged(nameof(CancelLatencyText));
+        OnPropertyChanged(nameof(LatencyFailureText));
         OnPropertyChanged(nameof(ProxyGroupsSectionTitleText));
         OnPropertyChanged(nameof(ProviderResourcesSectionTitleText));
         OnPropertyChanged(nameof(EmptyNodesText));
@@ -36,13 +37,14 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
         OnPropertyChanged(nameof(PageStatusText));
         if (_runtimeStatusFactory is not null) { RuntimeStatusText = _runtimeStatusFactory(); }
         foreach (ProxyNodeDisplay row in ProxyNodes) { row.LatencyDisplay = ProxyNodeDisplay.FormatLatency(row.Model, _localization.GetString); }
-        foreach (MihomoProxyGroupDisplay row in ProxyGroups) { row.TypeDisplay = FormatGroupType(row.Model); }
+        foreach (MihomoProxyGroupDisplay row in ProxyGroups) { RefreshGroupLabels(row); }
         ApplyProviderResources(MapProviderResources(_providerResources.Select(row => row.Model).ToArray()));
     }
 
     private Func<string>? _runtimeStatusFactory;
     private CancellationTokenSource? _latencyLifetime;
     private string _latencyProgress = string.Empty;
+    private bool _hasLatencyFailure;
 
     private void SetRuntimeStatus(string key, string? diagnosticCode = null)
     {
@@ -200,6 +202,16 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
 
     public string CancelLatencyText => _localization.GetString("Command.Cancel");
 
+    /// <summary>Describes a failed measurement independently from the running core's status.</summary>
+    public string LatencyFailureText => _localization.GetString("Master.LatencyDialog.Failed");
+
+    /// <summary>Gets or dismisses the warning for the most recent attempt on the visible node list.</summary>
+    public bool HasLatencyFailure
+    {
+        get => _hasLatencyFailure;
+        set => SetProperty(ref _hasLatencyFailure, value);
+    }
+
     public AsyncRelayCommand CancelLatencyCommand { get; }
 
     /// <summary>Gets the runtime strategy groups section title.</summary>
@@ -315,7 +327,7 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
     /// <returns>A task that completes after both snapshots have been applied.</returns>
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
-        await RefreshNodesAsync(cancellationToken);
+        await ReadCatalogAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         await RefreshRuntimeAsync(cancellationToken);
     }
@@ -326,6 +338,7 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
         cancellationToken.ThrowIfCancellationRequested();
         _proxyNodeModels = [];
         _catalogNodes = [];
+        HasLatencyFailure = false;
         ProxyNodes = [];
         ProxyGroups = [];
         _providerResources.Clear();
@@ -336,7 +349,20 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
     /// <summary>Refreshes visible proxy nodes without blocking the UI thread.</summary>
     /// <param name="cancellationToken">Cancels this catalog read.</param>
     /// <returns>A task that completes after the isolated snapshot is applied.</returns>
-    public Task RefreshNodesAsync(CancellationToken cancellationToken)
+    public async Task RefreshNodesAsync(CancellationToken cancellationToken)
+    {
+        // A catalog contains only provider placeholders. A manual refresh must resolve their
+        // live members just like initial page load, even when the previous list was expanded.
+        if (await ReadCatalogAsync(cancellationToken) && HasCatalogProviders)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await RefreshRuntimeAsync(cancellationToken);
+        }
+    }
+
+    private bool HasCatalogProviders => _catalogNodes.Any(node => node.Protocol.StartsWith("PROVIDER/", StringComparison.Ordinal));
+
+    private Task<bool> ReadCatalogAsync(CancellationToken cancellationToken)
     {
         return ViewModelLoadExecutor.ExecuteAsync(
             _catalog.GetNodes,
@@ -363,9 +389,10 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
         cancellationToken.ThrowIfCancellationRequested();
         using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _latencyLifetime = lifetime;
+        IReadOnlyList<ProxyNode> original = _proxyNodeModels;
         try
         {
-            IReadOnlyList<ProxyNode> original = _proxyNodeModels;
+            HasLatencyFailure = false;
             ProxyLatencyProgress progress = new();
             Task<IReadOnlyList<ProxyNode>> batch = _latencyTester.TestNodesAsync(original, progress, lifetime.Token);
             // Sample on the UI context. Do not queue one dispatcher callback per node.
@@ -395,8 +422,9 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
             && !ExceptionGraphClassifier.IsProcessFatal(exception)
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
-            SetRuntimeStatus("Master.LatencyDialog.Failed");
-            _log.Append("Warning", "ProxyNodes", _localization.GetString("Master.LatencyDialog.Failed"), exception.GetType().Name);
+            if (lifetime.IsCancellationRequested || !ReferenceEquals(original, _proxyNodeModels)) { return; }
+            HasLatencyFailure = true;
+            _log.Append("Warning", "ProxyNodes", LatencyFailureText, exception.GetType().Name);
         }
         finally
         {
@@ -438,7 +466,7 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
             ProxyGroups = [];
             _providerResources.Clear();
             SetRuntimeStatus("ProxyNodes.Status.RuntimeUnavailable");
-            _log.Append("Warning", "ProxyNodes", RuntimeStatusText, exception.Message);
+            _log.Append("Warning", "ProxyNodes", RuntimeStatusText, exception.GetType().Name);
         }
     }
 
@@ -454,16 +482,24 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
     /// keeps showing an unapplied value, and a later switch back to the previous proxy is not
     /// mistaken for a no-op against a stale <see cref="MihomoProxyGroupDisplay.CurrentSelection"/>.
     /// </remarks>
-    public async Task SelectProxyAsync(MihomoProxyGroup group, string proxyName, CancellationToken cancellationToken)
+    public Task SelectProxyAsync(MihomoProxyGroup group, string proxyName, CancellationToken cancellationToken) =>
+        ChangeSelectionAsync(group, proxyName, cancellationToken);
+
+    /// <summary>Returns an explicitly pinned group to automatic selection without closing connections.</summary>
+    public Task ClearFixedProxyAsync(MihomoProxyGroup group, CancellationToken cancellationToken) =>
+        group.SupportsPinning ? ChangeSelectionAsync(group, null, cancellationToken) : Task.CompletedTask;
+
+    private async Task ChangeSelectionAsync(MihomoProxyGroup group, string? proxyName, CancellationToken cancellationToken)
     {
         bool accepted = false;
         try
         {
-            await _runtimeController.SelectProxyAsync(group.Name, proxyName, cancellationToken);
+            if (proxyName is null) { await _runtimeController.ClearFixedProxyAsync(group.Name, cancellationToken); }
+            else { await _runtimeController.SelectProxyAsync(group.Name, proxyName, cancellationToken); }
             accepted = true;
             await LoadRuntimeAsync(cancellationToken);
-            SetRuntimeStatus("ProxyNodes.Status.SelectionApplied");
-            _log.Append("Info", "ProxyNodes", RuntimeStatusText, $"{group.Name} -> {proxyName}");
+            SetRuntimeStatus(proxyName is null ? "ProxyNodes.Status.Automatic" : "ProxyNodes.Status.SelectionApplied");
+            _log.Append("Info", "ProxyNodes", RuntimeStatusText, null);
         }
         catch (Exception exception) when (
             IsExpectedSelectionFailure(exception)
@@ -472,7 +508,7 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
             string code = RuntimeFailureDiagnostics.ExtractCode(
                 exception,
                 RuntimeFailureDiagnostics.ControllerUnavailable);
-            await RestoreObservedSelectionAsync(group.Name, accepted ? proxyName : null, cancellationToken);
+            await RestoreObservedSelectionAsync(group.Name, accepted, proxyName, cancellationToken);
             SetRuntimeStatus("ProxyNodes.Status.RuntimeUnavailable", code);
             _log.Append("Warning", "ProxyNodes", RuntimeStatusText, code);
         }
@@ -490,11 +526,12 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
 
     /// <summary>Republishes strategy rows after a selection failure so every selector rebinds to observed state.</summary>
     /// <param name="groupName">Group whose selection was requested.</param>
-    /// <param name="acceptedSelection">Selection mihomo accepted before the refresh failed, or null when the request failed.</param>
+    /// <param name="accepted">Whether the mutation and its readback succeeded before refreshing the page.</param>
+    /// <param name="selection">Requested node, or null to resume automatic selection.</param>
     /// <param name="cancellationToken">Page cancellation; caller cancellation propagates without publishing.</param>
-    private async Task RestoreObservedSelectionAsync(string groupName, string? acceptedSelection, CancellationToken cancellationToken)
+    private async Task RestoreObservedSelectionAsync(string groupName, bool accepted, string? selection, CancellationToken cancellationToken)
     {
-        if (acceptedSelection is null)
+        if (!accepted)
         {
             // The request may or may not have reached mihomo; only a fresh read can tell.
             try
@@ -514,8 +551,12 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
         List<MihomoProxyGroup> observed = new(ProxyGroups.Count);
         foreach (MihomoProxyGroupDisplay row in ProxyGroups)
         {
-            observed.Add(acceptedSelection is not null && string.Equals(row.Model.Name, groupName, StringComparison.Ordinal)
-                ? row.Model with { CurrentSelection = acceptedSelection }
+            observed.Add(accepted && string.Equals(row.Model.Name, groupName, StringComparison.Ordinal)
+                ? row.Model with
+                {
+                    CurrentSelection = selection ?? row.CurrentSelection,
+                    FixedSelection = row.Model.SupportsPinning ? selection ?? string.Empty : null,
+                }
                 : row.Model);
         }
 
@@ -531,7 +572,13 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
     {
         try
         {
+            if (!provider.CanUpdate) { return; }
             await _runtimeController.UpdateProviderAsync(provider, cancellationToken);
+            if (provider.TunSnapshotIdentity is not null && !await ReadCatalogAsync(cancellationToken))
+            {
+                throw new StableRuntimeDiagnosticException(RuntimeFailureDiagnostics.ProviderUpdateFailed,
+                    "The refreshed TUN profile could not be observed.");
+            }
             await LoadRuntimeAsync(cancellationToken);
             MihomoProviderResourceDisplay? updated = ProviderResources.FirstOrDefault(row =>
                 row.Model.Kind == provider.Kind && StringComparer.Ordinal.Equals(row.Model.Name, provider.Name));
@@ -543,7 +590,7 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
 
             bool empty = updated.Model.ItemCount == 0;
             SetRuntimeStatus(empty ? "ProxyNodes.Status.ProviderUpdatedEmpty" : "ProxyNodes.Status.ProviderUpdated");
-            _log.Append(empty ? "Warning" : "Info", "ProxyNodes", RuntimeStatusText, provider.Name);
+            _log.Append(empty ? "Warning" : "Info", "ProxyNodes", RuntimeStatusText, provider.Kind.ToString());
         }
         catch (Exception exception) when (
             exception is OperationCanceledException
@@ -564,8 +611,7 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
 
     private void RestoreCatalogNodes()
     {
-        if (_catalogNodes.Any(node => node.Protocol.StartsWith("PROVIDER/", StringComparison.Ordinal))
-            && _proxyNodeModels.Any(node => node.ProviderName is not null))
+        if (HasCatalogProviders && _proxyNodeModels.Any(node => node.ProviderName is not null))
         {
             ApplyProxyNodes(_catalogNodes);
         }
@@ -573,14 +619,11 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
 
     private async Task LoadRuntimeAsync(CancellationToken cancellationToken)
     {
-        IReadOnlyList<MihomoProxyGroup> groups =
-            await _runtimeController.GetProxyGroupsAsync(cancellationToken);
-        IReadOnlyList<MihomoProviderResource> providers =
-            await _runtimeController.GetProviderResourcesAsync(cancellationToken);
+        var (groups, providers) = await _runtimeController.GetProxyRuntimeAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         ProxyGroups = MapProxyGroups(groups);
         ApplyProviderResources(MapProviderResources(providers));
-        if (_catalogNodes.Any(node => node.Protocol.StartsWith("PROVIDER/", StringComparison.Ordinal)))
+        if (HasCatalogProviders)
         {
             ApplyProxyNodes([.. ProxyNode.ExpandProviderMembers(_catalogNodes, providers).Select(_latencyTester.ApplyLastMeasurement)]);
         }
@@ -604,6 +647,7 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
 
     private void ApplyProxyNodes(IReadOnlyList<ProxyNode> nodes)
     {
+        HasLatencyFailure = false;
         _proxyNodeModels = nodes;
         List<ProxyNodeDisplay> rows = new(nodes.Count);
         foreach (ProxyNode node in nodes)
@@ -623,11 +667,23 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
         foreach (MihomoProxyGroup group in groups)
         {
             MihomoProxyGroupDisplay row = _displayMapper.Map(group);
-            row.TypeDisplay = FormatGroupType(group);
+            RefreshGroupLabels(row);
             rows.Add(row);
         }
 
         return rows;
+    }
+
+    private void RefreshGroupLabels(MihomoProxyGroupDisplay row)
+    {
+        row.TypeDisplay = FormatGroupType(row.Model);
+        if (!row.Model.SupportsPinning) { return; }
+        string member = row.IsPinned ? _displayMapper.MapText(row.Model.FixedSelection!) : row.CurrentSelectionDisplay;
+        row.PinActionText = string.Format(CultureInfo.CurrentCulture, _localization.GetString(
+            row.IsPinned ? "ProxyNodes.Unpin.Format" : "ProxyNodes.Pin.Format"), row.NameDisplay, member);
+        row.PinStatusText = row.IsPinned
+            ? string.Format(CultureInfo.CurrentCulture, _localization.GetString("ProxyNodes.Pinned.Format"), member)
+            : string.Empty;
     }
 
     private string FormatGroupType(MihomoProxyGroup group)
@@ -651,8 +707,18 @@ internal sealed class ProxiesViewModel : ObservableObject, ILocalizedPresentatio
         List<MihomoProviderResourceDisplay> rows = new(providers.Count);
         foreach (MihomoProviderResource provider in providers)
         {
-            MihomoProviderResourceDisplay row = _displayMapper.Map(provider);
-            row.UpdateActionText = $"{_localization.GetString("Command.Update")} · {row.NameDisplay}";
+            string? tunSnapshot = provider.Kind == MihomoProviderKind.Proxy
+                && string.Equals(provider.VehicleType, "Inline", StringComparison.OrdinalIgnoreCase)
+                ? _catalogNodes.FirstOrDefault(node => node.Protocol == "PROVIDER/HTTP" && node.Name == provider.Name).ConfigurationIdentity
+                : null;
+            var display = provider with { TunSnapshotIdentity = tunSnapshot is null or "" or "unknown" ? null : tunSnapshot };
+            MihomoProviderResourceDisplay row = _displayMapper.Map(display);
+            string action = display.TunSnapshotIdentity is not null ? "ProxyNodes.UpdateTunProviders"
+                : display.CanUpdate ? "Command.Update" : "ProxyNodes.InlineProvider";
+            row.UpdateActionText = $"{_localization.GetString(action)} · {row.NameDisplay}";
+            row.KindAndCountText = string.Format(CultureInfo.CurrentCulture, _localization.GetString(
+                provider.Kind == MihomoProviderKind.Proxy ? "ProxyNodes.ProviderNodes.Format" : "ProxyNodes.ProviderRules.Format"),
+                row.ItemCountDisplay);
             rows.Add(row);
         }
 

@@ -69,7 +69,7 @@ public sealed partial class ProbeApplication : Application
             await CheckSettingsEditorsAsync();
             await CheckShellSettingsLanguageAsync();
             await CheckRepeatedCloseAsync();
-            await CheckProxyGroupSelectionAsync();
+            await CheckProxyGroupSelectionAsync(Path.GetDirectoryName(output)!);
             await CheckConnectionsViewportAsync(Path.GetDirectoryName(output)!);
             await CheckTriggersViewportAsync(Path.GetDirectoryName(output)!);
             await CheckLiveSubscriptionAsync();

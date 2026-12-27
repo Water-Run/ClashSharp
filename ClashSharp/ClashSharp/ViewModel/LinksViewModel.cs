@@ -384,7 +384,7 @@ internal sealed partial class LinksViewModel : ObservableObject, ILocalizedPrese
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            _log.Append("Warning", "Links", "Subscription link could not be edited.", exception.Message);
+            _log.Append("Warning", "Links", "Subscription link could not be edited.", exception.GetType().Name);
             SetStatus("Links.Status.EditFailed", PageStatusSeverity.Error);
         }
     }
@@ -431,7 +431,7 @@ internal sealed partial class LinksViewModel : ObservableObject, ILocalizedPrese
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            _log.Append("Warning", "Links", "Subscription link could not be deleted.", exception.Message);
+            _log.Append("Warning", "Links", "Subscription link could not be deleted.", exception.GetType().Name);
             SetStatus("Links.Status.DeleteFailed", PageStatusSeverity.Error);
         }
     }

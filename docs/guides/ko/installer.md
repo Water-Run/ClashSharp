@@ -4,6 +4,8 @@
 
 **시스템 요구 사항**: Windows 11 x64, 또는 데스크톱 환경을 포함한 Windows Server 2025.
 
+Clash# 1.0.0은 독립 실행형 설치 프로그램으로만 배포한다. 시스템 프록시를 지원하며 필요에 따라 투명 프록시(TUN) 서비스를 설치할 수 있다. 업데이트, 복구, 제거에 `Setup.exe`를 다시 사용하므로 압축을 푼 폴더 전체를 보관한다.
+
 정식 버전이 나오면 [GitHub Releases](https://github.com/Water-Run/ClashSharp/releases)에 Windows x64 ZIP 파일, `SHA256SUMS.txt`와 릴리스 정보가 함께 게시된다.
 
 ## 실행 전 패키지 확인
@@ -78,12 +80,16 @@
 
 인증서 제거 옵션을 껐다가 다시 켠 뒤 제거하는 과정이다. 설치 관리자가 직접 추가한 인증서 중 더 이상 쓰지 않는 것만 제거한다.
 
+현재 설치 프로그램은 제거 전에 데이터를 내보내도록 안내한다. 이전 화면으로 돌아가거나 제거를 확인할 수 있다. 아래 영상은 이 단계가 추가되기 전에 녹화했다.
+
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/ko/remove.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/ko/remove.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/ko/remove.night.webp"><img src="../../assets/guide/ko/remove.day.webp" width="100%" alt="인증서 제거 옵션을 껐다가 다시 켜고 기본값으로 제거"></picture>
 </p>
 
 > [!WARNING]
-> 제거는 `Setup.exe`를 통해 수행해야 한다. Windows의 ‘설정 › 앱’에서만 제거하면 Mihomo 서비스 등 컴퓨터 수준의 리소스가 남는다.
+> 독립 실행형 버전은 `Setup.exe`로 제거한다. Windows의 ‘설정 › 앱’에서 앱 패키지만 제거하면 Mihomo 서비스 등 시스템 구성 요소가 남을 수 있다.
+
+Windows에서 설치나 업데이트가 중단되면 진행 중인 앱 작업이 끝날 때까지 기다린다. 원래 폴더에서 같은 `Setup.exe`를 다시 실행하고 안내에 따라 계속한다. 다시 실패하면 진단 코드를 보관한다. 공유 런타임이나 설치 기록을 직접 삭제하지 않는다.
 
 다운로드 출처와 인증서 지문을 확인하는 방법에 관한 자세한 내용은 [보안 안내](../../../SECURITY.md#verifying-a-download)(영어)를 참고한다.
 

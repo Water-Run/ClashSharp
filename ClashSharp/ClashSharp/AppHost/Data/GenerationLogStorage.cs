@@ -72,10 +72,10 @@ internal sealed class GenerationLogStorage : ILogStorage
     public void StoreNodeHealth(string profileId, IReadOnlyList<ProxyNode> nodes, CancellationToken cancellationToken) =>
         Execute(storage => storage.StoreNodeHealth(profileId, nodes, cancellationToken));
 
-    public int? GetNodeLatencyMilliseconds(string nodeName)
-    {
-        return Execute<int?>(storage => storage.GetNodeLatencyMilliseconds(nodeName));
-    }
+    public int? GetNodeLatencyMilliseconds(string nodeName) => ReadNodeLatency(nodeName, null, null)?.Milliseconds;
+
+    public NodeLatencyObservation? ReadNodeLatency(string nodeName, string? appliedProfileId, string? configurationIdentity) =>
+        Execute(storage => storage.ReadNodeLatency(nodeName, appliedProfileId, configurationIdentity));
 
     public void EnsureRuleHitRows(IEnumerable<RulePreview> rules)
     {

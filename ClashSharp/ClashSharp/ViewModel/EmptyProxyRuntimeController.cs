@@ -20,15 +20,11 @@ internal sealed class EmptyProxyRuntimeController : IProxyRuntimeController
         return Task.FromResult(false);
     }
 
-    public Task<IReadOnlyList<MihomoProxyGroup>> GetProxyGroupsAsync(CancellationToken cancellationToken)
-    {
-        return Task.FromResult<IReadOnlyList<MihomoProxyGroup>>([]);
-    }
+    public Task<(IReadOnlyList<MihomoProxyGroup> Groups, IReadOnlyList<MihomoProviderResource> Providers)>
+        GetProxyRuntimeAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<(IReadOnlyList<MihomoProxyGroup>, IReadOnlyList<MihomoProviderResource>)>(([], []));
 
-    public Task<IReadOnlyList<MihomoProviderResource>> GetProviderResourcesAsync(CancellationToken cancellationToken)
-    {
-        return Task.FromResult<IReadOnlyList<MihomoProviderResource>>([]);
-    }
+    public Task ClearFixedProxyAsync(string groupName, CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task SelectProxyAsync(string groupName, string proxyName, CancellationToken cancellationToken)
     {

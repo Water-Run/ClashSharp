@@ -244,7 +244,34 @@ public sealed partial class DisplayPageViewModelTests
         Assert.Contains("https://github.com/Water-Run/ClashSharp", launcher.LaunchedUris.Select(uri => uri.ToString()));
         Assert.Contains("https://github.com/Water-Run/ClashSharp/blob/main/LICENSE", launcher.LaunchedUris.Select(uri => uri.ToString()));
         Assert.Contains("https://github.com/MetaCubeX/mihomo", launcher.LaunchedUris.Select(uri => uri.ToString()));
-        Assert.Contains("https://github.com/Water-Run/ClashSharp/releases/latest", launcher.LaunchedUris.Select(uri => uri.ToString()));
+        if (Distribution.AppDistribution.IsStore)
+        {
+            Uri? listing = Distribution.AppDistribution.StoreIdentity?.Listing;
+            Assert.Equal(listing is not null, viewModel.HasUpdateDestination);
+            Assert.Equal(listing is not null, viewModel.OpenReleasesCommand.CanExecute(null));
+            Assert.DoesNotContain(launcher.LaunchedUris, uri => uri.AbsolutePath.EndsWith("/releases/latest", StringComparison.Ordinal));
+            if (listing is not null) { Assert.Contains(listing, launcher.LaunchedUris); }
+        }
+        else
+        {
+            Assert.True(viewModel.HasUpdateDestination);
+            Assert.Contains("https://github.com/Water-Run/ClashSharp/releases/latest", launcher.LaunchedUris.Select(uri => uri.ToString()));
+        }
+    }
+
+    [Fact]
+    public async Task AboutStoreChannelShowsTheLocalPreviewWithoutClaimingAnUpdate()
+    {
+        var checker = new Service.StoreManagedUpdateChecker("1.0.0");
+        var viewModel = new AboutViewModel(new FakeDisplayLocalization(), new FakeAboutCore(),
+            checker, new FakeUriLauncher(), new TestApplicationErrorSink());
+        await viewModel.LoadAsync(default);
+        Assert.Equal(Distribution.AppDistribution.IsStorePreview ? "Local Store preview" : "Managed by Store", viewModel.UpdateStatusText);
+        if (Distribution.AppDistribution.IsStorePreview)
+        {
+            Assert.False(viewModel.HasUpdateDestination);
+            Assert.Equal("No public listing", viewModel.UpdateDescriptionText);
+        }
     }
 
     /// <summary>Verifies the about page displays a newer stable release without consuming a remote URL.</summary>
@@ -329,6 +356,9 @@ public sealed partial class DisplayPageViewModelTests
                 "About.Update.Title" => "Software update",
                 "About.Update.Description" => "Installer-owned update",
                 "About.Update.Checking" => "Checking",
+                "About.Update.PreviewStatus" => "Local Store preview",
+                "About.Update.PreviewDescription" => "No public listing",
+                "About.Update.StoreManaged" => "Managed by Store",
                 "About.Update.Available.Format" => "A new version is available: {0}",
                 "About.Update.Current" => "Current",
                 "About.Update.Unavailable" => "Unavailable",

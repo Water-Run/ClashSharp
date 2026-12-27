@@ -65,7 +65,8 @@ internal sealed partial class MasterControlViewModel
             ? _localization.GetString("MihomoService.Status.DeployedRunning")
             : _runtimeSnapshot.MihomoService.IsInstalled
                 ? _localization.GetString("MihomoService.Status.Deployed")
-                : _localization.GetString("MihomoService.Status.NotDeployed");
+                : _localization.GetString(Distribution.AppDistribution.IsStore
+                    ? "MihomoService.Status.StoreEdition" : "MihomoService.Status.NotDeployed");
     }
 
     private string GetCoreConfigurationStatusText()

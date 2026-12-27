@@ -17,16 +17,21 @@ Clash# is a native [Mihomo](https://github.com/MetaCubeX/mihomo) proxy client fo
 - **Windows notifications** with a master switch and three levels, subscription expiry and quota reminders, and failure notices that carry the same reason and support code as the page.
 - **Notification-area icon** with a native menu whose items and order are configurable, and an optional colored status indicator.
 - **Profiles, subscriptions and nodes**: import from a subscription URL or a file, profile version history, automatic subscription updates, proxy-group selection, latency tests, rules, active connections and logs.
+- Paste a Clash, Clash Verge or Clash Nyanpasu `install-config` link to review its address and optional name before downloading. The Links page shows when the next automatic check is due and recognizes usage counters from object storage providers.
+- Pin the current member of a latency-test or failover group, or return it to automatic selection. The Nodes page distinguishes a saved pin from the current route. Update the app and its Windows service together to use IPC version 5.
 - **Triggers** that run an ordered list of actions once all of their conditions are met, with the time each trigger last ran.
 - **Local MCP server** for agents. It is off by default, listens only on the loopback address, requires a token and grants each permission through its own switch.
-- **Setup.exe** installs, repairs, updates and removes Clash# and its optional Mihomo service. Setup configures package trust automatically. Uninstall removes unneeded certificates added by Setup by default. You can keep them instead. The transaction journal preserves this choice across interruptions.
+- **Setup.exe** installs, repairs, updates and removes the standalone edition of Clash# and its optional Mihomo service. Setup configures package trust automatically. Uninstall removes unneeded certificates added by Setup by default. You can keep them instead. The transaction journal preserves this choice across interruptions. Fresh removals require confirmation after a warning about local data.
 - **Data portability**: export and import of settings, optionally with proxy configurations and subscriptions; log export as an SQLite database; long-term statistics for traffic, connections, node health and rule hits, with a cleanup preview. Raw connection records are kept for 90 days.
 - **Mainland China display options** for region names, flags and a small set of masked terms. They change only what the interface displays.
 - **Eight interface languages**, switched instantly: English, Simplified Chinese, Traditional Chinese, French, German, Russian, Korean and Persian, with right-to-left layout for Persian. Numbers, units and dates follow the Windows regional format.
-- **Update check**: the About page checks GitHub Releases for a newer version. Updates are installed with the new `Setup.exe`.
+- **Distribution and updates** use the standalone installer only. The About page checks GitHub Releases for new versions. Extract the full ZIP and run the new `Setup.exe` to update.
 
 ### Fixed
 
+- A subscription refresh keeps open connections when the final configuration and verified network state are unchanged. Partial downloads and updates that remove a working default proxy route leave the previous configuration in place.
+- Automatic updates respect `Retry-After` on HTTP 429 and 503 responses for up to 24 hours. Renaming a subscription preserves its retry delay. A damaged catalog that Windows cannot move aside is protected from subsequent writes.
+- Refreshing the node list retains live provider members. Latency warnings no longer replace the core status, and results from a previous configuration or provider version are discarded.
 - Full takeover can select an exit from a provider when a direct route is listed first or an automatic group is still checking its members. Explicit saved selections are preserved.
 - A timeout affects only the node being measured. Service probes share the command pipe one at a time. The tray reads measurements from the selected profile without creating empty traffic records.
 - Startup offers to set aside unreadable data when the current pointer or repository cannot be opened. A failed final log write no longer blocks data removal.

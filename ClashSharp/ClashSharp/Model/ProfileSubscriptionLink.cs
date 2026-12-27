@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using System.Text.Json.Serialization;
 
 namespace ClashSharp.Model;
 
@@ -30,6 +32,18 @@ public readonly record struct ProfileSubscriptionLink(
     SubscriptionUsage? Usage = null,
     bool? UseProviderName = null)
 {
+    /// <summary>Gets the next eligible automatic attempt from the separate scheduler, if an attempt has been recorded.</summary>
+    [JsonIgnore]
+    public DateTimeOffset? NextAttemptAt { get; init; }
+
+    /// <summary>Excludes the signed address and provider metadata from incidental diagnostic formatting.</summary>
+    public override string ToString() => nameof(ProfileSubscriptionLink);
+
+    /// <summary>Keeps provider data from introducing extra lines or changing the reading order of surrounding labels.</summary>
+    internal static bool ContainsDisplayControls(string text) =>
+        text.Any(static c => char.IsControl(c) || c is '\u061C' or '\u200E' or '\u200F'
+            or >= '\u2028' and <= '\u202E' or >= '\u2066' and <= '\u2069' or '\uFEFF');
+
     /// <summary>Checks the saved identity and editable revision, ignoring status and provider metadata.</summary>
     internal bool HasSameDefinition(ProfileSubscriptionLink other) =>
         Id == other.Id && Revision == other.Revision && Uri == other.Uri;

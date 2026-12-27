@@ -495,6 +495,58 @@ public sealed partial class MihomoControllerClientTests
         Assert.Equal(["Node A", "DIRECT"], group.Candidates);
     }
 
+    [Fact]
+    public async Task TrayServiceReusesTheSameAuthenticatedProviderAndGroupFrame()
+    {
+        RecordingHttpHandler handler = new("{}");
+        using HttpClient http = new(handler);
+        var broker = FakeControllerServiceBroker.Running();
+        var client = new MihomoControllerClient(http, new Uri("http://127.0.0.1:9090"),
+            () => ControllerSecret, () => false, broker);
+
+        var data = await client.GetTrayProxyDataAsync(default);
+        Assert.Equal("Fast", Assert.Single(data.Groups).Name);
+        Assert.Equal("Fixture", Assert.Single(await data.ReadProviders!(default)).Name);
+        Assert.Equal(MihomoServiceIpcCommand.GetProxyRuntimeSnapshot, Assert.Single(broker.Commands));
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task ServiceRuntimeUsesOneBoundSnapshotAndClearingAPinUsesTheTypedBroker()
+    {
+        RecordingHttpHandler handler = new("{}");
+        using HttpClient http = new(handler);
+        var broker = FakeControllerServiceBroker.Running();
+        var client = new MihomoControllerClient(http, new Uri("http://127.0.0.1:9090"),
+            () => ControllerSecret, () => false, broker);
+        var (groups, providers) = await client.GetProxyRuntimeAsync(default);
+        var group = Assert.Single(groups);
+        Assert.Equal("Fast", group.Name);
+        Assert.Equal("B", group.FixedSelection);
+        Assert.Equal("A", group.CurrentSelection);
+        Assert.Equal("Fixture", Assert.Single(providers).Name);
+        Assert.Equal(MihomoServiceIpcCommand.GetProxyRuntimeSnapshot, Assert.Single(broker.Commands));
+        await client.ClearFixedProxyAsync("Fast", default);
+        Assert.True(broker.LastProxySelection?.ClearFixed);
+        Assert.Equal("Fast", broker.LastProxySelection!.GroupName);
+        Assert.Empty(broker.LastProxySelection.ProxyName);
+        Assert.Null(broker.LastProxySelection.Validate());
+        Assert.Empty(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData(".")]
+    [InlineData("..")]
+    public async Task GroupMutationsRejectPathNormalizationBeforeDispatch(string name)
+    {
+        RecordingHttpHandler handler = new("{}");
+        using HttpClient http = new(handler);
+        var client = new MihomoControllerClient(http, new Uri("http://127.0.0.1:9090"));
+        await Assert.ThrowsAsync<ArgumentException>(() => client.ClearFixedProxyAsync(name, default));
+        await Assert.ThrowsAsync<ArgumentException>(() => client.SelectProxyAsync(name, "A", default));
+        Assert.Empty(handler.Requests);
+    }
+
     /// <summary>Verifies selecting a strategy group proxy sends PUT /proxies/{group} with the selected name.</summary>
     [Fact]
     public async Task SelectProxyAsync_SendsPutProxySelection()
@@ -921,6 +973,8 @@ public sealed partial class MihomoControllerClientTests
 
         public List<MihomoServiceIpcProviderUpdate> ProviderUpdates { get; } = [];
 
+        public MihomoServiceIpcProxySelection? LastProxySelection { get; private set; }
+
         public static FakeControllerServiceBroker Running()
         {
             return new FakeControllerServiceBroker(new MihomoServiceStatus(
@@ -962,6 +1016,7 @@ public sealed partial class MihomoControllerClientTests
             cancellationToken.ThrowIfCancellationRequested();
             Commands.Add(command);
             Bindings.Add(expectedRuntime);
+            LastProxySelection = proxySelection;
             MihomoServiceIpcResponse response = new()
             {
                 ProtocolVersion = MihomoServiceIpcProtocol.CurrentVersion,
@@ -985,6 +1040,12 @@ public sealed partial class MihomoControllerClientTests
                         MixedPort = 0,
                     }
                     : null,
+                ProxyRuntimeSnapshot = command == MihomoServiceIpcCommand.GetProxyRuntimeSnapshot
+                    ? new MihomoServiceIpcProxyRuntimeSnapshot
+                    {
+                        Groups = [new() { Name = "Fast", Type = "URLTest", CurrentSelection = "A", FixedSelection = "B", Candidates = ["A", "B"] }],
+                        Providers = [new() { Name = "Fixture", Kind = MihomoServiceIpcProviderKind.Proxy, VehicleType = "HTTP" }],
+                    } : null,
                 ConnectionSnapshot = command == MihomoServiceIpcCommand.GetConnections
                     ? new MihomoServiceIpcConnectionSnapshot
                     {

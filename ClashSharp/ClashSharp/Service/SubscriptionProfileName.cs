@@ -3,6 +3,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
+using ClashSharp.Model;
 
 namespace ClashSharp.Service;
 
@@ -40,7 +41,11 @@ internal static class SubscriptionProfileName
 
     private static string? Normalize(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value) || value.Length > 256 || value.Any(char.IsControl)) { return null; }
+        // A title may echo a signed download URL or contain a directional override. Never
+        // promote its last path segment to a profile name or reorder neighbouring UI text.
+        if (string.IsNullOrWhiteSpace(value) || value.Length > 256
+            || value.Contains("://", StringComparison.Ordinal)
+            || ProfileSubscriptionLink.ContainsDisplayControls(value)) { return null; }
         string text = value.Trim().Trim('"').Trim();
         int separator = Math.Max(text.LastIndexOf('/'), text.LastIndexOf('\\'));
         if (separator >= 0) { text = text[(separator + 1)..]; }

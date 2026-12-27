@@ -34,15 +34,19 @@ public sealed record MihomoServiceIpcProxySelection
     /// <summary>Gets the exact proxy-group name.</summary>
     public string GroupName { get; init; } = string.Empty;
 
-    /// <summary>Gets the exact candidate proxy name.</summary>
+    /// <summary>Gets the exact candidate proxy name, empty only when clearing an automatic group's pin.</summary>
     public string ProxyName { get; init; } = string.Empty;
+
+    /// <summary>Gets whether to restore automatic selection on a verified URLTest or Fallback group.</summary>
+    public bool ClearFixed { get; init; }
 
     /// <summary>Returns a stable validation error code, or null for a bounded selection.</summary>
     /// <returns>A nonlocalized error code or null.</returns>
     public string? Validate()
     {
         return !MihomoServiceIpcProtocol.IsBoundedRequiredIdentifier(GroupName)
-            || !MihomoServiceIpcProtocol.IsBoundedRequiredIdentifier(ProxyName)
+            || GroupName is "." or ".."
+            || (ClearFixed ? ProxyName != string.Empty : !MihomoServiceIpcProtocol.IsBoundedRequiredIdentifier(ProxyName))
                 ? "service.ipc.proxy_selection_invalid"
                 : null;
     }

@@ -51,8 +51,16 @@ public sealed class WindowsCurrentUserPackageStoreAdapter : IInstallerPackageSto
                     _packageManager,
                     string.Empty,
                     release.Manifest);
+            if (request.Operation != InstallerOperation.Uninstall)
+            {
+                WindowsStoreRegistrationInspector.RequireStandalone(_packageManager, string.Empty, cancellationToken);
+            }
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult<InstallerInstalledPackage?>(installed);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (InstallerProtocolException)
         {
@@ -112,6 +120,7 @@ public sealed class WindowsCurrentUserPackageStoreAdapter : IInstallerPackageSto
         cancellationToken.ThrowIfCancellationRequested();
         try
         {
+            _ = await InspectAsync(request, release, cancellationToken).ConfigureAwait(false);
             // PackageManager cannot reliably cancel an operation already handed to AppXSVC.
             // Await its terminal state so the caller cannot release the file lease too early.
             try
@@ -125,6 +134,7 @@ public sealed class WindowsCurrentUserPackageStoreAdapter : IInstallerPackageSto
                 // (Store servicing re-signs frameworks). Preflight has proven any such copy carries the
                 // same payload files, so let Windows resolve the dependency from it. A primary-package
                 // conflict fails again here and is reported as a content conflict.
+                _ = await InspectAsync(request, release, cancellationToken).ConfigureAwait(false);
                 await _packageManager.DeployAsync(deployment with { DependencyPackageUris = [] }).ConfigureAwait(false);
             }
 
@@ -132,6 +142,14 @@ public sealed class WindowsCurrentUserPackageStoreAdapter : IInstallerPackageSto
             {
                 _initializeRegionalDefaults(release.Manifest.PackageIdentity.PackageFamilyName);
             }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (InstallerProtocolException)
+        {
+            throw;
         }
         catch (Exception exception) when (IsRecoverable(exception))
         {
@@ -168,6 +186,11 @@ public sealed class WindowsCurrentUserPackageStoreAdapter : IInstallerPackageSto
 
         await windowsLease.ReverifyAsync(request, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
+        InstallerInstalledPackage? current = await InspectAsync(request, release, cancellationToken).ConfigureAwait(false);
+        if (current?.PackageFullName != installedPackage.PackageFullName)
+        {
+            throw new InstallerProtocolException("installer.package.installed_identity_mismatch");
+        }
         try
         {
             // Removal has the same AppXSVC cancellation semantics as deployment.

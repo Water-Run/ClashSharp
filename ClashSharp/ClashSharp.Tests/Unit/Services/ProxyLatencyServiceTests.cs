@@ -8,6 +8,70 @@ namespace ClashSharp.Tests.Unit.Services;
 public sealed class ProxyLatencyServiceTests
 {
     [Fact]
+    public async Task HealthIsStoredForTheAppliedProfileAndNeverReusedOnADifferentGeneration()
+    {
+        var observed = new RuntimeConfigurationIntegrityObservation(true, new(ClashSharpMode.Standby, false, 7890, "applied"),
+            1, new string('a', 64))
+        { DataGenerationId = Guid.NewGuid() };
+        var storage = new FakeProxyLatencyStorage();
+        var probe = new FakeProxyLatencyProbe { LatencyMilliseconds = 21 };
+        int reads = 0;
+        var service = new ProxyLatencyService(storage, probe, getProfileId: () => "desired",
+            observeRuntime: () => { Interlocked.Increment(ref reads); return observed; });
+        var node = CreateNode("Same", "HTTP", "one.example.invalid", 80) with { ConfigurationIdentity = observed.StatisticsIdentity };
+        await service.TestNodesAsync([node], default);
+        Assert.Equal("applied", storage.Profile);
+        Assert.Equal(21, service.ApplyLastMeasurement(node).LatencyMilliseconds);
+        Assert.Equal(2, reads);
+        observed = observed with { AppliedGeneration = 2 };
+        Assert.Null(service.ApplyLastMeasurement(node with { ConfigurationIdentity = observed.StatisticsIdentity }).LatencyMilliseconds);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.TestNodesAsync([node], default));
+        Assert.Single(probe.Requests);
+        Assert.Single(storage.Entries);
+    }
+
+    [Fact]
+    public async Task FreshInstallationUsesTheBuiltInIdentityForItsDirectRow()
+    {
+        var storage = new FakeProxyLatencyStorage();
+        var service = new ProxyLatencyService(storage, new FakeProxyLatencyProbe(),
+            observeRuntime: static () => RuntimeConfigurationIntegrityObservation.Inactive);
+        await service.TestNodesAsync([CreateNode("Direct", "DIRECT", string.Empty, null)], default);
+        Assert.Equal(ProfileCatalogIds.BuiltInDirect, storage.Profile);
+        Assert.Equal(0, Assert.Single(storage.Entries).LatencyMilliseconds);
+    }
+
+    [Fact]
+    public async Task GenerationChangeDuringTheBatchDiscardsAllResultsEvenWithTheSameProfile()
+    {
+        var observed = new RuntimeConfigurationIntegrityObservation(true, new(ClashSharpMode.Standby, false, 7890, "same"),
+            1, new string('b', 64))
+        { DataGenerationId = Guid.NewGuid() };
+        var storage = new FakeProxyLatencyStorage();
+        var probe = new FakeProxyLatencyProbe { OnProbe = () => observed = observed with { DataGenerationId = Guid.NewGuid() } };
+        var service = new ProxyLatencyService(storage, probe, observeRuntime: () => observed);
+        var node = CreateNode("Same", "HTTP", "one.example.invalid", 80) with { ConfigurationIdentity = observed.StatisticsIdentity };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.TestNodesAsync([node], default));
+        Assert.Single(probe.Requests);
+        Assert.Empty(storage.Entries);
+        Assert.False(service.ApplyLastMeasurement(node).WasLatencyTested);
+    }
+
+    [Fact]
+    public async Task ANewProviderSnapshotDoesNotInheritLatencyFromAnOlderMemberWithTheSameName()
+    {
+        var source = new MihomoProviderResource("Office", MihomoProviderKind.Proxy, "HTTP", string.Empty, 1, DateTimeOffset.UnixEpoch)
+        { Members = [new("A", "http")] };
+        var node = CreateNode("Office", "PROVIDER/HTTP", string.Empty, null);
+        var service = new ProxyLatencyService(new FakeProxyLatencyStorage(), new FakeProxyLatencyProbe());
+        var first = Assert.Single(ProxyNode.ExpandProviderMembers([node], [source]));
+        await service.TestNodesAsync([first], default);
+        Assert.True(service.ApplyLastMeasurement(first).WasLatencyTested);
+        var next = Assert.Single(ProxyNode.ExpandProviderMembers([node], [source with { UpdatedAt = DateTimeOffset.UnixEpoch.AddMinutes(1) }]));
+        Assert.False(service.ApplyLastMeasurement(next).WasLatencyTested);
+    }
+
+    [Fact]
     public async Task RuntimeProviderMembersAreScopedAndMeasuredWithoutSendingTheSubscriptionUrl()
     {
         await using LoopbackHttpServer server = new((c, _) => c.Request.Url!.AbsolutePath == "/providers/proxies"
@@ -247,9 +311,11 @@ public sealed class ProxyLatencyServiceTests
     private sealed class FakeProxyLatencyStorage : IProxyLatencyStorage
     {
         public List<ProxyLatencyStorageEntry> Entries { get; } = [];
+        public string? Profile { get; private set; }
 
         public void StoreNodeHealth(string profileId, IReadOnlyList<ProxyNode> nodes, CancellationToken cancellationToken)
         {
+            Profile = profileId;
             Entries.AddRange(nodes.Select(node => new ProxyLatencyStorageEntry(node.Name, node.Region.RegionCode, node.LatencyMilliseconds)));
         }
     }

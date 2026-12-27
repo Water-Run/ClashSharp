@@ -127,6 +127,9 @@ public sealed class MasterControlRuntimeCatalogBoundaryTests
 
     private sealed class UnusedProfileCatalogRuntime : IProfileCatalogRuntime
     {
+        public Task<bool> RefreshTunProvidersAsync(TunProviderRefresh request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<bool> ApplyProfileAsync(string profileId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
@@ -213,9 +216,9 @@ public sealed class MasterControlRuntimeCatalogBoundaryTests
 
     private sealed class FixedProfileTextSource(string? text) : IMihomoProfileTextSource
     {
-        public string? TryReadActiveProfileText()
+        public (string? Text, string? ConfigurationIdentity) ReadActiveProfile()
         {
-            return text;
+            return (text, null);
         }
     }
 

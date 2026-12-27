@@ -33,6 +33,9 @@ internal enum ApplicationUpdateAvailability
 
     /// <summary>A newer stable release is available.</summary>
     UpdateAvailable,
+
+    /// <summary>Availability and delivery are managed by Windows for the Store edition.</summary>
+    StoreManaged,
 }
 
 /// <summary>Immutable release availability result.</summary>

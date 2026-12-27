@@ -35,6 +35,9 @@ public sealed class SubscriptionTransportContractTests
             yield return new($"status-{status}", (c, _) => Reply.TextAsync(c, status, ValidProfile));
         }
 
+        yield return new("partial-status-valid-yaml", (c, _) => Reply.TextAsync(c, 206, ValidProfile));
+        yield return new("unsolicited-range-valid-yaml", (c, _) => Reply.TextAsync(c, 200, ValidProfile,
+            headers: [("Content-Range", "bytes 0-49/900")]));
         yield return new("status-304-empty", (c, _) =>
         {
             c.Response.StatusCode = 304;

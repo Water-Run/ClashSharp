@@ -313,7 +313,7 @@ internal sealed class ConnectionsViewModel : ObservableObject, ILocalizedPresent
             {
                 if (!unavailableLogged || _isAvailable)
                 {
-                    await ApplyReadFailureAsync(exception.Message, _snapshotRevision,
+                    await ApplyReadFailureAsync(exception.GetType().Name, _snapshotRevision,
                         !unavailableLogged, cancellationToken);
                     unavailableLogged = !_isCoreStopped;
                 }
@@ -357,7 +357,7 @@ internal sealed class ConnectionsViewModel : ObservableObject, ILocalizedPresent
         {
             if (revision == _snapshotRevision)
             {
-                await ApplyReadFailureAsync(exception.Message, revision, logWarning: true, cancellationToken);
+                await ApplyReadFailureAsync(exception.GetType().Name, revision, logWarning: true, cancellationToken);
             }
 
             return null;
@@ -561,11 +561,11 @@ internal sealed class ConnectionsViewModel : ObservableObject, ILocalizedPresent
         // A newer refresh or stream observation may already have recovered from this failure.
         if (revision == _snapshotRevision)
         {
-            ApplyUnavailableStatus(exception.Message);
+            ApplyUnavailableStatus(exception.GetType().Name);
         }
         else
         {
-            _log.Append("Warning", "Connections", _localization.GetString("Connections.Status.Unavailable"), exception.Message);
+            _log.Append("Warning", "Connections", _localization.GetString("Connections.Status.Unavailable"), exception.GetType().Name);
         }
     }
 

@@ -155,6 +155,10 @@ internal sealed class GenerationProfileCatalog(DataGenerationManager generations
             "Nav.Profiles", "Profiles.Status.Validated", "Profiles.Status.ValidateFailed", cancellationToken);
     }
 
+    public Task<bool> RefreshTunProvidersAsync(TunProviderRefresh request, CancellationToken cancellationToken) =>
+        _generations.ExecuteAsync<IProfileCatalog, bool>(
+            (storage, _, token) => storage.RefreshTunProvidersAsync(request, token), cancellationToken);
+
     public Task<bool> TryApplyActiveProfileAsync(string profileId, CancellationToken cancellationToken)
     {
         return _notifications.ExecuteAsync(

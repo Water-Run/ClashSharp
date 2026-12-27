@@ -4,6 +4,8 @@
 
 **Requirements:** Windows 11 x64, or Windows Server 2025 with Desktop Experience.
 
+Clash# 1.0.0 uses a standalone installer. It supports the system proxy and an optional transparent proxy service (TUN). Keep the extracted folder intact for updates, repairs and removal with `Setup.exe`.
+
 When a version is published, its ZIP archive, `SHA256SUMS.txt` and release notes appear together on [GitHub Releases](https://github.com/Water-Run/ClashSharp/releases).
 
 ## Verify the package before running it
@@ -78,12 +80,16 @@ Also revert any WSL, terminal and Microsoft Store repairs you applied under **Se
 
 The recording turns certificate removal off, then on again before uninstalling. Setup removes only certificates it installed that are no longer in use.
 
+The current installer asks you to export your data before removal. You can go back or confirm the uninstall. The recording predates this confirmation.
+
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/en/remove.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/en/remove.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/en/remove.night.webp"><img src="../../assets/guide/en/remove.day.webp" width="100%" alt="Toggling certificate removal, restoring the default and uninstalling"></picture>
 </p>
 
 > [!WARNING]
-> Uninstallation should go through `Setup.exe`. Removing the app only from Windows *Settings › Apps* leaves machine-level resources such as the Mihomo service in place.
+> Remove the standalone edition with `Setup.exe`. Removing only the app in Windows *Settings › Apps* can leave the Mihomo service and other system components behind.
+
+If Windows interrupts installation or an update, wait for pending app operations to finish. Reopen the same complete installer and choose the offered recovery action. Keep the diagnostic code if the problem persists. Leave shared Windows runtimes and installation records in place.
 
 To learn more about checking the download source and the certificate thumbprint, see the [security notes](../../../SECURITY.md#verifying-a-download).
 

@@ -6,6 +6,8 @@
 
 **پیش‌نیازهای سیستم:** ‏Windows 11 x64، یا Windows Server 2025 همراه با Desktop Experience.
 
+‏Clash#&lrm; 1.0.0 فقط با نصب‌کنندهٔ مستقل عرضه می‌شود. می‌توانید از پروکسی سیستم استفاده کنید یا در صورت نیاز سرویس پروکسی شفاف (TUN) را نصب کنید. کل پوشهٔ استخراج‌شده را برای به‌روزرسانی، تعمیر یا حذف با `Setup.exe` نگه دارید.
+
 پس از انتشار، بایگانی Windows x64، فایل `SHA256SUMS.txt` و یادداشت‌های هر نسخه در [GitHub Releases](https://github.com/Water-Run/ClashSharp/releases) در دسترس خواهند بود.
 
 ## بررسی بسته پیش از اجرا
@@ -80,13 +82,17 @@
 
 در نمونه، پیش از حذف برنامه گزینهٔ پاک‌سازی گواهی را خاموش و دوباره روشن می‌کنیم. تنها گواهی‌هایی حذف می‌شوند که نصب‌کننده افزوده است و دیگر کاربردی ندارند.
 
+نصب‌کنندهٔ کنونی پیش از حذف، گرفتن خروجی از داده‌ها را یادآوری می‌کند. می‌توانید به عقب برگردید یا حذف را تأیید کنید. ویدیوی زیر پیش از افزودن این مرحله ضبط شده است.
+
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/fa/remove.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/fa/remove.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/fa/remove.night.webp"><img src="../../assets/guide/fa/remove.day.webp" width="100%" alt="خاموش و روشن کردن پاک‌سازی گواهی و حذف با تنظیم پیش‌فرض"></picture>
 </p>
 
 > **هشدار**
 >
-> حذف باید از طریق `Setup.exe` انجام شود. حذف تنها از «Settings › Apps» در Windows، منابع سطح رایانه از جمله سرویس Mihomo را برجا می‌گذارد.
+> نسخهٔ مستقل را با `Setup.exe` حذف کنید. حذف تنها از «Settings › Apps» در Windows ممکن است سرویس Mihomo را در سیستم باقی بگذارد.
+
+اگر Windows نصب یا به‌روزرسانی را متوقف کرد، منتظر بمانید تا کارهای در حال اجرای برنامه‌ها تمام شود. همان `Setup.exe` را از پوشهٔ اصلی با همهٔ فایل‌هایش دوباره باز کنید و طبق راهنما ادامه دهید. اگر خطا تکرار شد کد تشخیص را نگه دارید. محیط‌های اجرای مشترک یا سوابق نصب را دستی حذف نکنید.
 
 برای آگاهی بیشتر دربارهٔ بررسی منبع دریافت و اثر انگشت گواهی، [نکات امنیتی](../../../SECURITY.md#verifying-a-download) (انگلیسی) را ببینید.
 

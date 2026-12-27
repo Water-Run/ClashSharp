@@ -105,6 +105,14 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnStandaloneRemovalVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true && sender is FrameworkElement confirmation && IsLoaded)
+        {
+            QueueConfirmationFocus(confirmation, DeclineStandaloneRemovalButton);
+        }
+    }
+
     private void OnRetiredUninstallConfirmationVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.NewValue is true && sender is FrameworkElement confirmation && IsLoaded)

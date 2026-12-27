@@ -39,6 +39,11 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- Only the opt-in Windows Sandbox runner builds the installed service and real network test. -->
+  <ItemGroup Condition="'$(ClashSharpSandboxNetworkTests)' != 'true'">
+    <Compile Remove="Integration\InstalledNetwork\*.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <Content Include="..\ClashSharp\App.xaml" Link="App.xaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\ClashSharp\MainWindow.xaml" Link="MainWindow.xaml" CopyToOutputDirectory="PreserveNewest" />

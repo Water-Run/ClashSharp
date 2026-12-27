@@ -982,6 +982,35 @@ public sealed class MihomoServiceManagerTests
         }
     }
 
+    [Fact]
+    public async Task StoreEndpointNeverQueriesStopsConnectsOrReloadsAStandaloneService()
+    {
+        var runner = new FakeProcessRunner();
+        var ipc = new FakeMihomoServiceIpcClient();
+        var endpoint = MihomoServiceIpcEndpoint.Unprovisioned(MihomoServiceIpcEndpoint.StoreEditionCode);
+        MihomoServiceManager manager = CreateManager(runner, ipc, endpoint, reloadConnection: () =>
+            throw new InvalidOperationException("A Store runtime cannot read standalone credentials."));
+
+        MihomoServiceStatus[] observations = [
+            manager.GetLatestStatus(),
+            await manager.GetStatusAsync(CancellationToken.None),
+            await manager.StopAsync(CancellationToken.None),
+            await manager.RestartAsync(Generation, ConfigurationHash, CancellationToken.None),
+        ];
+        Assert.All(observations, status =>
+        {
+            Assert.True(status.IsKnown);
+            Assert.False(status.IsInstalled);
+            Assert.False(status.IsRunning);
+            Assert.Equal("MihomoService.Status.StoreEdition", status.MessageResourceKey);
+        });
+        InvalidOperationException denied = await Assert.ThrowsAnyAsync<InvalidOperationException>(() =>
+            manager.SendControllerIpcAsync(MihomoServiceIpcCommand.GetConnections, null!, null, null, null, CancellationToken.None));
+        Assert.Equal(MihomoServiceIpcEndpoint.StoreEditionCode, denied.Message);
+        Assert.Empty(runner.Requests);
+        Assert.Empty(ipc.Requests);
+    }
+
     private static MihomoServiceIpcResponse CreateIpcResponse(
         MihomoServiceIpcRequest request,
         Guid sessionId,

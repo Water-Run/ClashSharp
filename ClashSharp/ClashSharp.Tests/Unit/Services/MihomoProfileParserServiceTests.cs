@@ -65,10 +65,10 @@ public sealed class MihomoProfileParserServiceTests
     {
         public int ReadCount { get; private set; }
 
-        public string? TryReadActiveProfileText()
+        public (string? Text, string? ConfigurationIdentity) ReadActiveProfile()
         {
             ReadCount++;
-            return text;
+            return (text, null);
         }
     }
 }

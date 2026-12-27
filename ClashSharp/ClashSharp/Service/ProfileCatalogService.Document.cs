@@ -182,14 +182,21 @@ public sealed partial class ProfileCatalogService
             }
             catch (JsonException exception)
             {
-                _log.AppendLog("Warning", "Profiles", "Profile catalog JSON could not be read.", exception.Message);
-                keptUnreadableCatalogAside = QuarantineUnreadableCatalog(exception.Message);
+                _log.AppendLog("Warning", "Profiles", "Profile catalog JSON could not be read.", exception.GetType().Name);
+                keptUnreadableCatalogAside = QuarantineUnreadableCatalog(exception.GetType().Name);
             }
             catch (IOException exception)
             {
                 // The file may be intact and only held by another process. Serve a default catalog without
                 // caching it, so the next call reads again, and refuse to save over the file until then.
-                _log.AppendLog("Warning", "Profiles", "Profile catalog file could not be read.", exception.Message);
+                _log.AppendLog("Warning", "Profiles", "Profile catalog file could not be read.", exception.GetType().Name);
+                _catalogUnreadable = true;
+                return BuildDefaultDocument(getString);
+            }
+            if (!keptUnreadableCatalogAside)
+            {
+                // Read sharing does not imply delete sharing. If a scanner blocked the rename,
+                // never cache a replacement that could overwrite the original after it lets go.
                 _catalogUnreadable = true;
                 return BuildDefaultDocument(getString);
             }
@@ -205,7 +212,7 @@ public sealed partial class ProfileCatalogService
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                _log.AppendLog("Warning", "Profiles", "Default profile catalog could not be saved.", exception.Message);
+                _log.AppendLog("Warning", "Profiles", "Default profile catalog could not be saved.", exception.GetType().Name);
             }
         }
 
@@ -226,12 +233,12 @@ public sealed partial class ProfileCatalogService
         try
         {
             File.Move(_catalogPath, destination);
-            _log.AppendLog("Warning", "Profiles", "Unreadable profile catalog was kept aside and the default catalog was loaded.", destination + " (" + reason + ")");
+            _log.AppendLog("Warning", "Profiles", "Unreadable profile catalog was kept aside and the default catalog was loaded.", Path.GetFileName(destination) + " (" + reason + ")");
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            _log.AppendLog("Error", "Profiles", "Unreadable profile catalog could not be kept aside; the next save replaces it.", exception.Message);
+            _log.AppendLog("Error", "Profiles", "Unreadable profile catalog could not be kept aside. Saving is suspended.", exception.GetType().Name);
             return false;
         }
     }

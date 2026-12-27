@@ -275,6 +275,16 @@ public sealed class SettingDefinition
             [false, true]);
     }
 
+    // When a capability is unavailable, imports and resets must still accept a
+    // syntactically valid preference without enabling the unsupported capability.
+    internal static SettingDefinition CreateDisabledBoolean(SettingKey key, SettingDefinitionMetadata metadata) =>
+        Create(key, false, false,
+            static input => input is "true" or "false"
+                ? ParseOutcome<bool>.Succeeded(false)
+                : ParseOutcome<bool>.Failed(Error(SettingValueErrorKind.InvalidFormat, "boolean.invalid_format")),
+            static value => value ? "true" : "false",
+            metadata, [false]);
+
     /// <summary>Creates a strict canonical 32-bit integer definition.</summary>
     /// <param name="key">Canonical persisted key.</param>
     /// <param name="defaultValue">Canonical default value.</param>

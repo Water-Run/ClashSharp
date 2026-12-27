@@ -208,6 +208,7 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
 
     private void ClearStatus()
     {
+        _installLinkReview = null;
         SetSubscriptionRetry(null);
         _lastImportedProfileId = null;
         if (_pendingLocalFiles is not null)
@@ -397,7 +398,7 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
                 ? await _profiles.ImportLocalProfileAsync(filePath, cancellationToken)
                 : await _profiles.ImportLocalBundleAsync(bundle, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            _log.Append("Info", "Profiles", $"Local profile imported: {result.ProfileName}.", result.ConfigPath);
+            _log.Append("Info", "Profiles", "Local profile imported.", result.ProfileId);
             await LoadAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             ShowImportResult(result);
@@ -457,7 +458,7 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
         {
             ProfileImportResult result = await _profiles.ValidateProfileAsync(profile, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            _log.Append("Info", "Profiles", $"Profile validation completed: {profile.Name}.", result.ConfigPath);
+            _log.Append("Info", "Profiles", "Profile validation completed.", result.ProfileId);
             SetStatus("Profiles.Status.Validated", PageStatusSeverity.Success);
         }
         catch (Exception exception) when (
@@ -471,7 +472,7 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
             && !ExceptionGraphClassifier.IsProcessFatal(exception)
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
-            _log.Append("Warning", "Profiles", "Profile validation failed.", exception.Message);
+            _log.Append("Warning", "Profiles", "Profile validation failed.", exception.GetType().Name);
             SetFailure("Profiles.Status.ValidateFailed", exception);
         }
 
@@ -506,7 +507,7 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
                 return;
             }
 
-            _log.Append("Info", "Profiles", $"Active profile changed to {profile.Name}.", profile.Id);
+            _log.Append("Info", "Profiles", "Active profile changed.", profile.Id);
             await LoadAsync(cancellationToken);
             StatusSeverity = PageStatusSeverity.Success;
             _statusTextFactory = () => string.Format(CultureInfo.CurrentCulture,
@@ -528,7 +529,7 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
             && !ExceptionGraphClassifier.IsProcessFatal(exception)
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
-            _log.Append("Warning", "Profiles", "Active profile could not be changed.", exception.Message);
+            _log.Append("Warning", "Profiles", "Active profile could not be changed.", exception.GetType().Name);
             SetStatus("Profiles.Status.ActivateFailed", PageStatusSeverity.Error);
         }
         finally { IsActivating = false; }
@@ -559,7 +560,7 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
             cancellationToken.ThrowIfCancellationRequested();
             if (revision == _dataRevision)
             {
-                _log.Append("Warning", "Profiles", "Profile history could not be loaded.", exception.Message);
+                _log.Append("Warning", "Profiles", "Profile history could not be loaded.", exception.GetType().Name);
                 SetStatus("Profiles.Status.HistoryFailed", PageStatusSeverity.Error);
             }
             return null;
@@ -596,7 +597,7 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
             && !ExceptionGraphClassifier.IsProcessFatal(exception)
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
-            _log.Append("Warning", "Profiles", "Profile could not be renamed.", exception.Message);
+            _log.Append("Warning", "Profiles", "Profile could not be renamed.", exception.GetType().Name);
             SetStatus("Profiles.Status.RenameFailed", PageStatusSeverity.Error);
         }
     }
@@ -629,7 +630,7 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
             && !ExceptionGraphClassifier.IsProcessFatal(exception)
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
-            _log.Append("Warning", "Profiles", "Profile could not be deleted.", exception.Message);
+            _log.Append("Warning", "Profiles", "Profile could not be deleted.", exception.GetType().Name);
             SetStatus("Profiles.Status.DeleteFailed", PageStatusSeverity.Error);
         }
     }
@@ -645,7 +646,7 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
             ProfileImportResult result = await _profiles
                 .RollbackProfileAsync(historyEntry, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            _log.Append("Info", "Profiles", "Profile history version restored.", result.ConfigPath);
+            _log.Append("Info", "Profiles", "Profile history version restored.", result.ProfileId);
             await LoadAsync(cancellationToken);
             SetStatus("Profiles.Status.Restored", PageStatusSeverity.Success);
         }
@@ -660,7 +661,7 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
             && !ExceptionGraphClassifier.IsProcessFatal(exception)
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
-            _log.Append("Warning", "Profiles", "Profile history version could not be restored.", exception.Message);
+            _log.Append("Warning", "Profiles", "Profile history version could not be restored.", exception.GetType().Name);
             SetFailure("Profiles.Status.RestoreFailed", exception);
         }
     }

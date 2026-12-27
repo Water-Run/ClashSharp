@@ -15,6 +15,7 @@ internal sealed class ProfileSubscriptionLinkDisplay(
 {
     private string _scheduleDisplay = string.Empty;
     private string _updatedSummary = string.Empty;
+    private string _nextAttemptDisplay = string.Empty;
     private string _usageDisplay = string.Empty;
     private string _expiryDisplay = string.Empty;
     private string _statusDisplay = statusDisplay;
@@ -37,6 +38,10 @@ internal sealed class ProfileSubscriptionLinkDisplay(
     public string ScheduleDisplay { get => _scheduleDisplay; private set => SetProperty(ref _scheduleDisplay, value); }
 
     public string UpdatedSummary { get => _updatedSummary; private set => SetProperty(ref _updatedSummary, value); }
+
+    public string NextAttemptDisplay { get => _nextAttemptDisplay; private set => SetProperty(ref _nextAttemptDisplay, value); }
+
+    public bool HasNextAttempt => Model.IsEnabled && Model.NextAttemptAt.HasValue;
 
     public string UsageDisplay { get => _usageDisplay; private set => SetProperty(ref _usageDisplay, value); }
 
@@ -89,6 +94,9 @@ internal sealed class ProfileSubscriptionLinkDisplay(
                 ? string.Format(CultureInfo.CurrentCulture, getString("Links.Schedule.Automatic.Format"), Model.UpdateIntervalHours)
                 : getString("Links.Schedule.Manual");
         UpdatedSummary = string.Format(CultureInfo.CurrentCulture, getString("Links.Updated.Format"), LastUpdatedDisplay);
+        NextAttemptDisplay = HasNextAttempt && Model.NextAttemptAt is { } scheduled
+            ? string.Format(CultureInfo.CurrentCulture, getString("Links.NextAttempt.Format"), Formatter.Timestamp(scheduled, includeSeconds: false))
+            : string.Empty;
         UsageDisplay = string.Format(CultureInfo.CurrentCulture, getString("Links.Usage.Format"), used, total);
         ExpiryDisplay = string.Format(CultureInfo.CurrentCulture, getString("Links.Expiry.Format"), expiry);
         OnPropertyChanged(nameof(LastUpdatedDisplay));
@@ -97,5 +105,8 @@ internal sealed class ProfileSubscriptionLinkDisplay(
     private string FormatBytes(decimal bytes) => Formatter.Bytes(bytes);
 
     /// <summary>Gives screen readers a meaningful row name; the default would be the CLR type name.</summary>
-    public override string ToString() => string.Join(", ", new[] { NameDisplay, StatusDisplay, UsageDisplay }.Where(part => !string.IsNullOrWhiteSpace(part)));
+    public override string ToString() => string.Join(", ", new[]
+    {
+        NameDisplay, StatusDisplay, UsageDisplay, ExpiryDisplay, ScheduleDisplay, UpdatedSummary, NextAttemptDisplay,
+    }.Where(part => !string.IsNullOrWhiteSpace(part)));
 }

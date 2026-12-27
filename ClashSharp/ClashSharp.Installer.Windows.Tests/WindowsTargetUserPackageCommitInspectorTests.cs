@@ -152,6 +152,8 @@ public sealed class WindowsTargetUserPackageCommitInspectorTests
 
     private sealed class RecordingPackageManager : IWindowsPackageManagerFacade
     {
+        public IReadOnlyList<ClashSharp.Distribution.StoreProduct> StoreIdentities { get; init; } = [];
+
         private readonly IReadOnlyList<WindowsPackageRegistration> _registrations;
 
         internal RecordingPackageManager(params WindowsPackageRegistration[] registrations)

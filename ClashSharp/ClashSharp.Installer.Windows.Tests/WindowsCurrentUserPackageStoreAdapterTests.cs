@@ -417,7 +417,7 @@ public sealed class WindowsCurrentUserPackageStoreAdapterTests
             payloadRoot: null,
             lockedFiles: [],
             directoryGuards: []);
-        var facade = new FakePackageManagerFacade();
+        var facade = new FakePackageManagerFacade(Registration(fixture));
         var adapter = Adapter(facade, request);
         InstallerInstalledPackage installed = Installed(fixture);
 
@@ -464,7 +464,7 @@ public sealed class WindowsCurrentUserPackageStoreAdapterTests
             payloadRoot: null,
             lockedFiles: [],
             directoryGuards: []);
-        var facade = new FakePackageManagerFacade { BlockRemoval = true };
+        var facade = new FakePackageManagerFacade(Registration(fixture)) { BlockRemoval = true };
         var adapter = Adapter(facade, request);
         using var cancellation = new CancellationTokenSource();
 
@@ -479,6 +479,55 @@ public sealed class WindowsCurrentUserPackageStoreAdapterTests
         Assert.False(operation.IsCompleted);
         facade.CompleteRemoval();
         await operation;
+    }
+
+    [Theory]
+    [InlineData(InstallerOperation.Install)]
+    [InlineData(InstallerOperation.Repair)]
+    [InlineData(InstallerOperation.Uninstall)]
+    public async Task SameFamilyStoreSignatureAlwaysStopsTheLastMutationCheck(InstallerOperation operation)
+    {
+        using var fixture = new WindowsPayloadFixture(removeCurrentUserCertificateOnDispose: false);
+        InstallerRequest request = fixture.Request(operation);
+        await using WindowsInstallerReleaseLease lease = fixture.Lock(request);
+        var facade = new FakePackageManagerFacade(Registration(fixture) with
+        {
+            SignatureKind = global::Windows.ApplicationModel.PackageSignatureKind.Store,
+        });
+        var adapter = Adapter(facade, request);
+
+        InstallerProtocolException error = await Assert.ThrowsAsync<InstallerProtocolException>(() =>
+            operation == InstallerOperation.Uninstall ?
+                adapter.RemoveAsync(request, lease, Installed(fixture), CancellationToken.None)
+                : adapter.DeployAsync(request, lease, CancellationToken.None));
+
+        Assert.Equal("installer.package.store_managed", error.DiagnosticCode);
+        Assert.Equal(0, facade.DeployCalls);
+        Assert.Equal(0, facade.RemoveCalls);
+    }
+
+    [Fact]
+    public async Task RetryRechecksRegistrationWhenAnotherChannelArrivesDuringDeployment()
+    {
+        using var fixture = new WindowsPayloadFixture(removeCurrentUserCertificateOnDispose: false);
+        InstallerRequest request = fixture.Request(InstallerOperation.Install);
+        await using WindowsInstallerReleaseLease lease = fixture.Lock(request);
+        WindowsPackageRegistration[] registrations = [Registration(fixture)];
+        var facade = new FakePackageManagerFacade(registrations)
+        {
+            DeploymentResult = _ =>
+            {
+                registrations[0] = registrations[0] with { SignatureKind = global::Windows.ApplicationModel.PackageSignatureKind.Store };
+                return new IOException("dependency conflict", unchecked((int)0x80073CFB));
+            },
+        };
+
+        var error = await Assert.ThrowsAsync<InstallerProtocolException>(() =>
+            Adapter(facade, request).DeployAsync(request, lease, CancellationToken.None));
+
+        Assert.Equal("installer.package.store_managed", error.DiagnosticCode);
+        Assert.Equal(1, facade.DeployCalls);
+        Assert.Equal(0, facade.RemoveCalls);
     }
 
     private static WindowsCurrentUserPackageStoreAdapter Adapter(
@@ -533,6 +582,8 @@ public sealed class WindowsCurrentUserPackageStoreAdapterTests
 
     private sealed class FakePackageManagerFacade : IWindowsPackageManagerFacade
     {
+        public IReadOnlyList<ClashSharp.Distribution.StoreProduct> StoreIdentities { get; init; } = [];
+
         private readonly IReadOnlyList<WindowsPackageRegistration> _registrations;
         private readonly TaskCompletionSource _deploymentCompletion =
             new(TaskCreationOptions.RunContinuationsAsynchronously);

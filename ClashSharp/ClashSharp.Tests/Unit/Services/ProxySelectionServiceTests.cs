@@ -10,6 +10,101 @@ public sealed class ProxySelectionServiceTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "ClashSharp-ProxySelections", Guid.NewGuid().ToString("N"));
 
     [Fact]
+    public async Task PinCurrentWinnerAndReleasePersistOnlyInTheSelectedProfile()
+    {
+        FakeController controller = new() { FixedSelection = string.Empty };
+        string path = Path.Combine(_root, "selections.json");
+        ProxySelectionStore store = new(path);
+        store.Save("profile-b", "GLOBAL", "Proxy B");
+        store.Save("profile-a", "Other", "Proxy B");
+        var service = Create(store, controller);
+        await service.SelectAsync("GLOBAL", "DIRECT", default);
+        Assert.Equal("DIRECT", controller.FixedSelection);
+        Assert.Equal("DIRECT", new ProxySelectionStore(path).Read("profile-a")["GLOBAL"]);
+        await service.ClearFixedAsync("GLOBAL", default);
+        Assert.Equal(string.Empty, controller.FixedSelection);
+        Assert.Equal("Proxy B", Assert.Single(new ProxySelectionStore(path).Read("profile-a")).Value);
+        Assert.Equal("Proxy B", store.Read("profile-b")["GLOBAL"]);
+        Assert.Equal(["DIRECT", "<automatic>"], controller.Writes);
+    }
+
+    [Theory]
+    [InlineData("URLTest")]
+    [InlineData("Fallback")]
+    public async Task RestoreDoesNotConfuseTheCurrentWinnerWithASavedPinOrLeakThePreviousProfile(string type)
+    {
+        FakeController controller = new() { Type = type, FixedSelection = string.Empty, Selection = "Proxy B" };
+        ProxySelectionStore store = new(Path.Combine(_root, "selections.json"));
+        store.Save("profile-a", "GLOBAL", "Proxy B");
+        var service = Create(store, controller);
+        await service.RestoreAsync(Plan("profile-a"), default);
+        Assert.Equal("Proxy B", controller.FixedSelection);
+        await service.RestoreAsync(Plan("profile-b"), default);
+        Assert.Equal(string.Empty, controller.FixedSelection);
+        await service.RestoreAsync(Plan("profile-b"), default);
+        Assert.Equal(["Proxy B", "<automatic>"], controller.Writes);
+    }
+
+    [Fact]
+    public async Task ImplicitGlobalUsesTheWinnerAfterClearingAnInheritedDirectPin()
+    {
+        const string source = """
+            proxies: [{name: Exit, type: http}]
+            proxy-groups: [{name: Auto, type: url-test, proxies: [DIRECT, Exit]}]
+            rules: ['MATCH,Auto']
+            """;
+        var auto = new MihomoProxyGroup("Auto", "URLTest", "DIRECT", ["DIRECT", "Exit"]) { FixedSelection = "DIRECT" };
+        var global = new MihomoProxyGroup("GLOBAL", "Selector", "DIRECT", ["DIRECT", "Auto"]);
+        List<string> writes = [];
+        var service = new ProxySelectionService(new ProxySelectionStore(Path.Combine(_root, "selections.json")),
+            _ => Task.FromResult<IReadOnlyList<MihomoProxyGroup>>([global, auto]),
+            (group, name, _) =>
+            {
+                writes.Add(group);
+                global = global with { CurrentSelection = name };
+                return Task.CompletedTask;
+            }, () => new(true, Plan("profile-a")), UncoordinatedProfileCatalogMutationCoordinator.Instance, () => source,
+            (group, _) =>
+            {
+                writes.Add(group);
+                auto = auto with { FixedSelection = string.Empty, CurrentSelection = "Exit" };
+                return Task.CompletedTask;
+            });
+        await service.RestoreAsync(Plan("profile-a"), default);
+        Assert.Equal(["Auto", "GLOBAL"], writes);
+        Assert.Equal("Auto", global.CurrentSelection);
+    }
+
+    [Fact]
+    public async Task FailedSaveRestoresAutomaticModeAndFailedRemovalRestoresThePin()
+    {
+        FakeController automatic = new() { FixedSelection = string.Empty };
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Create(new FailingStore(), automatic).SelectAsync("GLOBAL", "Proxy B", default));
+        Assert.Equal(["Proxy B", "<automatic>"], automatic.Writes);
+        Assert.Equal(string.Empty, automatic.FixedSelection);
+
+        FakeController pinned = new() { FixedSelection = "Proxy B", Selection = "DIRECT" };
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Create(new FailingStore(), pinned).ClearFixedAsync("GLOBAL", default));
+        Assert.Equal(["<automatic>", "Proxy B"], pinned.Writes);
+        Assert.Equal("Proxy B", pinned.FixedSelection);
+    }
+
+    [Fact]
+    public async Task MissingPinSupportAndIgnoredPinAreNeverReportedAsSuccess()
+    {
+        var store = new ProxySelectionStore(Path.Combine(_root, "selections.json"));
+        FakeController manual = new();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Create(store, manual).ClearFixedAsync("GLOBAL", default));
+        Assert.Empty(manual.Writes);
+        FakeController ignored = new() { FixedSelection = string.Empty, IgnoreSelection = true };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Create(store, ignored).SelectAsync("GLOBAL", "DIRECT", default));
+        Assert.Empty(store.Read("profile-a"));
+        Assert.Equal(["DIRECT", "<automatic>"], ignored.Writes);
+    }
+
+    [Fact]
     public async Task Restore_OnlyPromotesANonDirectChoiceForImplicitGlobalWithoutAStoredSelection()
     {
         const string text = """
@@ -334,7 +429,7 @@ public sealed class ProxySelectionServiceTests : IDisposable
     private static ProxySelectionService Create(IProxySelectionStore store, FakeController controller) =>
         new(store, controller.ReadAsync, controller.SelectAsync,
             () => new(true, Plan("profile-a"), 1, new string('a', 64)),
-            UncoordinatedProfileCatalogMutationCoordinator.Instance);
+            UncoordinatedProfileCatalogMutationCoordinator.Instance, clearFixed: controller.ClearAsync);
 
     private static RuntimeConfigurationActivationPlan Plan(string profile) => new(ClashSharpMode.FullTakeover, false, 10000, profile);
 
@@ -349,11 +444,15 @@ public sealed class ProxySelectionServiceTests : IDisposable
         public IReadOnlyDictionary<string, string> Read(string profileId) => new Dictionary<string, string>();
 
         public void Save(string profileId, string groupName, string proxyName) => throw new IOException("Disk unavailable.");
+
+        public void Remove(string profileId, string groupName) => throw new IOException("Disk unavailable.");
     }
 
     private sealed class FakeController
     {
         public string Selection { get; set; } = "DIRECT";
+        public string Type { get; init; } = "URLTest";
+        public string? FixedSelection { get; set; }
         public List<string> Writes { get; } = [];
         public int Reads { get; private set; }
         public bool IgnoreSelection { get; init; }
@@ -364,7 +463,17 @@ public sealed class ProxySelectionServiceTests : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             Reads++;
             return Task.FromResult<IReadOnlyList<MihomoProxyGroup>>(
-                [new("GLOBAL", "Selector", Selection, ["DIRECT", "Proxy B"])]);
+                [new("GLOBAL", FixedSelection is null ? "Selector" : Type, Selection, ["DIRECT", "Proxy B"])
+                { FixedSelection = FixedSelection }]);
+        }
+
+        public Task ClearAsync(string groupName, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Assert.Equal("GLOBAL", groupName);
+            Writes.Add("<automatic>");
+            FixedSelection = string.Empty;
+            return Task.CompletedTask;
         }
 
         public Task SelectAsync(string groupName, string proxyName, CancellationToken cancellationToken)
@@ -372,7 +481,11 @@ public sealed class ProxySelectionServiceTests : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             Assert.Equal("GLOBAL", groupName);
             Writes.Add(proxyName);
-            if (!IgnoreSelection) { Selection = proxyName; }
+            if (!IgnoreSelection)
+            {
+                Selection = proxyName;
+                if (FixedSelection is not null) { FixedSelection = proxyName; }
+            }
             AfterSelection?.Invoke(proxyName);
             return Task.CompletedTask;
         }

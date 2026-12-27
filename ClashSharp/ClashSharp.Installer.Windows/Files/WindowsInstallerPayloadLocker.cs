@@ -103,7 +103,13 @@ internal static class WindowsInstallerPayloadLocker
             or Win32Exception))
         {
             DisposeAll(lockedFiles, directoryGuards);
-            throw new InstallerProtocolException("installer.release.payload_lock_failed", exception);
+            // A standalone Setup.exe copied without its payload is an incomplete
+            // extraction. Keep sharing and access failures on the lock diagnostic.
+            string diagnostic = exception is FileNotFoundException or DirectoryNotFoundException
+                or Win32Exception { NativeErrorCode: 2 or 3 }
+                ? "installer.release.payload_file_set_invalid"
+                : "installer.release.payload_lock_failed";
+            throw new InstallerProtocolException(diagnostic, exception);
         }
         catch
         {

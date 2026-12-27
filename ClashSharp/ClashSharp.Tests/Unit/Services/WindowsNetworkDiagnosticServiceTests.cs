@@ -496,6 +496,28 @@ public sealed class WindowsNetworkDiagnosticServiceTests
         Assert.True(journal.State.IsEmpty);
     }
 
+    [Theory]
+    [InlineData(WindowsDiagnosticTarget.Wsl)]
+    [InlineData(WindowsDiagnosticTarget.Terminal)]
+    [InlineData(WindowsDiagnosticTarget.MicrosoftStore)]
+    public async Task DiagnosticOnlyEditionNeverWritesOrRemovesPersistentNetworkChanges(WindowsDiagnosticTarget target)
+    {
+        var environment = new FakeWindowsDiagnosticEnvironment();
+        environment.Variables["HTTP_PROXY"] = "http://example.invalid:9876";
+        var journal = new FakeWindowsDiagnosticMutationJournalStore();
+        var runner = new FakeWindowsDiagnosticProcessRunner();
+        var service = new WindowsNetworkDiagnosticService(new FakeWindowsDiagnosticSettings { MixedPort = 19090 },
+            environment, runner, journal, static key => key, allowPersistentRepairs: false);
+
+        Assert.Equal(target, (await service.DiagnoseAsync(target, default)).Target);
+        Assert.Equal("Settings.WindowsNative.StoreDescription", (await service.ApplyAsync(target, default)).MessageResourceKey);
+        Assert.Equal("Settings.WindowsNative.StoreDescription", (await service.ResetAsync(target, default)).MessageResourceKey);
+        Assert.Equal("http://example.invalid:9876", Assert.Single(environment.Variables).Value);
+        Assert.Equal(0, runner.AddCalls);
+        Assert.Equal(0, runner.DeleteCalls);
+        Assert.True(journal.State.IsEmpty);
+    }
+
     private static WindowsNetworkDiagnosticService CreateService(
         FakeWindowsDiagnosticEnvironment environment,
         FakeWindowsDiagnosticMutationJournalStore? journal = null,

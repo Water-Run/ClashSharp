@@ -32,6 +32,10 @@ public readonly record struct ProxyNode(
     /// <summary>Returns the controller provider identity for a provider-scoped node.</summary>
     public string? ProviderName { get; init; }
 
+    // A later profile or provider may reuse all displayed names and endpoint metadata.
+    internal string? ConfigurationIdentity { get; init; }
+    internal DateTimeOffset? ProviderUpdatedAt { get; init; }
+
     /// <summary>Resolves a catalog provider into the same provider-scoped node identities on every page.</summary>
     internal static IReadOnlyList<ProxyNode> ExpandProviderMembers(
         IReadOnlyList<ProxyNode> nodes, IReadOnlyList<MihomoProviderResource> providers)
@@ -40,13 +44,16 @@ public readonly record struct ProxyNode(
         foreach (ProxyNode node in nodes)
         {
             if (node.Protocol.StartsWith("PROVIDER/", StringComparison.Ordinal)
-                && providers.FirstOrDefault(p => p.Kind == MihomoProviderKind.Proxy && p.Name == node.Name).Members is { Count: > 0 } members)
+                && providers.FirstOrDefault(p => p.Kind == MihomoProviderKind.Proxy && p.Name == node.Name)
+                    is { Members: { Count: > 0 } members } provider)
             {
                 foreach (var member in members)
                 {
                     expanded.Add(new ProxyNode(member.Name, member.Type.ToUpperInvariant(), node.Region, null)
                     {
                         ProviderName = node.Name,
+                        ProviderUpdatedAt = provider.UpdatedAt,
+                        ConfigurationIdentity = node.ConfigurationIdentity,
                     });
                 }
             }

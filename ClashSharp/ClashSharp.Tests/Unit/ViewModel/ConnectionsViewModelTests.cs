@@ -464,7 +464,7 @@ public sealed partial class ConnectionsViewModelTests
 
         Assert.Empty(viewModel.Connections);
         Assert.Equal("Unavailable", viewModel.ConnectionStatusText);
-        Assert.Contains(log.Entries, entry => entry.Level == "Warning" && entry.Detail == "offline");
+        Assert.Contains(log.Entries, entry => entry.Level == "Warning" && entry.Detail == nameof(HttpRequestException));
     }
 
     /// <summary>Verifies a canceled stale response cannot overwrite page state after navigation or a newer action.</summary>
@@ -559,7 +559,7 @@ public sealed partial class ConnectionsViewModelTests
         Assert.Equal("1", client.ClosedConnectionId);
         Assert.Equal("Unavailable", viewModel.ConnectionStatusText);
         Assert.DoesNotContain(log.Entries, entry => entry.Message == "Closed");
-        Assert.Contains(log.Entries, entry => entry.Level == "Warning" && entry.Detail == "offline");
+        Assert.Contains(log.Entries, entry => entry.Level == "Warning" && entry.Detail == nameof(HttpRequestException));
     }
 
     /// <summary>Verifies closing all connections calls mihomo and refreshes the visible list.</summary>
@@ -726,7 +726,7 @@ public sealed partial class ConnectionsViewModelTests
         Assert.Equal(2, viewModel.Connections.Count);
         Assert.True(viewModel.CanCloseConnections);
         Assert.False(viewModel.IsClosing);
-        Assert.Equal("Old close request failed.", Assert.Single(log.Entries).Detail);
+        Assert.Equal(nameof(HttpRequestException), Assert.Single(log.Entries).Detail);
     }
 
     [Theory]
@@ -785,7 +785,7 @@ public sealed partial class ConnectionsViewModelTests
 
             Assert.Empty(viewModel.Connections);
             Assert.False(viewModel.CanCloseConnections);
-            Assert.Equal("First stream failure.", Assert.Single(log.Entries).Detail);
+            Assert.Equal(nameof(IOException), Assert.Single(log.Entries).Detail);
         }
         finally
         {

@@ -4,6 +4,8 @@
 
 **系統要求**：Windows 11 x64，或帶桌面體驗的 Windows Server 2025。
 
+Clash# 1.0.0 僅提供獨立安裝程式。您可以使用系統代理，也可以視需要安裝透明代理（TUN）服務。請保留完整的解壓縮資料夾，日後使用 `Setup.exe` 更新、修復或解除安裝。
+
 正式發行後，可在 [GitHub Releases](https://github.com/Water-Run/ClashSharp/releases) 取得 Windows x64 安裝套件、`SHA256SUMS.txt` 與發行說明。
 
 ## 執行前確認套件來源
@@ -78,12 +80,16 @@
 
 示範先關閉移除憑證的選項，再開啟並解除安裝。安裝程式只會移除自己安裝且已無其他用途的憑證。
 
+目前版本會在解除安裝前提醒匯出資料。選擇「暫不解除安裝」可返回，確認後才開始移除。下方錄影早於這個步驟。
+
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hant/remove.night.still.webp"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/guide/zh-Hant/remove.day.still.webp"><source media="(prefers-color-scheme: dark)" srcset="../../assets/guide/zh-Hant/remove.night.webp"><img src="../../assets/guide/zh-Hant/remove.day.webp" width="100%" alt="切換移除憑證選項，還原預設值後解除安裝"></picture>
 </p>
 
 > [!WARNING]
-> 解除安裝應透過 `Setup.exe` 進行。僅在 Windows 的「設定 › 應用程式」中移除時，Mihomo 服務等電腦層級資源不會同步清理。
+> 獨立版請透過 `Setup.exe` 解除安裝。僅在 Windows 的「設定 › 應用程式」移除應用程式套件，可能會留下 Mihomo 服務等系統元件。
+
+若 Windows 中斷了安裝或更新，請等待系統完成進行中的應用程式操作，再從原本的完整目錄開啟同一份 `Setup.exe`，依提示繼續。若再次失敗，請保留診斷代碼。請勿手動刪除共用執行階段或安裝記錄。
 
 深入了解如何核對下載來源與憑證指紋，請參閱 [安全說明](../../../SECURITY.md#verifying-a-download)。
 

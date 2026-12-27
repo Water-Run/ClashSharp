@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using ClashSharp.Model;
@@ -18,13 +19,17 @@ internal readonly record struct TrayStatusRuntimeSnapshot(
     ClashSharpMode Mode,
     IReadOnlyList<MihomoProxyGroup> Groups,
     string ProfileId = "",
-    string? RuleFallback = null);
+    string? RuleFallback = null,
+    string? ConfigurationIdentity = null)
+{
+    internal Func<CancellationToken, Task<IReadOnlyList<MihomoProviderResource>>>? ReadProviders { get; init; }
+}
 
 /// <summary>Node health contract required by <see cref="TrayStatusService"/>.</summary>
 internal interface ITrayStatusHealthStorage
 {
     /// <summary>Gets latest measured latency for a node.</summary>
-    int? GetNodeLatencyMilliseconds(string nodeName);
+    NodeLatencyObservation? ReadNodeLatency(string nodeName, string profileId, string? configurationIdentity);
 }
 
 /// <summary>Builds current tray status snapshots.</summary>
@@ -78,7 +83,7 @@ public sealed partial class TrayStatusService
                     _filterText(nodeName),
                     nodeName is "DIRECT" or "REJECT" or "REJECT-DROP"
                         ? null
-                        : _healthStorage.GetNodeLatencyMilliseconds(nodeName))
+                        : await ReadLatencyAsync(runtime, nodeName, cancellationToken).ConfigureAwait(false))
                 {
                     IsRuleFallback = runtime.Mode == ClashSharpMode.RuleTakeover && runtime.RuleFallback is not null,
                 };
@@ -106,6 +111,50 @@ public sealed partial class TrayStatusService
         lock (_snapshotLock)
         {
             return _latestSnapshot;
+        }
+    }
+
+    private async Task<int?> ReadLatencyAsync(TrayStatusRuntimeSnapshot runtime, string name, CancellationToken cancellationToken)
+    {
+        if (_healthStorage.ReadNodeLatency(name, runtime.ProfileId, runtime.ConfigurationIdentity) is not { } sample)
+        {
+            return null;
+        }
+
+        if (sample.ProviderName == string.Empty) { return sample.Milliseconds; }
+        if (sample.ProviderName is null || runtime.ReadProviders is null) { return null; }
+
+        // A raw group selection does not identify a provider. Require a unique live member
+        // and match its revision even when the profile and YAML generation did not change.
+        try
+        {
+            var providers = await runtime.ReadProviders(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            bool found = false;
+            foreach (var provider in providers)
+            {
+                if (provider.Kind != MihomoProviderKind.Proxy || provider.Members is null) { continue; }
+                foreach (var member in provider.Members)
+                {
+                    if (member.Name != name) { continue; }
+                    if (found || provider.Name != sample.ProviderName
+                        || provider.UpdatedAt?.UtcTicks != sample.ProviderUpdatedAtTicks
+                        || (sample.ProviderUpdatedAtTicks is null or 0
+                            && !string.Equals(provider.VehicleType, "Inline", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        return null;
+                    }
+                    found = true;
+                }
+            }
+            return found ? sample.Milliseconds : null;
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested && exception is
+            InvalidOperationException or TimeoutException or IOException or InvalidDataException
+            or System.Net.Http.HttpRequestException or System.Text.Json.JsonException or OperationCanceledException)
+        {
+            // Source metadata can be unavailable even when the selected node is known.
+            return null;
         }
     }
 

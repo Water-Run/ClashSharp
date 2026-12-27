@@ -541,7 +541,8 @@ internal sealed partial class SettingsViewModel : ObservableObject, ILocalizedPr
     }
 
     public bool CanToggleTransparentProxy =>
-        _mihomoServiceStatus.IsKnown
+        !Distribution.AppDistribution.IsStore
+        && _mihomoServiceStatus.IsKnown
         && _mihomoServiceStatus.IsInstalled
         && string.IsNullOrEmpty(_mihomoServiceStatus.ProvisioningFailureCode);
 

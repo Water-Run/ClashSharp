@@ -17,6 +17,8 @@ internal sealed class MihomoProviderResourceDisplay(
 
     public string UpdateActionText { get; set; } = string.Empty;
 
+    public string KindAndCountText { get; set; } = string.Empty;
+
     /// <summary>Refreshes values without replacing the row or its focused controls.</summary>
     public void UpdateFrom(MihomoProviderResourceDisplay updated)
     {
@@ -26,7 +28,8 @@ internal sealed class MihomoProviderResourceDisplay(
             throw new ArgumentException("Provider identity must remain unchanged.", nameof(updated));
         }
 
-        if (Model == updated.Model && NameDisplay == updated.NameDisplay && UpdateActionText == updated.UpdateActionText)
+        if (Model == updated.Model && NameDisplay == updated.NameDisplay && UpdateActionText == updated.UpdateActionText
+            && KindAndCountText == updated.KindAndCountText)
         {
             return;
         }
@@ -34,19 +37,20 @@ internal sealed class MihomoProviderResourceDisplay(
         Model = updated.Model;
         NameDisplay = updated.NameDisplay;
         UpdateActionText = updated.UpdateActionText;
+        KindAndCountText = updated.KindAndCountText;
         OnPropertyChanged(nameof(Model));
         OnPropertyChanged(nameof(NameDisplay));
         OnPropertyChanged(nameof(UpdateActionText));
-        OnPropertyChanged(nameof(TypeDisplay));
+        OnPropertyChanged(nameof(CanUpdate));
+        OnPropertyChanged(nameof(KindAndCountText));
         OnPropertyChanged(nameof(DetailDisplay));
         OnPropertyChanged(nameof(ItemCountDisplay));
         OnPropertyChanged(nameof(UpdatedAtDisplay));
     }
 
-    public string TypeDisplay =>
-        Model.Kind == MihomoProviderKind.Proxy ? "Proxy Provider" : "Rule Provider";
+    public bool CanUpdate => Model.CanUpdate;
 
-    public string DetailDisplay => Model.Kind == MihomoProviderKind.Proxy
+    public string DetailDisplay => Model.TunSnapshotIdentity is not null ? "HTTP → TUN" : Model.Kind == MihomoProviderKind.Proxy
         ? string.IsNullOrWhiteSpace(Model.VehicleType) ? "Proxy" : Model.VehicleType
         : string.IsNullOrWhiteSpace(Model.Behavior) ? "Rule" : Model.Behavior;
 

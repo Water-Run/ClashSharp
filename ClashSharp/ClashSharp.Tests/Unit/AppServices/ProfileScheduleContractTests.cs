@@ -103,6 +103,45 @@ public sealed class ProfileScheduleContractTests
 
     private static readonly double[] ExpectedBackoffMinutes = [5, 10, 20, 40, 80, 160, 320, 360, 360, 360, 360, 360];
 
+    [Theory]
+    [InlineData(429, "43200", 720)]
+    [InlineData(503, "http-date", 720)]
+    [InlineData(429, "1", 5)]
+    [InlineData(503, "invalid", 5)]
+    [InlineData(429, "99999999", 1440)]
+    [InlineData(500, "43200", 5)]
+    public async Task RetryAfterIsBoundedDurableAndDoesNotPostponeAnotherLink(int status, string value, int minutes)
+    {
+        await using CatalogHarness harness = new();
+        string header = value == "http-date" ? DateTimeOffset.UtcNow.AddHours(12).ToString("R", CultureInfo.InvariantCulture) : value;
+        await using LoopbackHttpServer server = new((c, _) => Reply.TextAsync(c, status, "down", headers: [("Retry-After", header)]));
+        var link = await harness.Service.AddSubscriptionLinkAsync("A", server.Url(), default);
+        var other = await harness.Service.AddSubscriptionLinkAsync("B", server.Url("/other"), default);
+        Assert.True(await harness.Service.TryUpdateSubscriptionLinkAsync(link.Id, link.Name, link.Uri, true, 1, default));
+        link = harness.Service.GetSubscriptionLinks().Single(item => item.Id == link.Id);
+        var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => harness.Service.ImportSubscriptionLinkAsync(link, default));
+        Assert.Equal(status, (int)error.StatusCode!.Value);
+        Assert.True(await harness.Service.TryUpdateSubscriptionLinkAsync(link.Id, "Renamed", link.Uri, true, 1, default));
+        await harness.ReopenAsync();
+
+        DateTimeOffset now = DateTimeOffset.Now;
+        Assert.Equal(other.Id, Assert.Single(harness.Service.GetDueSubscriptionLinks(now.AddMinutes(minutes - 1))).Id);
+        Assert.Contains(harness.Service.GetDueSubscriptionLinks(now.AddMinutes(minutes + 1)), item => item.Id == link.Id);
+        var current = harness.Service.GetSubscriptionLinks().Single(item => item.Id == link.Id);
+        Assert.NotNull(current.NextAttemptAt);
+        Assert.InRange(current.NextAttemptAt.Value, now.AddMinutes(minutes - 1), now.AddMinutes(minutes + 1));
+        Assert.DoesNotContain("NextAttemptAt", System.Text.Json.JsonSerializer.Serialize(current), StringComparison.Ordinal);
+        Assert.Null(await harness.Service.ImportDueSubscriptionLinkAsync(current, now.AddMinutes(minutes - 1), default));
+        Assert.Single(server.Requests);
+
+        server.Handler = (c, _) => Reply.TextAsync(c, 200, "rules: ['MATCH,DIRECT']\n");
+        await harness.Service.ImportSubscriptionLinkAsync(current, default);
+        Assert.DoesNotContain(harness.Service.GetDueSubscriptionLinks(now.AddMinutes(58)), item => item.Id == link.Id);
+        Assert.Contains(harness.Service.GetDueSubscriptionLinks(now.AddMinutes(62)), item => item.Id == link.Id);
+        Assert.True(await harness.Service.TryUpdateSubscriptionLinkAsync(current.Id, current.Name, current.Uri, false, 1, default));
+        Assert.Null(harness.Service.GetSubscriptionLinks().Single(item => item.Id == current.Id).NextAttemptAt);
+    }
+
     [Fact]
     public async Task Backoff_IsFiveMinutesDoublingToASixHourCapAndNeverShrinksOrOverflows()
     {

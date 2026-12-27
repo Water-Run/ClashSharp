@@ -35,6 +35,32 @@ public sealed class ProfileCatalogServiceTests
     }
 
     [Fact]
+    public async Task TimedTunRefreshSkipsDisabledDeletedOrAlreadyAttemptedSubscriptions()
+    {
+        using TempFile file = new();
+        var runtime = new FakeProfileCatalogRuntime();
+        await using ProfileCatalogService catalog = CreateService(file.Path, new(), runtime: runtime);
+        var link = await catalog.AddSubscriptionLinkAsync("Office", "https://service.example/sub", default);
+        DateTimeOffset now = DateTimeOffset.UnixEpoch;
+        var schedule = new TunProviderSchedule("subscription-" + link.Id, "generation", "sha",
+            new Dictionary<string, TunProviderTiming>(StringComparer.Ordinal) { ["nodes"] = new(20, now) });
+        var source = new ProfileSubscriptionSchedulerCatalogAdapter(catalog, getDueProviders: schedule.GetDue);
+
+        Assert.False(await source.RefreshDueTunProvidersAsync(now.AddTicks(-1), [], default));
+        Assert.False(await source.RefreshDueTunProvidersAsync(now, [link], default));
+        Assert.Empty(runtime.Refreshed);
+        Assert.True(await source.RefreshDueTunProvidersAsync(now, [], default));
+        Assert.Equal("nodes", Assert.Single(runtime.Refreshed).ProviderName);
+
+        Assert.True(await catalog.TryUpdateSubscriptionLinkAsync(link.Id, link.Name, link.Uri, false, 24, default));
+        Assert.False(await source.RefreshDueTunProvidersAsync(now, [], default));
+        Assert.True(await catalog.TryDeleteSubscriptionLinkAsync(link.Id, default));
+        Assert.False(await source.RefreshDueTunProvidersAsync(now, [], default));
+        Assert.Single(runtime.Refreshed);
+        Assert.Empty(runtime.AppliedProfileIds);
+    }
+
+    [Fact]
     public async Task AgentEdit_UsesTheObservedActiveProfileWhenTheDesiredTargetDiffers()
     {
         using TempFile file = new();
@@ -1481,6 +1507,14 @@ public sealed class ProfileCatalogServiceTests
         public int DeleteCallCount { get; private set; }
 
         public List<string> AppliedProfileIds { get; } = [];
+
+        public List<TunProviderRefresh> Refreshed { get; } = [];
+
+        public Task<bool> RefreshTunProvidersAsync(TunProviderRefresh request, CancellationToken cancellationToken)
+        {
+            Refreshed.Add(request);
+            return Task.FromResult(true);
+        }
 
         public Task<bool> ApplyProfileAsync(string profileId, CancellationToken cancellationToken)
         {

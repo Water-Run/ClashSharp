@@ -16,6 +16,7 @@ internal static class InstallerSetupBootstrap
     internal static async Task<int?> TryRunAsync(string[] arguments, CancellationToken cancellationToken)
     {
         if (arguments.Length == 0 || arguments[0] != InstallationSetupProtocol.BootstrapArgument) { return null; }
+        if (Distribution.AppDistribution.IsStore) { return 2; }
         if (arguments.Length != 2 || !Guid.TryParseExact(arguments[1], "N", out Guid id)
             || id == Guid.Empty || id.ToString("N") != arguments[1]) { return 2; }
         try
