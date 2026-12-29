@@ -1,12 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Net.NetworkInformation;
 using System.Threading;
 using System.Threading.Tasks;
+using ClashSharp.ApplicationModel.Data;
+using ClashSharp.ApplicationModel.Diagnostics;
 using ClashSharp.ApplicationModel.Network;
 using ClashSharp.ApplicationModel.Presentation;
 using ClashSharp.ApplicationModel.Settings;
 using ClashSharp.ApplicationModel.Startup;
+using ClashSharp.Hosting.Data;
 using ClashSharp.Model;
 using ClashSharp.Presentation.Adapters;
 using ClashSharp.Presentation.Dialogs;
@@ -138,6 +142,9 @@ internal sealed class MainWindowComposition
         private readonly InstallationPinningService _installationPins = new();
         private readonly NotificationService? _notifications;
         private readonly WindowsProxyService _windowsProxy;
+        private readonly DataGenerationManager? _generations;
+        private const long NetworkChangeDebounceMilliseconds = 5_000;
+        private long _lastEnvironmentWakeTick;
         private TrayNetworkObservation? _trayNetworkObservation;
         private int _trayNetworkRevision;
         private string? _networkApplicationIdentity;
@@ -161,7 +168,8 @@ internal sealed class MainWindowComposition
             ShellNavigationService navigation,
             IWindowPlacementStore windowPlacementStore,
             WindowsProxyService windowsProxy,
-            NotificationService? notifications = null)
+            NotificationService? notifications = null,
+            DataGenerationManager? generations = null)
         {
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
             _localization = localization ?? throw new ArgumentNullException(nameof(localization));
@@ -179,6 +187,7 @@ internal sealed class MainWindowComposition
             _windowPlacementStore = windowPlacementStore ?? throw new ArgumentNullException(nameof(windowPlacementStore));
             _windowsProxy = windowsProxy ?? throw new ArgumentNullException(nameof(windowsProxy));
             _notifications = notifications;
+            _generations = generations;
             _startupGuide = startupGuideComposition.Create(errorSink, tag =>
             {
                 if (ShellRouteCatalog.TryParse(tag, out ShellRoute route)) { _navigation.Navigate(route); }
@@ -193,6 +202,8 @@ internal sealed class MainWindowComposition
             _settings.SettingsApplicationStateChanged += Settings_ApplicationStateChanged;
             _networkState.VerifiedStateChanged += NetworkState_VerifiedStateChanged;
             _mihomoCore.UnexpectedExit += MihomoCore_UnexpectedExit;
+            NetworkChange.NetworkAddressChanged += NetworkChange_NetworkAddressChanged;
+            NetworkChange.NetworkAvailabilityChanged += NetworkChange_NetworkAvailabilityChanged;
         }
 
         /// <summary>Bindable shell state and navigation resolution.</summary>
@@ -321,6 +332,47 @@ internal sealed class MainWindowComposition
                 null);
         }
 
+        /// <summary>Wakes overdue background schedulers and tray status probes after OS resume or network changes.</summary>
+        public void NotifySystemResumeOrNetworkChange(bool bypassDebounce = false)
+        {
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                return;
+            }
+
+            long nowTick = Environment.TickCount64;
+            long previousTick = Volatile.Read(ref _lastEnvironmentWakeTick);
+            if (!bypassDebounce && previousTick != 0 && nowTick - previousTick < NetworkChangeDebounceMilliseconds)
+            {
+                return;
+            }
+
+            if (Interlocked.CompareExchange(ref _lastEnvironmentWakeTick, nowTick, previousTick) != previousTick
+                && !bypassDebounce)
+            {
+                return;
+            }
+
+            InvalidateTrayNetworkState();
+            if (_generations is null)
+            {
+                return;
+            }
+
+            try
+            {
+                _generations.Execute<AppDataGenerationRuntime>((generationRuntime, _) =>
+                {
+                    generationRuntime.Subscriptions.SignalWake();
+                    generationRuntime.TriggerSettings.Scheduler.SignalPeriodicWake();
+                });
+            }
+            catch (Exception exception) when (!ExceptionGraphClassifier.IsProcessFatal(exception))
+            {
+                // Ignore transient startup/drain windows while the generation is not active.
+            }
+        }
+
         /// <summary>Restores the Clash#-owned system proxy because Windows is ending the session.</summary>
         /// <remarks>Called from the window procedure for WM_ENDSESSION; see <see cref="SessionEndProxyRestoration"/>.</remarks>
         public void RestoreProxyForEndingSession()
@@ -410,8 +462,23 @@ internal sealed class MainWindowComposition
             _settings.SettingsApplicationStateChanged -= Settings_ApplicationStateChanged;
             _networkState.VerifiedStateChanged -= NetworkState_VerifiedStateChanged;
             _mihomoCore.UnexpectedExit -= MihomoCore_UnexpectedExit;
+            NetworkChange.NetworkAddressChanged -= NetworkChange_NetworkAddressChanged;
+            NetworkChange.NetworkAvailabilityChanged -= NetworkChange_NetworkAvailabilityChanged;
             ViewModel.Dispose();
             _navigation.Dispose();
+        }
+
+        private void NetworkChange_NetworkAddressChanged(object? sender, EventArgs e)
+        {
+            NotifySystemResumeOrNetworkChange(bypassDebounce: false);
+        }
+
+        private void NetworkChange_NetworkAvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e)
+        {
+            if (e.IsAvailable)
+            {
+                NotifySystemResumeOrNetworkChange(bypassDebounce: false);
+            }
         }
 
         private void Settings_SettingChanged(object? sender, AppSettingChangedEventArgs e)

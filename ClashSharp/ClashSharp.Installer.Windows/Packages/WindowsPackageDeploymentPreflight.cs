@@ -107,10 +107,28 @@ internal sealed class WindowsPackageDeploymentPreflight(
 
         WindowsPackageFootprint candidate = _reader.ReadCandidate(release, entry, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        WindowsPackageFootprint installed = _reader.ReadInstalled(root, cancellationToken);
-        if (candidate != installed && !(dependency && HasSamePayload(release, entry, root, cancellationToken)))
+        WindowsPackageFootprint installed;
+        try
         {
-            throw new InstallerProtocolException("installer.package.content_conflict");
+            installed = _reader.ReadInstalled(root, cancellationToken);
+            if (candidate != installed && !(dependency && HasSamePayload(release, entry, root, cancellationToken)))
+            {
+                throw new InstallerProtocolException("installer.package.content_conflict");
+            }
+        }
+        catch (Exception exception) when (dependency
+            && exception is DirectoryNotFoundException or FileNotFoundException)
+        {
+            // Windows can finish deferred async removal of a shared framework between
+            // catalog enumeration and footprint inspection. Re-query to confirm absence;
+            // if the package is still registered, keep the inspection failure fail-closed.
+            IReadOnlyList<string> remaining = _catalog.FindInstalledRoots(familyName, fullName, cancellationToken)
+                ?? throw new InstallerProtocolException("installer.package.inspection_result_invalid");
+            if (remaining.Count == 0)
+            {
+                return;
+            }
+            throw;
         }
     }
 

@@ -375,6 +375,9 @@ public sealed class MihomoServiceConfigurationTrustValidatorTests
     [InlineData("tls: {ech-key: test}")]
     [InlineData("tls: {client-auth-cert: test}")]
     [InlineData("tls: {key: test}")]
+    [InlineData("tls: {KEY: test}")]
+    [InlineData("tls: {private-key: test}")]
+    [InlineData("tls: {Private_Key: test}")]
     [InlineData("proxy-providers: {p: {type: inline, override: {Override_Expr: []}}}")]
     public void ServicePolicyRejectsUnverifiedInputsAndAmbiguousProviderKeys(string body)
     {

@@ -478,7 +478,7 @@ public sealed partial class NetworkTakeoverServiceTests
         Assert.True(result.CoreRunning);
         Assert.True(result.SystemProxyEnabled);
         Assert.False(result.TransparentProxyEnabled);
-        Assert.Equal("missing rule", result.Message);
+        Assert.Equal("unavailable rule", result.Message);
         Assert.True(core.Stopped);
         Assert.Equal([configuration.State], core.RestartedStates);
         Assert.Equal(
@@ -489,6 +489,39 @@ public sealed partial class NetworkTakeoverServiceTests
             configuration.Requests);
         Assert.Equal(1, serviceStatus.RestartCount);
         Assert.Equal(2, serviceStatus.StopCount);
+        Assert.Equal(["127.0.0.1:12000"], windowsProxy.EnabledServers);
+    }
+
+    [Fact]
+    public async Task ApplyModeAsync_WhenServiceIpcProtocolIncompatible_CompensatesWithoutRestartingService()
+    {
+        FakeNetworkTakeoverCoreConfiguration configuration = new();
+        FakeNetworkTakeoverCore core = new();
+        FakeNetworkTakeoverWindowsProxy windowsProxy = new();
+        FakeNetworkTakeoverMihomoService serviceStatus = new(new MihomoServiceStatus(true, false, "incompatible")
+        {
+            IsScmRunning = true,
+            ProtocolVersion = 4,
+            IpcFailureCode = RuntimeFailureDiagnostics.ServiceProtocolIncompatible,
+        });
+        NetworkTakeoverService service = CreateService(
+            configuration: configuration,
+            core: core,
+            windowsProxy: windowsProxy,
+            serviceStatus: serviceStatus);
+
+        NetworkTakeoverResult result = await service.ApplyModeAsync(
+            ClashSharpMode.RuleTakeover,
+            transparentProxyEnabled: true,
+            mixedPort: 12000,
+            CancellationToken.None);
+
+        Assert.True(result.CoreRunning);
+        Assert.True(result.SystemProxyEnabled);
+        Assert.False(result.TransparentProxyEnabled);
+        Assert.Equal("unavailable rule", result.Message);
+        Assert.Equal(0, serviceStatus.RestartCount);
+        Assert.Equal(1, serviceStatus.StopCount);
         Assert.Equal(["127.0.0.1:12000"], windowsProxy.EnabledServers);
     }
 
@@ -662,6 +695,8 @@ public sealed partial class NetworkTakeoverServiceTests
                 "NetworkTakeover.TransparentProxy.Rule" => "transparent rule",
                 "NetworkTakeover.TransparentProxyServiceMissing.Full" => "missing full",
                 "NetworkTakeover.TransparentProxyServiceMissing.Rule" => "missing rule",
+                "NetworkTakeover.TransparentProxyServiceUnavailable.Full" => "unavailable full",
+                "NetworkTakeover.TransparentProxyServiceUnavailable.Rule" => "unavailable rule",
                 _ => key,
             }, selections, flushTraffic);
     }

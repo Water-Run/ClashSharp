@@ -132,7 +132,13 @@ public sealed record MihomoServiceIpcResponse
             return "service.ipc.response_request_invalid";
         }
 
-        if (ProtocolVersion != request.ProtocolVersion || RequestId != request.RequestId)
+        // A mismatched-version service rejects the request with its own protocol version and
+        // service.ipc.protocol_incompatible. Preserve that correlated diagnostic instead of
+        // collapsing it into a generic framing error.
+        bool protocolMismatchFailure = !Succeeded
+            && StringComparer.Ordinal.Equals(ErrorCode, "service.ipc.protocol_incompatible");
+        if (RequestId != request.RequestId
+            || (!protocolMismatchFailure && ProtocolVersion != request.ProtocolVersion))
         {
             return "service.ipc.response_correlation_invalid";
         }

@@ -74,6 +74,48 @@ public sealed class MihomoRuntimeConfigurationBuilderTests
         Assert.Contains("127.0.0.1:0", standard, StringComparison.Ordinal);
     }
 
+    /// <summary>Verifies non-specific YAML '!' tags on keys cannot bypass DNS listener, profile, or provider normalization.</summary>
+    [Fact]
+    public void NonSpecificTaggedKeysRespectTunPolicyAndProviderNormalization()
+    {
+        const string TunSource = """
+            ! dns:
+              ! listen: 0.0.0.0:53
+              ! enable: True
+            ! profile:
+              ! store-selected: false
+            rules: ['MATCH,DIRECT']
+            """;
+        const string StandardSource = """
+            ! dns:
+              ! listen: 0.0.0.0:53
+              ! enable: True
+            ! profile:
+              ! store-selected: false
+            ! proxy-providers:
+              Remote:
+                ! Type: HTTP
+                ! URL: https://provider.example/nodes
+                ! Interval: 3600
+            rules: ['MATCH,DIRECT']
+            """;
+
+        string tun = MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(
+            TunSource, 7890, ClashSharpMode.RuleTakeover, true, ControllerSecret);
+        Assert.DoesNotContain("listen:", tun, StringComparison.Ordinal);
+        Assert.DoesNotContain("store-selected: false", tun, StringComparison.Ordinal);
+
+        string standard = MihomoRuntimeConfigurationBuilder.OverrideRuntimeKeys(
+            StandardSource, 7890, ClashSharpMode.RuleTakeover, false, ControllerSecret);
+        Assert.Contains("127.0.0.1:53", standard, StringComparison.Ordinal);
+        YamlStream yaml = new();
+        yaml.Load(new StringReader(standard));
+        YamlMappingNode root = (YamlMappingNode)yaml.Documents[0].RootNode;
+        YamlMappingNode providers = (YamlMappingNode)root.Children[new YamlScalarNode("proxy-providers")];
+        YamlMappingNode remote = (YamlMappingNode)providers.Children[new YamlScalarNode("Remote")];
+        Assert.Equal("3600", ((YamlScalarNode)remote.Children[new YamlScalarNode("interval")]).Value);
+    }
+
     [Theory]
     [InlineData("config.yaml")]
     [InlineData("./profiles/other/config.yaml")]

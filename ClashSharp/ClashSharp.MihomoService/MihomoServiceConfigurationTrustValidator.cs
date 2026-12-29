@@ -212,7 +212,8 @@ internal static class MihomoServiceConfigurationTrustValidator
 
         Dictionary<string, YamlNode> rootItems = ReadUniqueMapping(root, "root mapping");
         if (rootItems.TryGetValue("tls", out YamlNode? tls) && tls is YamlMappingNode tlsFields
-            && tlsFields.Children.Keys.OfType<YamlScalarNode>().Any(key => key.Value is "key"))
+            && tlsFields.Children.Keys.OfType<YamlScalarNode>().Any(key =>
+                key.Value is { } text && NormalizeStructureKey(text) is "key" or "private-key"))
         {
             throw new MihomoServiceConfigurationTrustException("Service TLS key paths are not permitted.");
         }

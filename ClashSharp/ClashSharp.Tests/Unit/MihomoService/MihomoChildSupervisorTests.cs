@@ -495,6 +495,53 @@ public sealed class MihomoChildSupervisorTests
         Assert.Null(snapshot.Validate());
     }
 
+    /// <summary>Verifies sustained healthy uptime resets the unexpected-exit restart budget.</summary>
+    [Fact]
+    public async Task UnexpectedExit_ResetsRestartBudgetAfterSustainedHealthyUptime()
+    {
+        ManualTimeProvider clock = new(new DateTimeOffset(2026, 12, 29, 0, 0, 0, TimeSpan.Zero));
+        FakeMihomoChildProcess p1 = new("p1", 201);
+        FakeMihomoChildProcess p2 = new("p2", 202);
+        FakeMihomoChildProcess p3 = new("p3", 203);
+        FakeMihomoChildProcess p4 = new("p4", 204);
+        await using MihomoChildSupervisorTestContext context = new(
+            [p1, p2, p3, p4],
+            restartBackoffs: [TimeSpan.Zero, TimeSpan.Zero],
+            timeProvider: clock,
+            sustainedHealthyUptime: TimeSpan.FromMinutes(5));
+        string hash = context.WriteConfiguration("mixed-port: 7402\n");
+        Assert.True((await context.Supervisor.StartAsync(
+            41,
+            hash,
+            CancellationToken.None)).Succeeded);
+
+        // Two rapid exits consume the entire 2-restart budget.
+        p1.Exit(1);
+        await WaitForRunningProcessAsync(context, 202);
+        p2.Exit(2);
+        await WaitForRunningProcessAsync(context, 203);
+
+        // Staying healthy past sustainedHealthyUptime resets the budget before the next exit.
+        clock.Advance(TimeSpan.FromMinutes(6));
+        p3.Exit(3);
+        await WaitForRunningProcessAsync(context, 204);
+
+        MihomoServiceIpcSnapshot snapshot = context.Supervisor.GetSnapshot();
+        Assert.Equal(MihomoServiceChildState.Running, snapshot.ChildState);
+        Assert.Equal(204, snapshot.ChildProcessId);
+        Assert.Equal(4, context.Launcher.Requests.Count);
+        Assert.Null(snapshot.Validate());
+    }
+
+    private sealed class ManualTimeProvider(DateTimeOffset startUtc) : TimeProvider
+    {
+        private DateTimeOffset _utcNow = startUtc;
+
+        public override DateTimeOffset GetUtcNow() => _utcNow;
+
+        public void Advance(TimeSpan delta) => _utcNow += delta;
+    }
+
     /// <summary>Verifies service shutdown closes the kill-on-close owner after stop confirmation fails.</summary>
     [Fact]
     public async Task Shutdown_ForcesJobOwnerDisposalAfterStopFailure()

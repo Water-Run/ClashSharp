@@ -52,6 +52,13 @@ internal sealed class ProfileManagementCatalogAdapter : IProfileManagementCatalo
         return _catalog.TryApplyActiveProfileAsync(profileId, cancellationToken);
     }
 
+    public Task<ProfileActivationResult> SetActiveProfileAsync(
+        string profileId,
+        CancellationToken cancellationToken)
+    {
+        return _catalog.ApplyActiveProfileAsync(profileId, cancellationToken);
+    }
+
     public Task<bool> TryRenameProfileAsync(
         string profileId,
         string name,

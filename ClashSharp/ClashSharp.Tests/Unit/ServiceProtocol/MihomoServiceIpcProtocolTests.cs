@@ -432,6 +432,34 @@ public sealed class MihomoServiceIpcProtocolTests
             response.ValidateFor(request));
     }
 
+    /// <summary>Verifies an older daemon's explicit protocol_incompatible rejection validates cleanly against a newer request.</summary>
+    [Fact]
+    public void ResponseValidateFor_AllowsVersionMismatchOnlyForProtocolIncompatibleFailure()
+    {
+        MihomoServiceIpcRequest request = CreateRequest(MihomoServiceIpcCommand.Status);
+        MihomoServiceIpcResponse incompatible = new()
+        {
+            ProtocolVersion = MihomoServiceIpcProtocol.CurrentVersion - 1,
+            RequestId = request.RequestId,
+            Succeeded = false,
+            ErrorCode = "service.ipc.protocol_incompatible",
+        };
+        MihomoServiceIpcResponse wrongRequestId = incompatible with { RequestId = Guid.NewGuid() };
+        MihomoServiceIpcResponse otherError = incompatible with { ErrorCode = "service.unavailable" };
+        MihomoServiceIpcResponse mismatchedSuccess = new()
+        {
+            ProtocolVersion = MihomoServiceIpcProtocol.CurrentVersion - 1,
+            RequestId = request.RequestId,
+            Succeeded = true,
+        };
+
+        Assert.Null(incompatible.Validate());
+        Assert.Null(incompatible.ValidateFor(request));
+        Assert.Equal("service.ipc.response_correlation_invalid", wrongRequestId.ValidateFor(request));
+        Assert.Equal("service.ipc.response_correlation_invalid", otherError.ValidateFor(request));
+        Assert.Equal("service.ipc.response_correlation_invalid", mismatchedSuccess.ValidateFor(request));
+    }
+
     /// <summary>Verifies typed controller payload kinds are mutually exclusive.</summary>
     [Fact]
     public void ResponseValidate_RejectsConflictingControllerPayloads()

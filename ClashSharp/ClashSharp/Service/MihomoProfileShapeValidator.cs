@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using ClashSharp.Model;
 using YamlDotNet.RepresentationModel;
 
 namespace ClashSharp.Service;
@@ -31,7 +32,9 @@ internal static class MihomoProfileShapeValidator
         YamlMappingNode root = MihomoYamlSemanticValidator.LoadUniqueRootMappingNode(configurationText, nameof(configurationText));
         if (!root.Children.Keys.OfType<YamlScalarNode>().Any(key => key.Value is { } value && ConfigurationKeys.Contains(value)))
         {
-            throw new ArgumentException("Expected a Clash/Mihomo configuration mapping.", nameof(configurationText));
+            throw MihomoConfigurationFailure.CreateProfileShapeException(
+                "Expected a Clash/Mihomo configuration mapping.",
+                nameof(configurationText));
         }
         return root;
     }

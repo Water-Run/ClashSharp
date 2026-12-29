@@ -77,14 +77,21 @@ internal sealed class ProfileCatalogRuntimeAdapter(
     public Task<bool> RefreshTunProvidersAsync(TunProviderRefresh request, CancellationToken cancellationToken) =>
         takeover.RefreshTunProvidersAsync(configuration, request, proxy.ObserveOwnership, cancellationToken);
 
-    public async Task<bool> ApplyProfileAsync(string profileId, CancellationToken cancellationToken)
+    public async Task<bool> ApplyProfileAsync(string profileId, CancellationToken cancellationToken) =>
+        (await ApplyProfileDetailedAsync(profileId, cancellationToken).ConfigureAwait(false)).Succeeded;
+
+    public async Task<ProfileActivationResult> ApplyProfileDetailedAsync(string profileId, CancellationToken cancellationToken)
     {
         RuntimeConfigurationTransactionResult result = await takeover.ApplyProfileConfigurationAsync(
             configuration,
             profileId,
             proxy.ObserveOwnership,
             cancellationToken).ConfigureAwait(false);
-        return result.IsApplied;
+        string? code = !result.IsApplied && result.Failure is { } failure
+            && RuntimeFailureDiagnostics.TryExtractCode(failure, out string? extracted)
+            ? extracted
+            : null;
+        return new ProfileActivationResult(result.IsApplied, code);
     }
 
     public async Task<ProfileCatalogRuntimeImportResult> ImportAndApplyProfileAsync(

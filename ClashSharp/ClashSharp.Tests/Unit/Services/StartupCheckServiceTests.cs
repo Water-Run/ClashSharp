@@ -254,6 +254,61 @@ public sealed class StartupCheckServiceTests
     }
 
     [Fact]
+    public void BuildTransparentProxyCheck_DetectsStoppedProtocolIncompatibleAndIpcFaultedHost()
+    {
+        MihomoServiceStatus stopped = new(true, false, "Stopped") { IsScmRunning = false };
+        MihomoServiceStatus incompatible = new(true, false, "Incompatible")
+        {
+            IsScmRunning = true,
+            ProtocolVersion = 4,
+            IpcFailureCode = RuntimeFailureDiagnostics.ServiceProtocolIncompatible,
+        };
+        MihomoServiceStatus ipcUnavailable = new(true, false, "IPC failed")
+        {
+            IsScmRunning = true,
+            IpcFailureCode = "service.ipc.timeout",
+        };
+
+        StartupCheckItem stoppedItem = StartupCheckService.BuildTransparentProxyCheck(
+            true,
+            stopped,
+            "Transparent proxy",
+            "Disabled",
+            "Service missing",
+            "Status unknown",
+            stoppedDescription: "Service stopped");
+        StartupCheckItem incompatibleItem = StartupCheckService.BuildTransparentProxyCheck(
+            true,
+            incompatible,
+            "Transparent proxy",
+            "Disabled",
+            "Service missing",
+            "Status unknown",
+            protocolIncompatibleDescription: "Version mismatch");
+        StartupCheckItem unavailableItem = StartupCheckService.BuildTransparentProxyCheck(
+            true,
+            ipcUnavailable,
+            "Transparent proxy",
+            "Disabled",
+            "Service missing",
+            "Status unknown",
+            unavailableDescription: "IPC unavailable");
+
+        Assert.False(stoppedItem.IsHealthy);
+        Assert.Equal(StartupCheckState.Attention, stoppedItem.State);
+        Assert.Equal("Service stopped", stoppedItem.Description);
+        Assert.Equal("StartupPrompt.Check.TransparentProxy.Stopped", stoppedItem.DescriptionSource?.ResourceKey);
+        Assert.False(incompatibleItem.IsHealthy);
+        Assert.Equal(StartupCheckState.Attention, incompatibleItem.State);
+        Assert.Equal("Version mismatch", incompatibleItem.Description);
+        Assert.Equal("StartupPrompt.Check.TransparentProxy.ProtocolIncompatible", incompatibleItem.DescriptionSource?.ResourceKey);
+        Assert.False(unavailableItem.IsHealthy);
+        Assert.Equal(StartupCheckState.Attention, unavailableItem.State);
+        Assert.Equal("IPC unavailable", unavailableItem.Description);
+        Assert.Equal("StartupPrompt.Check.TransparentProxy.Unavailable", unavailableItem.DescriptionSource?.ResourceKey);
+    }
+
+    [Fact]
     public void Unknown_WhenMessageIsNull_RejectsInvalidStatus()
     {
         Assert.Throws<ArgumentNullException>(() => MihomoServiceStatus.Unknown(null!));

@@ -40,6 +40,11 @@ Clash# is a native [Mihomo](https://github.com/MetaCubeX/mihomo) proxy client fo
 - Terminal and WSL repairs retain local proxy exclusions and restore the original Windows environment variable types. Changes made later by other applications are preserved.
 - Startup detects a missing runtime manifest when generated files remain. Import rejects ambiguous XML sections before confirmation.
 - The update checker discards conflicting cache validators. Large text users can scroll the first-link prompt and select tiles in the editor.
+- Startup checks and TUN takeover now distinguish an undeployed service, a stopped host, and an incompatible IPC protocol version, avoiding unexpected elevation prompts when upgrading from an older service.
+- TUN proxy-provider refresh schedules hydrate automatically after app restarts, expand YAML merge keys safely before service validation, apply exponential backoff with clock-rollback protection, and avoid blocking healthy providers when another source fails.
+- Route-loss protection evaluates `sub-rules` and static/inlined provider filters (`filter`, `exclude-filter`, `exclude-type`).
+- Overdue subscription, TUN provider, and trigger schedules wake promptly after Windows sleep/wake or network changes; HTTP connection pools recycle cleanly; the service child restart budget resets after sustained healthy uptime.
+- Profile activation and subscription import surface specific localized failure reasons and stable support codes; terminal trigger execution history is bounded automatically; AppX deployment tolerates shared-framework async removal races.
 
 ### Security
 
@@ -52,7 +57,7 @@ Clash# is a native [Mihomo](https://github.com/MetaCubeX/mihomo) proxy client fo
 
 ### Known limitations
 
-- Transparent proxy uses a snapshot of each supported remote YAML proxy list. Reapply the profile to refresh these nodes. The lists share a 4 MiB limit and a 30-second deadline. Encrypted lists and custom download proxies require system proxy mode.
+- Transparent proxy uses verified inline snapshots of supported remote YAML proxy lists, refreshed manually from the Nodes page or automatically on the periodic schedule (including after app restarts). The lists share a 4 MiB limit and a 30-second deadline. Encrypted lists and custom download proxies require system proxy mode.
 - In GeoData mode the bundled IP lists cover countries, territories, private ranges and selected operators. Profiles that refer to `GEOIP,CLOUDFRONT` or `GEOIP,TOR` need a separate rule source for those networks.
 - The release is signed with a long-lived self-signed certificate, so the administrator prompt shows an unknown publisher. Verify the download as described in [SECURITY.md](./SECURITY.md#verifying-a-download).
 - Clash# is designed for one interactive user per computer and does not isolate traffic between several signed-in users.

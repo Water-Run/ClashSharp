@@ -53,6 +53,9 @@ internal interface IProfileCatalog
 
     Task<bool> TryApplyActiveProfileAsync(string profileId, CancellationToken cancellationToken);
 
+    async Task<ProfileActivationResult> ApplyActiveProfileAsync(string profileId, CancellationToken cancellationToken) =>
+        new(await TryApplyActiveProfileAsync(profileId, cancellationToken).ConfigureAwait(false));
+
     Task<bool> RefreshTunProvidersAsync(TunProviderRefresh request, CancellationToken cancellationToken);
 
     Task RetryPendingProfileCleanupAsync(CancellationToken cancellationToken);

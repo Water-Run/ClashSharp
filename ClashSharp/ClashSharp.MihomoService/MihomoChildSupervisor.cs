@@ -25,6 +25,8 @@ internal sealed partial class MihomoChildSupervisor : IAsyncDisposable
         TimeSpan.FromSeconds(3),
     ];
 
+    private static readonly TimeSpan DefaultSustainedHealthyUptime = TimeSpan.FromMinutes(5);
+
     private readonly object _stateLock = new();
     private readonly SemaphoreSlim _commandGate = new(1, 1);
     private readonly MihomoServiceOptions _options;
@@ -38,6 +40,8 @@ internal sealed partial class MihomoChildSupervisor : IAsyncDisposable
     private readonly IReadOnlyList<TimeSpan> _restartBackoffs;
     private readonly TimeSpan _stopTimeout;
     private readonly TimeSpan _readinessTimeout;
+    private readonly TimeProvider _timeProvider;
+    private readonly TimeSpan _sustainedHealthyUptime;
     private readonly CancellationTokenSource _shutdownCancellation = new();
     private readonly object _shutdownLock = new();
     private readonly object _backgroundOperationsLock = new();
@@ -55,6 +59,7 @@ internal sealed partial class MihomoChildSupervisor : IAsyncDisposable
     private MihomoEffectiveGeneration? _desiredGeneration;
     private MihomoRuntimeConfigurationPlan? _desiredRuntimePlan;
     private MihomoControllerRuntimeContext? _controllerContext;
+    private DateTimeOffset? _runningSinceUtc;
     private Guid _trafficEpoch;
     private CancellationTokenSource? _restartCancellation;
     private long _lifecycleEpoch;
@@ -77,7 +82,9 @@ internal sealed partial class MihomoChildSupervisor : IAsyncDisposable
         IReadOnlyList<TimeSpan>? restartBackoffs = null,
         TimeSpan? stopTimeout = null,
         TimeSpan? readinessTimeout = null,
-        string? serviceVersion = null)
+        string? serviceVersion = null,
+        TimeProvider? timeProvider = null,
+        TimeSpan? sustainedHealthyUptime = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _generationStore = generationStore ?? throw new ArgumentNullException(nameof(generationStore));
@@ -91,6 +98,8 @@ internal sealed partial class MihomoChildSupervisor : IAsyncDisposable
         _restartBackoffs = restartBackoffs?.ToArray() ?? DefaultRestartBackoffs;
         _stopTimeout = stopTimeout ?? TimeSpan.FromSeconds(5);
         _readinessTimeout = readinessTimeout ?? TimeSpan.FromSeconds(10);
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _sustainedHealthyUptime = sustainedHealthyUptime ?? DefaultSustainedHealthyUptime;
         _serviceVersion = string.IsNullOrWhiteSpace(serviceVersion)
             ? typeof(MihomoChildSupervisor).Assembly.GetName().Version?.ToString() ?? "0.0.0"
             : serviceVersion;
@@ -546,6 +555,7 @@ internal sealed partial class MihomoChildSupervisor : IAsyncDisposable
             _activeDataGenerationId = effective.Source.DataGenerationId;
             _activeConfigurationHash = effective.Source.ConfigurationHash;
             _faultCode = null;
+            _runningSinceUtc = _timeProvider.GetUtcNow();
             _controllerContext = new MihomoControllerRuntimeContext(
                 _sessionId,
                 effective.Source.Generation,
@@ -604,6 +614,11 @@ internal sealed partial class MihomoChildSupervisor : IAsyncDisposable
                 delay < TimeSpan.Zero || delay > TimeSpan.FromMinutes(1)))
         {
             throw new ArgumentOutOfRangeException(nameof(_restartBackoffs));
+        }
+
+        if (_sustainedHealthyUptime < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(_sustainedHealthyUptime));
         }
     }
 

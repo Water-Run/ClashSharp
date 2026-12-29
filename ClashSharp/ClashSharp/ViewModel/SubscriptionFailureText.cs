@@ -13,6 +13,11 @@ internal static class SubscriptionFailureText
 {
     internal static Func<string> Create(Exception exception, Func<string, string> getString, string fallbackKey)
     {
+        if (RuntimeFailureDiagnostics.TryExtractCode(exception, out string? code))
+        {
+            return () => RuntimeFailureDiagnostics.Format(code, getString, getString(fallbackKey));
+        }
+
         if (exception is HttpRequestException { StatusCode: { } status })
         {
             string? key = status switch
@@ -26,10 +31,19 @@ internal static class SubscriptionFailureText
             return key is not null ? () => getString(key)
                 : () => string.Format(CultureInfo.CurrentCulture, getString("Profiles.Import.HttpFailed.Format"), (int)status);
         }
+        if (MihomoConfigurationFailure.TryGetKind(exception, out MihomoConfigurationFailureKind configurationFailure))
+        {
+            string configurationKey = configurationFailure == MihomoConfigurationFailureKind.ProfileShape
+                ? "Subscription.Error.InvalidProfile"
+                : "Subscription.Error.UnsupportedYaml";
+            return () => getString(configurationKey);
+        }
+
         string messageKey = exception switch
         {
             SubscriptionRouteLossException => "Subscription.Error.RouteLoss",
             ProfileDependencyException => "Profiles.Dependency.Required",
+            ProfileValidationException => "Subscription.Error.InvalidProfile",
             InvalidDataException { InnerException: DecoderFallbackException } => "Subscription.Error.Encoding",
             SubscriptionProxyUnavailableException => "Subscription.Error.LocalProxy",
             OperationCanceledException => "Profiles.Import.TimedOut",

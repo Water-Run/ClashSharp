@@ -11,12 +11,17 @@ namespace ClashSharp.Infrastructure.Triggers;
 /// </remarks>
 public sealed partial class SqliteTriggerRepository : ITriggerRepository
 {
+    internal const int DefaultMaximumRetainedTerminalExecutions = 1000;
+    private const int DefaultMaximumRetainedDiagnostics = 500;
+    private const int TerminalTransitionsBetweenPrunes = 64;
+
     private readonly string _databasePath;
     private readonly string _backupPath;
     private readonly int _busyTimeoutMilliseconds;
     private readonly ITriggerPersistenceFaultInjector _faultInjector;
     private readonly SemaphoreSlim _openGate = new(1, 1);
     private readonly SemaphoreSlim _writeGate = new(1, 1);
+    private int _terminalTransitionsSincePrune;
     private volatile bool _isOpen;
 
     internal string DatabasePath => _databasePath;
@@ -576,9 +581,21 @@ public sealed partial class SqliteTriggerRepository : ITriggerRepository
         {
             await TriggerDatabaseSchema.InitializeAsync(connection, cancellationToken).ConfigureAwait(false);
         }
-        return await ReadVerifiedSnapshotCoreAsync(
+        TriggerRepositorySnapshot snapshot = await ReadVerifiedSnapshotCoreAsync(
             connection,
             cancellationToken).ConfigureAwait(false);
+        using (SqliteTransaction pruneTransaction = connection.BeginTransaction(deferred: false))
+        {
+            await PruneTerminalHistoryCoreAsync(
+                connection,
+                pruneTransaction,
+                DefaultMaximumRetainedTerminalExecutions,
+                DefaultMaximumRetainedDiagnostics,
+                cutoff: null,
+                cancellationToken).ConfigureAwait(false);
+            pruneTransaction.Commit();
+        }
+        return snapshot;
     }
 
     private async Task<TriggerRepositorySnapshot> RecoverCorruptStorageAsync(
@@ -644,9 +661,21 @@ public sealed partial class SqliteTriggerRepository : ITriggerRepository
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        return await ReadVerifiedSnapshotCoreAsync(
+        TriggerRepositorySnapshot snapshot = await ReadVerifiedSnapshotCoreAsync(
             connection,
             cancellationToken).ConfigureAwait(false);
+        using (SqliteTransaction pruneTransaction = connection.BeginTransaction(deferred: false))
+        {
+            await PruneTerminalHistoryCoreAsync(
+                connection,
+                pruneTransaction,
+                DefaultMaximumRetainedTerminalExecutions,
+                DefaultMaximumRetainedDiagnostics,
+                cutoff: null,
+                cancellationToken).ConfigureAwait(false);
+            pruneTransaction.Commit();
+        }
+        return snapshot;
     }
 
     private static TriggerDiagnostic CreateNotOpenDiagnostic()

@@ -661,6 +661,115 @@ public sealed class SqliteTriggerRepositoryTests
         }
     }
 
+    [Fact]
+    public async Task PruneTerminalHistoryAsync_BoundsTerminalRowsWithoutRemovingActiveOrMutatingStates()
+    {
+        using TemporaryTriggerDirectory directory = new();
+        SqliteTriggerRepository repository = directory.CreateRepository();
+        TriggerRepositorySnapshot opened = await OpenRequiredAsync(repository);
+        TriggerTaskDefinition definition = FirstDefinition();
+        await ReplaceRequiredAsync(repository, opened.DefinitionGeneration, [definition]);
+
+        DateTimeOffset start = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        List<Guid> terminalIds = [];
+        for (int index = 0; index < 8; index++)
+        {
+            TriggerTaskState current = (await ReadRequiredAsync(repository)).Tasks[0].State;
+            Guid executionId = Guid.NewGuid();
+            Guid epoch = Guid.NewGuid();
+            TriggerPersistenceResult<TriggerExecution> committed = await repository.TryCommitExecutionAsync(
+                new TriggerExecutionCommitRequest(
+                    executionId,
+                    definition,
+                    current.Version,
+                    current,
+                    start.AddMinutes(index),
+                    epoch),
+                CancellationToken.None);
+            Assert.True(committed.IsSucceeded);
+
+            // Drive action 0 directly to Succeeded, and action 1 through lifecycle handoff to Succeeded.
+            Assert.True((await repository.TransitionOutboxAsync(
+                new TriggerOutboxTransition(executionId, 0, TriggerOutboxState.Pending, TriggerOutboxState.Running),
+                CancellationToken.None)).IsSucceeded);
+            Assert.True((await repository.TransitionOutboxAsync(
+                new TriggerOutboxTransition(executionId, 0, TriggerOutboxState.Running, TriggerOutboxState.Succeeded),
+                CancellationToken.None)).IsSucceeded);
+            Assert.True((await repository.TransitionOutboxAsync(
+                new TriggerOutboxTransition(executionId, 1, TriggerOutboxState.Pending, TriggerOutboxState.Running),
+                CancellationToken.None)).IsSucceeded);
+            Assert.True((await repository.TransitionLifecycleHandoffAsync(
+                new TriggerLifecycleHandoffTransition(
+                    executionId, 1, epoch, null, TriggerLifecycleHandoffState.HandedOff, start.AddMinutes(index)),
+                CancellationToken.None)).IsSucceeded);
+            Assert.True((await repository.TransitionLifecycleHandoffAsync(
+                new TriggerLifecycleHandoffTransition(
+                    executionId, 1, epoch, TriggerLifecycleHandoffState.HandedOff, TriggerLifecycleHandoffState.ReleaseAcknowledged, start.AddMinutes(index)),
+                CancellationToken.None)).IsSucceeded);
+            Assert.True((await repository.TransitionLifecycleHandoffAsync(
+                new TriggerLifecycleHandoffTransition(
+                    executionId, 1, epoch, TriggerLifecycleHandoffState.ReleaseAcknowledged, TriggerLifecycleHandoffState.ShutdownStarted, start.AddMinutes(index)),
+                CancellationToken.None)).IsSucceeded);
+            Assert.True((await repository.TransitionLifecycleHandoffAsync(
+                new TriggerLifecycleHandoffTransition(
+                    executionId, 1, epoch, TriggerLifecycleHandoffState.ShutdownStarted, TriggerLifecycleHandoffState.Succeeded, start.AddMinutes(index)),
+                CancellationToken.None)).IsSucceeded);
+            terminalIds.Add(executionId);
+        }
+
+        // Add one active pending execution and one active handed-off execution.
+        TriggerTaskState activeState = (await ReadRequiredAsync(repository)).Tasks[0].State;
+        Guid pendingExecutionId = Guid.NewGuid();
+        Assert.True((await repository.TryCommitExecutionAsync(
+            new TriggerExecutionCommitRequest(
+                pendingExecutionId, definition, activeState.Version, activeState, start.AddMinutes(20), Guid.NewGuid()),
+            CancellationToken.None)).IsSucceeded);
+
+        TriggerTaskState handoffState = (await ReadRequiredAsync(repository)).Tasks[0].State;
+        Guid handoffExecutionId = Guid.NewGuid();
+        Guid handoffEpoch = Guid.NewGuid();
+        Assert.True((await repository.TryCommitExecutionAsync(
+            new TriggerExecutionCommitRequest(
+                handoffExecutionId, definition, handoffState.Version, handoffState, start.AddMinutes(21), handoffEpoch),
+            CancellationToken.None)).IsSucceeded);
+        Assert.True((await repository.TransitionOutboxAsync(
+            new TriggerOutboxTransition(handoffExecutionId, 1, TriggerOutboxState.Pending, TriggerOutboxState.Running),
+            CancellationToken.None)).IsSucceeded);
+        Assert.True((await repository.TransitionLifecycleHandoffAsync(
+            new TriggerLifecycleHandoffTransition(
+                handoffExecutionId, 1, handoffEpoch, null, TriggerLifecycleHandoffState.HandedOff, start.AddMinutes(21)),
+            CancellationToken.None)).IsSucceeded);
+
+        TriggerTaskState stateBeforePrune = (await ReadRequiredAsync(repository)).Tasks[0].State;
+
+        int deleted = await repository.PruneTerminalHistoryAsync(
+            maximumRetainedExecutions: 3,
+            olderThanUtc: null,
+            CancellationToken.None);
+
+        Assert.Equal(5, deleted);
+        TriggerTaskState stateAfterPrune = (await ReadRequiredAsync(repository)).Tasks[0].State;
+        Assert.Equal(stateBeforePrune.LastTriggeredAt, stateAfterPrune.LastTriggeredAt);
+        Assert.Equal(stateBeforePrune.Version, stateAfterPrune.Version);
+
+        await using SqliteConnection check = await directory.OpenConnectionAsync();
+        await using SqliteCommand countExecutions = check.CreateCommand();
+        countExecutions.CommandText = "SELECT COUNT(*) FROM trigger_executions;";
+        Assert.Equal(5L, Convert.ToInt64(await countExecutions.ExecuteScalarAsync(CancellationToken.None), System.Globalization.CultureInfo.InvariantCulture));
+
+        await using SqliteCommand countOutbox = check.CreateCommand();
+        countOutbox.CommandText = "SELECT COUNT(*) FROM trigger_outbox;";
+        Assert.Equal(10L, Convert.ToInt64(await countOutbox.ExecuteScalarAsync(CancellationToken.None), System.Globalization.CultureInfo.InvariantCulture));
+
+        await using SqliteCommand countHandoffs = check.CreateCommand();
+        countHandoffs.CommandText = "SELECT COUNT(*) FROM trigger_lifecycle_handoffs;";
+        Assert.Equal(4L, Convert.ToInt64(await countHandoffs.ExecuteScalarAsync(CancellationToken.None), System.Globalization.CultureInfo.InvariantCulture));
+
+        IReadOnlyList<TriggerOutboxAction> recoverable = await ReadRecoverableRequiredAsync(repository);
+        Assert.Contains(recoverable, action => action.ExecutionId == pendingExecutionId);
+        Assert.Contains(recoverable, action => action.ExecutionId == handoffExecutionId);
+    }
+
     private static async Task<TriggerExecution> SeedExecutionAsync(SqliteTriggerRepository repository)
     {
         TriggerRepositorySnapshot opened = await OpenRequiredAsync(repository);

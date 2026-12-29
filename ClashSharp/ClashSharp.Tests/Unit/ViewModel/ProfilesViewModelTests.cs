@@ -188,6 +188,61 @@ public sealed class ProfilesViewModelTests
         Assert.Equal(expected, LinksViewModel.ValidateInput(name, uri, interval));
     }
 
+    [Fact]
+    public async Task SetSelectedProfileActiveAsync_WhenActivationFailsWithDiagnosticCode_SurfacesStableCode()
+    {
+        using TempDirectory tempDirectory = new();
+        ProfileCatalogService profiles = new(
+            Path.Combine(tempDirectory.Path, "profiles.json"),
+            Path.Combine(tempDirectory.Path, "mihomo", "history"),
+            new FakeProfileCatalogSettings { ActiveProfileId = "other" },
+            new FakeProfileCatalogCoreConfiguration(),
+            new FailingActivationRuntime(RuntimeFailureDiagnostics.TunPolicyUnsupported),
+            new FakeProfileCatalogLog(),
+            static key => key,
+            UncoordinatedProfileCatalogMutationCoordinator.Instance);
+        LogStorageService logs = new(Path.Combine(tempDirectory.Path, "activate-fail.db"), static () => "profile");
+        ProfilesViewModel viewModel = new(
+            static key => key,
+            new ProfileManagementCatalogAdapter(profiles),
+            new PageLogAdapter(logs),
+            () => "other",
+            new TestApplicationErrorSink(),
+            new ModelDisplayMapper(static text => text));
+
+        await viewModel.LoadAsync(CancellationToken.None);
+        viewModel.SelectedProfile = Assert.Single(viewModel.Profiles);
+        await viewModel.SetSelectedProfileActiveAsync(CancellationToken.None);
+
+        Assert.Equal(PageStatusSeverity.Error, viewModel.StatusSeverity);
+        Assert.Contains(
+            $"[{RuntimeFailureDiagnostics.TunPolicyUnsupported}]",
+            viewModel.StatusText,
+            StringComparison.Ordinal);
+    }
+
+    private sealed class FailingActivationRuntime(string diagnosticCode) : IProfileCatalogRuntime
+    {
+        public Task<bool> RefreshTunProvidersAsync(TunProviderRefresh request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<bool> ApplyProfileAsync(string profileId, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
+
+        public Task<ProfileActivationResult> ApplyProfileDetailedAsync(string profileId, CancellationToken cancellationToken) =>
+            Task.FromResult(new ProfileActivationResult(false, diagnosticCode));
+
+        public Task<ProfileCatalogRuntimeImportResult> ImportAndApplyProfileAsync(
+            string profileId,
+            string profileName,
+            string configurationText,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<bool> DeleteImportedProfileAsync(string profileId, CancellationToken cancellationToken) =>
+            Task.FromResult(true);
+    }
+
     private sealed class FakeProfileCatalogSettings : IProfileCatalogSettings
     {
         public string ActiveProfileId { get; set; } = string.Empty;

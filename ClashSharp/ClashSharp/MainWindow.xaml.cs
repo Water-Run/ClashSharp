@@ -54,6 +54,9 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
     /// <summary>Win32 message identifier for querying minimum and maximum sizing information.</summary>
     private const uint WmGetminmaxinfo = 0x0024;
     private const uint WmEndsession = 0x0016;
+    private const uint WmPowerbroadcast = 0x0218;
+    private const nint PbtApmresumesuspend = 0x0007;
+    private const nint PbtApmresumeautomatic = 0x0012;
 
     /// <summary>Registered shell message broadcast after Explorer recreates the taskbar.</summary>
     private const string TaskbarCreatedMessageName = "TaskbarCreated";
@@ -1228,6 +1231,14 @@ public sealed partial class MainWindow : Window, IPrimaryWindowActivationTarget
             {
                 if (_runtime is not null) { _runtime.RestoreProxyForEndingSession(); }
                 else { _composition.RestoreStartupProxyForEndingSession(); }
+            }
+
+            // Wake overdue schedulers and refresh live tray status immediately after Windows resumes from sleep.
+            if (uMsg == WmPowerbroadcast
+                && (wParam == PbtApmresumeautomatic || wParam == PbtApmresumesuspend)
+                && !_dataMaintenanceActive && !_windowLifetime.IsCancellationRequested)
+            {
+                _runtime?.NotifySystemResumeOrNetworkChange(bypassDebounce: true);
             }
 
             if (uMsg == WmGetminmaxinfo)

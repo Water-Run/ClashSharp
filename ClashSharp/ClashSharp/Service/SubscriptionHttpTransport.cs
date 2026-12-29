@@ -16,6 +16,8 @@ namespace ClashSharp.Service;
 internal sealed class SubscriptionHttpTransport : IDisposable
 {
     private const int MaxRedirects = 50;
+    private static readonly TimeSpan PooledConnectionLifetime = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan PooledConnectionIdleTimeout = TimeSpan.FromSeconds(30);
     internal static SubscriptionHttpTransport Shared { get; } = CreateDefault();
 
     private readonly HttpClient _systemClient;
@@ -32,7 +34,7 @@ internal sealed class SubscriptionHttpTransport : IDisposable
     }
 
     private SubscriptionHttpTransport(IWebProxy proxy)
-        : this(new HttpClientHandler { Proxy = proxy }, new HttpClientHandler { UseProxy = false }, proxy)
+        : this(CreateStandardHandler(proxy), CreateStandardHandler(null), proxy)
     {
         // Do not reuse a connection established for an explicitly supplied private URL on a redirect.
         _redirectSystemClient = CreateRedirectClient(proxy);
@@ -41,6 +43,17 @@ internal sealed class SubscriptionHttpTransport : IDisposable
 
     private static SubscriptionHttpTransport CreateDefault() => new(HttpClient.DefaultProxy);
 
+    private static SocketsHttpHandler CreateStandardHandler(IWebProxy? proxy) => new()
+    {
+        UseProxy = proxy is not null,
+        Proxy = proxy,
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
+        PooledConnectionLifetime = PooledConnectionLifetime,
+        PooledConnectionIdleTimeout = PooledConnectionIdleTimeout,
+    };
+
     private static HttpClient CreateRedirectClient(IWebProxy? proxy) => CreateSingleHopClient(new SocketsHttpHandler
     {
         UseProxy = proxy is not null,
@@ -48,6 +61,8 @@ internal sealed class SubscriptionHttpTransport : IDisposable
         AllowAutoRedirect = false,
         UseCookies = false,
         AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
+        PooledConnectionLifetime = PooledConnectionLifetime,
+        PooledConnectionIdleTimeout = PooledConnectionIdleTimeout,
         ConnectCallback = ConnectRedirectAsync,
     });
 
@@ -113,6 +128,20 @@ internal sealed class SubscriptionHttpTransport : IDisposable
             http.UseCookies = false;
             // The catalog counts decoded bytes while streaming, including responses without Content-Length.
             http.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli;
+        }
+        else if (handler is SocketsHttpHandler sockets)
+        {
+            sockets.AllowAutoRedirect = false;
+            sockets.UseCookies = false;
+            sockets.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli;
+            if (sockets.PooledConnectionLifetime == Timeout.InfiniteTimeSpan)
+            {
+                sockets.PooledConnectionLifetime = PooledConnectionLifetime;
+            }
+            if (sockets.PooledConnectionIdleTimeout > PooledConnectionIdleTimeout)
+            {
+                sockets.PooledConnectionIdleTimeout = PooledConnectionIdleTimeout;
+            }
         }
         HttpClient client = new(handler) { Timeout = TimeSpan.FromSeconds(30) };
         // Subscription servers negotiate the returned document format using the client family.

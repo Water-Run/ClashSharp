@@ -261,6 +261,22 @@ public sealed class TriggerScheduler : IRuntimeParticipant
     /// <summary>Wakes the owned loop after its publication gate changes, preserving queued events until processing is permitted.</summary>
     public void NotifyProcessingAvailabilityChanged() => SignalWork();
 
+    /// <summary>Enqueues an immediate periodic evaluation pass after OS power resume or network recovery.</summary>
+    public void SignalPeriodicWake()
+    {
+        lock (_publicationLock)
+        {
+            if (!IsAcceptingEvents || !_canProcess())
+            {
+                return;
+            }
+
+            _pendingEvents.Enqueue(new TriggerSchedulerEvent(TriggerEventKind.Periodic));
+        }
+
+        SignalWork();
+    }
+
     /// <inheritdoc />
     public async Task StartAsync(CancellationToken cancellationToken)
     {

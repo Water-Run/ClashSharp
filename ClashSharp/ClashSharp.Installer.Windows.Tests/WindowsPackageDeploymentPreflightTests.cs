@@ -169,6 +169,43 @@ public sealed class WindowsPackageDeploymentPreflightTests
     }
 
     [Fact]
+    public async Task DependencyDisappearingMidInspectionAllowsDeployWhenRequeryConfirmsRemoval()
+    {
+        using var fixture = Fixture();
+        await using var lease = new Lease(fixture.Manifest);
+        string dependency = fixture.Manifest.Dependencies[0].PackageFullName;
+        int dependencyQueries = 0;
+        var catalog = new Catalog
+        {
+            Result = (_, fullName) =>
+                fullName == dependency && ++dependencyQueries == 1 ? [InstalledRoot] : [],
+        };
+        var reader = new Reader { InstalledFailure = new DirectoryNotFoundException("async GC removed framework") };
+
+        await new WindowsPackageDeploymentPreflight(catalog, reader)
+            .VerifyCanDeployAsync(fixture.Request(), lease, CancellationToken.None);
+
+        Assert.Equal(2, dependencyQueries);
+        Assert.Equal(1, reader.InstalledReads);
+    }
+
+    [Fact]
+    public async Task DependencyDisappearingMidInspectionFailsClosedWhenStillRegistered()
+    {
+        using var fixture = Fixture();
+        await using var lease = new Lease(fixture.Manifest);
+        string dependency = fixture.Manifest.Dependencies[0].PackageFullName;
+        var catalog = new Catalog { Result = (_, fullName) => fullName == dependency ? [InstalledRoot] : [] };
+        var reader = new Reader { InstalledFailure = new DirectoryNotFoundException("broken package dir") };
+
+        InstallerProtocolException failure = await Assert.ThrowsAsync<InstallerProtocolException>(() =>
+            new WindowsPackageDeploymentPreflight(catalog, reader)
+                .VerifyCanDeployAsync(fixture.Request(), lease, CancellationToken.None));
+
+        Assert.Equal("installer.package.content_inspection_failed", failure.DiagnosticCode);
+    }
+
+    [Fact]
     public async Task ReleaseMismatchCannotQueryInstalledPackages()
     {
         using var fixture = Fixture();
@@ -205,6 +242,7 @@ public sealed class WindowsPackageDeploymentPreflightTests
         internal WindowsPackageFootprint Installed { get; init; } = Exact;
         internal Action? AfterCandidate { get; init; }
         internal Exception? Failure { get; init; }
+        internal Exception? InstalledFailure { get; init; }
         internal string? CandidateContent { get; init; }
         internal string? InstalledContent { get; init; }
         internal int ContentReads { get; private set; }
@@ -222,6 +260,7 @@ public sealed class WindowsPackageDeploymentPreflightTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             InstalledReads++;
+            if (InstalledFailure is not null) { throw InstalledFailure; }
             return Installed;
         }
 

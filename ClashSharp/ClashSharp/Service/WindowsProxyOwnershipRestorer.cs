@@ -18,7 +18,11 @@ internal static class WindowsProxyOwnershipRestorer
         }
 
         WindowsProxyRegistrySnapshot current = registry.Read();
-        registry.Write(MergeOwnedRestore(current, journal));
+        WindowsProxyRegistrySnapshot merged = MergeOwnedRestore(current, journal);
+        if (merged != current)
+        {
+            registry.Write(merged);
+        }
         mutationJournal.Clear();
         return true;
     }

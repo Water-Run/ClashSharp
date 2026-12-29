@@ -167,6 +167,15 @@ internal sealed class GenerationProfileCatalog(DataGenerationManager generations
             "Nav.Profiles", "Profiles.Status.Activated", "Profiles.Status.ActivateFailed", cancellationToken);
     }
 
+    public Task<ProfileActivationResult> ApplyActiveProfileAsync(string profileId, CancellationToken cancellationToken)
+    {
+        return _notifications.ExecuteAsync(
+            () => _generations.ExecuteAsync<IProfileCatalog, ProfileActivationResult>(
+                (storage, _, token) => storage.ApplyActiveProfileAsync(profileId, token), cancellationToken),
+            "Nav.Profiles", "Profiles.Status.Activated", "Profiles.Status.ActivateFailed", cancellationToken,
+            static result => result.Succeeded);
+    }
+
     public Task RetryPendingProfileCleanupAsync(CancellationToken cancellationToken)
     {
         return _generations.ExecuteAsync<IProfileCatalog>(

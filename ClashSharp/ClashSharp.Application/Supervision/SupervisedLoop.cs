@@ -13,6 +13,7 @@ public sealed class SupervisedLoop : IRuntimeParticipant
     private static readonly TimeSpan DegradedAfter = TimeSpan.FromSeconds(60);
 
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
+    private readonly object _wakeLock = new();
     private readonly Func<CancellationToken, Task> _iteration;
     private readonly Func<TimeSpan> _normalInterval;
     private readonly ISupervisorClock _clock;
@@ -22,6 +23,8 @@ public sealed class SupervisedLoop : IRuntimeParticipant
 
     private SupervisorHealth _health = SupervisorHealth.Stopped;
     private CancellationTokenSource? _loopCancellation;
+    private CancellationTokenSource? _delayWake;
+    private bool _wakePending;
     private Task? _loopTask;
     private bool _permanentlyStopped;
 
@@ -60,6 +63,40 @@ public sealed class SupervisedLoop : IRuntimeParticipant
 
     /// <summary>Gets whether the owned loop task is active.</summary>
     public bool IsRunning => Volatile.Read(ref _loopTask) is { IsCompleted: false };
+
+    /// <summary>Interrupts any active inter-iteration delay so due work runs promptly (for example after OS resume).</summary>
+    public void SignalWake()
+    {
+        CancellationTokenSource? toCancel = null;
+        lock (_wakeLock)
+        {
+            if (!IsRunning)
+            {
+                return;
+            }
+
+            if (_delayWake is not null)
+            {
+                toCancel = _delayWake;
+            }
+            else
+            {
+                _wakePending = true;
+            }
+        }
+
+        if (toCancel is not null)
+        {
+            try
+            {
+                toCancel.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The delay completed before cancellation ran.
+            }
+        }
+    }
 
     /// <inheritdoc />
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -179,6 +216,11 @@ public sealed class SupervisedLoop : IRuntimeParticipant
     {
         CancellationTokenSource cancellation = new();
         _loopCancellation = cancellation;
+        lock (_wakeLock)
+        {
+            _wakePending = false;
+            _delayWake = null;
+        }
         Publish(new SupervisorHealth(
             SupervisorHealthState.Healthy,
             0,
@@ -213,6 +255,10 @@ public sealed class SupervisedLoop : IRuntimeParticipant
 
         while (!cancellationToken.IsCancellationRequested)
         {
+            lock (_wakeLock)
+            {
+                _wakePending = false;
+            }
             SetHealth(Health with { NextAttemptAt = null }, notify: false);
             TimeSpan nextDelay;
             try
@@ -241,7 +287,7 @@ public sealed class SupervisedLoop : IRuntimeParticipant
 
             try
             {
-                await _clock.DelayAsync(nextDelay, cancellationToken).ConfigureAwait(false);
+                await DelayOrWakeAsync(nextDelay, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException exception) when (
                 cancellationToken.IsCancellationRequested
@@ -249,6 +295,45 @@ public sealed class SupervisedLoop : IRuntimeParticipant
             {
                 break;
             }
+        }
+    }
+
+    private async Task DelayOrWakeAsync(TimeSpan delay, CancellationToken cancellationToken)
+    {
+        CancellationTokenSource linked;
+        lock (_wakeLock)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_wakePending)
+            {
+                _wakePending = false;
+                return;
+            }
+
+            linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            _delayWake = linked;
+        }
+
+        try
+        {
+            await _clock.DelayAsync(delay, linked.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (
+            !cancellationToken.IsCancellationRequested && linked.IsCancellationRequested)
+        {
+            // Woken early by SignalWake(); proceed directly to the next iteration.
+        }
+        finally
+        {
+            lock (_wakeLock)
+            {
+                if (ReferenceEquals(_delayWake, linked))
+                {
+                    _delayWake = null;
+                }
+            }
+
+            linked.Dispose();
         }
     }
 

@@ -8,6 +8,7 @@ public sealed class RuntimeFailureDiagnosticsTests
     public static TheoryData<string, RuntimeFailureArea> AreaCases => new()
     {
         { RuntimeFailureDiagnostics.ServiceUnavailable, RuntimeFailureArea.Service },
+        { RuntimeFailureDiagnostics.ServiceProtocolIncompatible, RuntimeFailureArea.Service },
         { RuntimeFailureDiagnostics.TunConflict, RuntimeFailureArea.Tun },
         { RuntimeFailureDiagnostics.ConfigurationRejected, RuntimeFailureArea.Configuration },
         { RuntimeFailureDiagnostics.ProviderUpdateFailed, RuntimeFailureArea.Provider },
@@ -82,6 +83,16 @@ public sealed class RuntimeFailureDiagnosticsTests
 
         Assert.Equal(RuntimeFailureArea.Service, descriptor.Area);
         Assert.Equal("RuntimeFailure.EndpointOccupied", descriptor.MessageResourceKey);
+    }
+
+    [Fact]
+    public void Describe_ServiceProtocolIncompatible_UsesSpecificAction()
+    {
+        RuntimeFailureDescriptor descriptor = RuntimeFailureDiagnostics.Describe(
+            RuntimeFailureDiagnostics.ServiceProtocolIncompatible);
+
+        Assert.Equal(RuntimeFailureArea.Service, descriptor.Area);
+        Assert.Equal("RuntimeFailure.ServiceProtocolIncompatible", descriptor.MessageResourceKey);
     }
 
     [Fact]

@@ -379,6 +379,66 @@ public sealed class WindowsCurrentUserPackageStoreAdapterTests
         Assert.Equal(1, facade.DeployCalls);
     }
 
+    [Fact]
+    public async Task SameIdentityConflictFollowedByMissingFrameworkRetriesOnceWithDependencies()
+    {
+        WindowsPayloadFixture.AssertWindows11X64();
+        using var fixture = new WindowsPayloadFixture();
+        InstallerRequest request = fixture.Request();
+        await using WindowsInstallerReleaseLease lease = fixture.Lock(request);
+        int attempt = 0;
+        var facade = new FakePackageManagerFacade
+        {
+            DeploymentResult = _ =>
+            {
+                attempt++;
+                return attempt switch
+                {
+                    1 => new IOException("framework already staged", unchecked((int)0x80073CFB)),
+                    2 => new IOException("framework removed asynchronously", unchecked((int)0x80073CF3)),
+                    _ => null,
+                };
+            },
+        };
+        int initialized = 0;
+        var adapter = new WindowsCurrentUserPackageStoreAdapter(facade, () => request.TargetSid, _ => initialized++);
+
+        await adapter.DeployAsync(request, lease, CancellationToken.None);
+
+        Assert.Equal(3, facade.DeployCalls);
+        Assert.NotEmpty(facade.DeploymentRequests[0].DependencyPackageUris);
+        Assert.Empty(facade.DeploymentRequests[1].DependencyPackageUris);
+        Assert.NotEmpty(facade.DeploymentRequests[2].DependencyPackageUris);
+        Assert.Equal(1, initialized);
+    }
+
+    [Fact]
+    public async Task SameIdentityConflictFollowedByNonDependencyFailureDoesNotRetryThirdTime()
+    {
+        WindowsPayloadFixture.AssertWindows11X64();
+        using var fixture = new WindowsPayloadFixture();
+        InstallerRequest request = fixture.Request();
+        await using WindowsInstallerReleaseLease lease = fixture.Lock(request);
+        int attempt = 0;
+        var facade = new FakePackageManagerFacade
+        {
+            DeploymentResult = _ =>
+            {
+                attempt++;
+                return attempt == 1
+                    ? new IOException("framework already staged", unchecked((int)0x80073CFB))
+                    : new IOException("other failure", unchecked((int)0x80073CF9));
+            },
+        };
+        var adapter = Adapter(facade, request);
+
+        InstallerProtocolException exception = await Assert.ThrowsAsync<InstallerProtocolException>(
+            () => adapter.DeployAsync(request, lease, CancellationToken.None));
+
+        Assert.Equal("installer.package.deployment_failed", exception.DiagnosticCode);
+        Assert.Equal(2, facade.DeployCalls);
+    }
+
     [Theory]
     [InlineData("direct")]
     [InlineData("aggregate")]

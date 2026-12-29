@@ -24,15 +24,20 @@ public sealed partial class NetworkTakeoverService
                 MihomoServiceStatus status = await _mihomoService.GetStatusAsync(cancellationToken).ConfigureAwait(false);
                 if (!status.IsKnown || !status.IsInstalled)
                 {
-                    throw new InvalidOperationException("The requested transparent proxy requires an available installed service.");
+                    throw CreateServiceDiagnosticFailure(
+                        status,
+                        status.IsKnown ? MihomoServiceIpcEndpoint.AssociationMissingCode : RuntimeFailureDiagnostics.ServiceUnavailable,
+                        "The requested transparent proxy requires an available installed service.");
                 }
-                if (!status.IsScmRunning)
+                if (!status.IsScmRunning
+                    || (status.IpcFailureCode is not null
+                        && status.ProtocolVersion != ServiceProtocol.MihomoServiceIpcProtocol.CurrentVersion))
                 {
-                    // A stopped Installer-owned host cannot accept activation. Reject before
+                    // A stopped or IPC-faulted Installer-owned host cannot accept activation. Reject before
                     // promoting a new generation: replaying a saved TUN baseline would fail
                     // too and leave even an explicit Disable behind an unresolved rollback.
                     throw CreateServiceDiagnosticFailure(status, RuntimeFailureDiagnostics.ServiceUnavailable,
-                        "The requested transparent proxy requires a running service host; repair the installation before retrying TUN.");
+                        "The requested transparent proxy requires a healthy running service host; update or repair the installation before retrying TUN.");
                 }
             }
             RuntimeConfigurationTransactionResult result = await configuration.ApplyRuntimeConfigurationAsync(

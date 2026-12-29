@@ -229,7 +229,7 @@ public sealed partial class NetworkTakeoverService : ICoreConfigurationRuntime
                     effectiveTunEnabled: false,
                     mixedPort,
                     cancellationToken).ConfigureAwait(false);
-                return BuildAppliedResult(mode, tunRequested: true, effectiveTunEnabled: false);
+                return BuildAppliedResult(mode, tunRequested: true, effectiveTunEnabled: false, serviceInstalled: false);
             }
 
             RuntimeConfigurationTransactionResult tunResult = await _configuration
@@ -242,7 +242,7 @@ public sealed partial class NetworkTakeoverService : ICoreConfigurationRuntime
                 .ConfigureAwait(false);
             if (tunResult.IsApplied)
             {
-                return BuildAppliedResult(mode, tunRequested: true, effectiveTunEnabled: true);
+                return BuildAppliedResult(mode, tunRequested: true, effectiveTunEnabled: true, serviceInstalled: true);
             }
 
             if (tunResult.Outcome != RuntimeConfigurationTransactionOutcome.RolledBack)
@@ -257,7 +257,7 @@ public sealed partial class NetworkTakeoverService : ICoreConfigurationRuntime
                 effectiveTunEnabled: false,
                 mixedPort,
                 cancellationToken).ConfigureAwait(false);
-            return BuildAppliedResult(mode, tunRequested: true, effectiveTunEnabled: false);
+            return BuildAppliedResult(mode, tunRequested: true, effectiveTunEnabled: false, serviceInstalled: true);
         }
         finally
         {
@@ -322,7 +322,8 @@ public sealed partial class NetworkTakeoverService : ICoreConfigurationRuntime
     private NetworkTakeoverResult BuildAppliedResult(
         ClashSharpMode mode,
         bool tunRequested,
-        bool effectiveTunEnabled)
+        bool effectiveTunEnabled,
+        bool serviceInstalled = false)
     {
         string message = mode switch
         {
@@ -330,6 +331,8 @@ public sealed partial class NetworkTakeoverService : ICoreConfigurationRuntime
             ClashSharpMode.Standby => GetString("NetworkTakeover.Standby"),
             ClashSharpMode.FullTakeover when effectiveTunEnabled => BuildTransparentProxyMessage(mode),
             ClashSharpMode.RuleTakeover when effectiveTunEnabled => BuildTransparentProxyMessage(mode),
+            ClashSharpMode.FullTakeover when tunRequested && serviceInstalled => BuildTransparentProxyServiceUnavailableMessage(mode),
+            ClashSharpMode.RuleTakeover when tunRequested && serviceInstalled => BuildTransparentProxyServiceUnavailableMessage(mode),
             ClashSharpMode.FullTakeover when tunRequested => BuildTransparentProxyServiceMissingMessage(mode),
             ClashSharpMode.RuleTakeover when tunRequested => BuildTransparentProxyServiceMissingMessage(mode),
             ClashSharpMode.FullTakeover => BuildSystemProxyMessage(mode),
@@ -467,6 +470,15 @@ public sealed partial class NetworkTakeoverService : ICoreConfigurationRuntime
                 serviceStatus,
                 MihomoServiceIpcEndpoint.AssociationMissingCode,
                 "The promoted TUN generation cannot be activated because the mihomo service is not installed.");
+        }
+
+        if (serviceStatus.IpcFailureCode is not null
+            && serviceStatus.ProtocolVersion != MihomoServiceIpcProtocol.CurrentVersion)
+        {
+            throw CreateServiceDiagnosticFailure(
+                serviceStatus,
+                RuntimeFailureDiagnostics.ServiceUnavailable,
+                "The promoted TUN generation cannot be activated because the service IPC handshake failed.");
         }
 
         // App and service are mutually exclusive owners. Release the App-owned
@@ -774,6 +786,14 @@ public sealed partial class NetworkTakeoverService : ICoreConfigurationRuntime
         return mode == ClashSharpMode.FullTakeover
             ? GetString("NetworkTakeover.TransparentProxyServiceMissing.Full")
             : GetString("NetworkTakeover.TransparentProxyServiceMissing.Rule");
+    }
+
+    /// <summary>Builds user-facing message when an installed service could not accept transparent proxy takeover.</summary>
+    private string BuildTransparentProxyServiceUnavailableMessage(ClashSharpMode mode)
+    {
+        return mode == ClashSharpMode.FullTakeover
+            ? GetString("NetworkTakeover.TransparentProxyServiceUnavailable.Full")
+            : GetString("NetworkTakeover.TransparentProxyServiceUnavailable.Rule");
     }
 
     private string GetString(string key)

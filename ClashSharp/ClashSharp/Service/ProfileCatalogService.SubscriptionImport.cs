@@ -99,8 +99,35 @@ public sealed partial class ProfileCatalogService
             or AggregateException)
         {
             if (checkOnly) { TryRecordSubscriptionStatus(link, GetString("ProfileCatalog.Subscription.CheckFailed")); }
-            else { TryRecordSubscriptionFailure(link, failure as SubscriptionDownloadException, DateTimeOffset.Now); }
+            else { TryRecordSubscriptionFailure(link, FindSubscriptionDownloadException(failure), DateTimeOffset.Now); }
         }
+    }
+
+    private static SubscriptionDownloadException? FindSubscriptionDownloadException(Exception failure)
+    {
+        Stack<Exception> pending = new();
+        pending.Push(failure);
+        int inspected = 0;
+        while (pending.Count > 0 && inspected++ < 32)
+        {
+            Exception current = pending.Pop();
+            if (current is SubscriptionDownloadException download)
+            {
+                return download;
+            }
+            if (current is AggregateException aggregate)
+            {
+                foreach (Exception inner in aggregate.InnerExceptions)
+                {
+                    pending.Push(inner);
+                }
+            }
+            else if (current.InnerException is { } inner)
+            {
+                pending.Push(inner);
+            }
+        }
+        return null;
     }
 
     private async Task<DownloadedSubscription?> PrepareSubscriptionAsync(

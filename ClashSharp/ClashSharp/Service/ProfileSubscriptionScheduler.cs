@@ -66,6 +66,9 @@ internal sealed class ProfileSubscriptionScheduler : IRuntimeParticipant
 
     public string Name => _supervisor.Name;
 
+    /// <summary>Wakes the scheduler promptly after OS sleep/wake or network recovery so overdue items run without waiting.</summary>
+    internal void SignalWake() => _supervisor.SignalWake();
+
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         try

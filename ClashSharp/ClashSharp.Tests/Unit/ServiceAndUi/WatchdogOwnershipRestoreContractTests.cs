@@ -289,9 +289,28 @@ public sealed class WatchdogOwnershipRestoreContractTests
         Assert.True(retried);
         Assert.Equal(baseline, registry.Current);
         Assert.Null(journal.CurrentOrUnreadable);
-        Assert.Equal(writesBeforeRetry + 1, registry.Writes);
+        int expectedWritesAfterRetry = failingStep == "journal.clear" ? writesBeforeRetry : writesBeforeRetry + 1;
+        Assert.Equal(expectedWritesAfterRetry, registry.Writes);
         Assert.False(Restorer.Restore(registry, journal), "A cleared journal must make the next run a no-op.");
-        Assert.Equal(writesBeforeRetry + 1, registry.Writes);
+        Assert.Equal(expectedWritesAfterRetry, registry.Writes);
+    }
+
+    [Fact]
+    public void Restore_WhenForeignAppOwnsAllFields_SkipsRegistryWriteAndClearsJournal()
+    {
+        Snapshot baseline = Tuple(Dw(0), Absent, Absent, Absent);
+        Snapshot applied = Tuple(Dw(1), Text("127.0.0.1:7890"), Text("<local>"), Absent);
+        Snapshot foreign = Tuple(Dw(1), Text("corp.proxy:3128"), Text("corp.internal"), Text("http://corp/pac"));
+        FakeRegistryStore registry = new(foreign);
+        FakeJournalStore journal = new(JournalOf(baseline, applied, null));
+
+        bool restored = Restorer.Restore(registry, journal);
+
+        Assert.True(restored);
+        Assert.Equal(foreign, registry.Current);
+        Assert.Equal(0, registry.Writes);
+        Assert.Equal(1, journal.Clears);
+        Assert.Null(journal.Current);
     }
 
     [Fact]

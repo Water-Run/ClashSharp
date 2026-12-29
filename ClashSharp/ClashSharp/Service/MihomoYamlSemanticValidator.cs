@@ -230,19 +230,19 @@ internal static class MihomoYamlSemanticValidator
         switch (MihomoServiceConfigurationTrustValidator.ScanYamlEvents(configurationText))
         {
             case MihomoServiceConfigurationTrustValidator.YamlEventScanResult.UnsupportedTag:
-                throw new ArgumentException(
+                throw MihomoConfigurationFailure.CreateYamlSyntaxException(
                     "Mihomo configuration uses a YAML tag outside the core schema.",
                     parameterName);
             case MihomoServiceConfigurationTrustValidator.YamlEventScanResult.RecursiveAlias:
-                throw new ArgumentException(
+                throw MihomoConfigurationFailure.CreateYamlSyntaxException(
                     "Mihomo configuration contains an alias to a collection that encloses it.",
                     parameterName);
             case MihomoServiceConfigurationTrustValidator.YamlEventScanResult.CollectionKey:
-                throw new ArgumentException(
+                throw MihomoConfigurationFailure.CreateYamlSyntaxException(
                     "Mihomo configuration uses a collection as a mapping key.",
                     parameterName);
             case MihomoServiceConfigurationTrustValidator.YamlEventScanResult.UndefinedAlias:
-                throw new ArgumentException(
+                throw MihomoConfigurationFailure.CreateYamlSyntaxException(
                     "Mihomo configuration contains an alias to an anchor that is not defined before it.",
                     parameterName);
         }
@@ -257,19 +257,22 @@ internal static class MihomoYamlSemanticValidator
         // InvalidOperationException rather than a YamlException; both mean the text is not valid YAML.
         catch (Exception exception) when (exception is YamlException or InvalidOperationException)
         {
-            throw new ArgumentException("Mihomo configuration is not valid YAML.", parameterName, exception);
+            throw MihomoConfigurationFailure.CreateYamlSyntaxException(
+                "Mihomo configuration is not valid YAML.",
+                parameterName,
+                exception);
         }
 
         if (stream.Documents.Count != 1)
         {
-            throw new ArgumentException(
+            throw MihomoConfigurationFailure.CreateYamlSyntaxException(
                 "Mihomo configuration must contain exactly one YAML document.",
                 parameterName);
         }
 
         if (stream.Documents[0].RootNode is not YamlMappingNode root)
         {
-            throw new ArgumentException(
+            throw MihomoConfigurationFailure.CreateYamlSyntaxException(
                 "Mihomo configuration must use a root YAML mapping.",
                 parameterName);
         }
@@ -280,7 +283,7 @@ internal static class MihomoYamlSemanticValidator
     }
 
     // YamlDotNet includes a scalar's explicit tag in key equality. Core string keys must
-    // match regardless of !!str, including when replacing or removing a managed property.
+    // match regardless of !!str or non-specific !, including when replacing or removing a managed property.
     private static void NormalizeTaggedKeys(YamlMappingNode root, string parameterName)
     {
         Stack<YamlNode> pending = new();
@@ -299,7 +302,7 @@ internal static class MihomoYamlSemanticValidator
                 {
                     pending.Push(value);
                     if (key is not YamlScalarNode { Value: { } text } scalar || scalar.Tag.IsEmpty
-                        || scalar.Tag.IsNonSpecific || scalar.Tag.Value != "tag:yaml.org,2002:str") { continue; }
+                        || (!scalar.Tag.IsNonSpecific && scalar.Tag.Value != "tag:yaml.org,2002:str")) { continue; }
                     mapping.Children.Remove(key);
                     if (!mapping.Children.TryAdd(new YamlScalarNode(text) { Style = ScalarStyle.SingleQuoted }, value))
                     {

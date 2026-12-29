@@ -267,10 +267,15 @@ public sealed partial class SqliteTriggerRepository
             }
         }
 
-        await UpdateExecutionStateAsync(
+        TriggerExecutionState aggregate = await UpdateExecutionStateAsync(
             connection,
             transaction,
             transition.ExecutionId,
+            cancellationToken).ConfigureAwait(false);
+        await MaybePruneTerminalHistoryInTransactionAsync(
+            connection,
+            transaction,
+            aggregate,
             cancellationToken).ConfigureAwait(false);
         await _faultInjector.InjectAsync(
             TriggerPersistenceFaultPoint.BeforeOutboxTransitionCommit,
@@ -398,10 +403,15 @@ public sealed partial class SqliteTriggerRepository
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        await UpdateExecutionStateAsync(
+        TriggerExecutionState aggregate = await UpdateExecutionStateAsync(
             connection,
             transaction,
             transition.ExecutionId,
+            cancellationToken).ConfigureAwait(false);
+        await MaybePruneTerminalHistoryInTransactionAsync(
+            connection,
+            transaction,
+            aggregate,
             cancellationToken).ConfigureAwait(false);
         await _faultInjector.InjectAsync(
             TriggerPersistenceFaultPoint.BeforeLifecycleHandoffCommit,
@@ -538,7 +548,7 @@ public sealed partial class SqliteTriggerRepository
             reader.IsDBNull(6) ? null : reader.GetString(6));
     }
 
-    private static async Task UpdateExecutionStateAsync(
+    private static async Task<TriggerExecutionState> UpdateExecutionStateAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
         Guid executionId,
@@ -567,7 +577,150 @@ public sealed partial class SqliteTriggerRepository
         update.Parameters.AddWithValue("$state", (int)aggregate);
         update.Parameters.AddWithValue("$executionId", executionId.ToString("N"));
         await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        return aggregate;
     }
+
+    internal async Task<int> PruneTerminalHistoryAsync(
+        int maximumRetainedExecutions = DefaultMaximumRetainedTerminalExecutions,
+        DateTimeOffset? olderThanUtc = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumRetainedExecutions);
+        if (!_isOpen)
+        {
+            return 0;
+        }
+
+        await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using SqliteConnection connection = await OpenConnectionAsync(
+                SqliteOpenMode.ReadWrite,
+                cancellationToken).ConfigureAwait(false);
+            using SqliteTransaction transaction = connection.BeginTransaction(deferred: false);
+            int deleted = await PruneTerminalHistoryCoreAsync(
+                connection,
+                transaction,
+                maximumRetainedExecutions,
+                DefaultMaximumRetainedDiagnostics,
+                olderThanUtc,
+                cancellationToken).ConfigureAwait(false);
+            transaction.Commit();
+            return deleted;
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
+
+    private async Task MaybePruneTerminalHistoryInTransactionAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        TriggerExecutionState aggregate,
+        CancellationToken cancellationToken)
+    {
+        if (!IsTerminalExecutionState(aggregate))
+        {
+            return;
+        }
+
+        if (++_terminalTransitionsSincePrune < TerminalTransitionsBetweenPrunes)
+        {
+            return;
+        }
+
+        _terminalTransitionsSincePrune = 0;
+        await PruneTerminalHistoryCoreAsync(
+            connection,
+            transaction,
+            DefaultMaximumRetainedTerminalExecutions,
+            DefaultMaximumRetainedDiagnostics,
+            cutoff: null,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    // Deletes only executions whose aggregate state, every outbox row, and every handoff row
+    // have reached terminal states (Succeeded=3, Failed=4, Uncertain=5). Active/recoverable rows
+    // and trigger_states (last_triggered_at, cooldowns, armed condition state) are never touched.
+    private static async Task<int> PruneTerminalHistoryCoreAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        int maximumRetainedExecutions,
+        int maximumRetainedDiagnostics,
+        DateTimeOffset? cutoff,
+        CancellationToken cancellationToken)
+    {
+        int deletedExecutions;
+        await using (SqliteCommand pruneExecutions = CreateCommand(
+            connection,
+            transaction,
+            """
+            DELETE FROM trigger_executions
+            WHERE state IN (3, 4, 5)
+              AND NOT EXISTS (
+                  SELECT 1 FROM trigger_outbox AS o
+                  WHERE o.execution_id = trigger_executions.execution_id
+                    AND o.state NOT IN (3, 4, 5)
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM trigger_lifecycle_handoffs AS h
+                  WHERE h.execution_id = trigger_executions.execution_id
+                    AND h.state NOT IN (3, 4, 5)
+              )
+              AND (
+                  ($cutoff IS NOT NULL AND triggered_at < $cutoff)
+                  OR execution_id NOT IN (
+                      SELECT e2.execution_id
+                      FROM trigger_executions AS e2
+                      WHERE e2.state IN (3, 4, 5)
+                        AND NOT EXISTS (
+                            SELECT 1 FROM trigger_outbox AS o2
+                            WHERE o2.execution_id = e2.execution_id
+                              AND o2.state NOT IN (3, 4, 5)
+                        )
+                        AND NOT EXISTS (
+                            SELECT 1 FROM trigger_lifecycle_handoffs AS h2
+                            WHERE h2.execution_id = e2.execution_id
+                              AND h2.state NOT IN (3, 4, 5)
+                        )
+                      ORDER BY e2.triggered_at DESC, e2.execution_id DESC
+                      LIMIT $maximumRetained
+                  )
+              );
+            """))
+        {
+            pruneExecutions.Parameters.AddWithValue("$maximumRetained", maximumRetainedExecutions);
+            pruneExecutions.Parameters.AddWithValue(
+                "$cutoff",
+                cutoff is DateTimeOffset value ? FormatTimestamp(value) : DBNull.Value);
+            deletedExecutions = await pruneExecutions.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await using (SqliteCommand pruneDiagnostics = CreateCommand(
+            connection,
+            transaction,
+            """
+            DELETE FROM trigger_diagnostics
+            WHERE diagnostic_id NOT IN (
+                SELECT diagnostic_id
+                FROM trigger_diagnostics
+                ORDER BY diagnostic_id DESC
+                LIMIT $maximumDiagnostics
+            );
+            """))
+        {
+            pruneDiagnostics.Parameters.AddWithValue("$maximumDiagnostics", maximumRetainedDiagnostics);
+            await pruneDiagnostics.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return deletedExecutions;
+    }
+
+    private static bool IsTerminalExecutionState(TriggerExecutionState state) =>
+        state is TriggerExecutionState.Succeeded
+            or TriggerExecutionState.Failed
+            or TriggerExecutionState.Uncertain;
 
     private static async Task<ExecutionActionIdentity?> ReadExecutionActionIdentityAsync(
         SqliteConnection connection,

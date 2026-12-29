@@ -357,6 +357,55 @@ public sealed class SupervisedLoopTests
         Assert.Equal(SupervisorHealthState.Stopped, loop.Health.State);
     }
 
+    /// <summary>Verifies SignalWake interrupts a long inter-iteration delay immediately without stopping the loop.</summary>
+    [Fact]
+    public async Task SignalWake_InterruptsPendingIntervalDelayImmediatelyWithoutStoppingLoop()
+    {
+        TaskCompletionSource firstDone = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource secondEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        BlockingDelayClock clock = new();
+        int iterations = 0;
+        SupervisedLoop loop = CreateLoop(
+            clock,
+            (_, _) =>
+            {
+                int current = Interlocked.Increment(ref iterations);
+                if (current == 1)
+                {
+                    firstDone.TrySetResult();
+                }
+                else if (current == 2)
+                {
+                    secondEntered.TrySetResult();
+                }
+
+                return Task.CompletedTask;
+            },
+            normalInterval: TimeSpan.FromMinutes(30));
+
+        await loop.StartAsync(CancellationToken.None);
+        await firstDone.Task.WaitAsync(TestTimeouts.Completion);
+        await clock.DelayStarted.Task.WaitAsync(TestTimeouts.Completion);
+
+        loop.SignalWake();
+
+        await secondEntered.Task.WaitAsync(TestTimeouts.Completion);
+        Assert.True(loop.IsRunning);
+        await loop.StopAsync(CancellationToken.None);
+    }
+
+    private sealed class BlockingDelayClock : ISupervisorClock
+    {
+        public DateTimeOffset UtcNow => DateTimeOffset.UnixEpoch;
+        public TaskCompletionSource DelayStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken)
+        {
+            DelayStarted.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        }
+    }
+
     /// <summary>Provides exception classification cases required by the runtime contract.</summary>
     public static TheoryData<Exception, string> FailureCodeCases => new()
     {

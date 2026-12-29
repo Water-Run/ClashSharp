@@ -23,7 +23,7 @@ Windows Sandbox 0.8.107.0、客体 Windows 11 build 26100，候选为 main 提�
 `56964385e13d5e350e3f3921c681abfe043e10660661215fd40dfc36f3391a41`，
 程序 EXE SHA-256 为
 `14f4106a22186b3951745438f7cda82553f97e7d80ff1b48d7a20b61912d7095`。
-包身份为 `67dc1dc3-13fd-46c5-84f4-2932d94b566f_1.0.0.0_x64__vj7sjtzkt239a`。
+包身份为 `67dc1dc3-13fd-46c5-84f4-2932d94b566f_1.0.0.0_x64__<dev-publisher-id>`。
 
 原始通过收据位于 `ClashSharp/SandboxTest/.sandbox/runs/`：
 

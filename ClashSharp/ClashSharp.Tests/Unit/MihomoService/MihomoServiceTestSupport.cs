@@ -419,7 +419,9 @@ internal sealed class MihomoChildSupervisorTestContext : IAsyncDisposable
         IReadOnlyList<TimeSpan>? restartBackoffs = null,
         ConcurrentQueue<string>? events = null,
         FakeMihomoControllerReadinessProbe? readinessProbe = null,
-        bool generationLayout = false)
+        bool generationLayout = false,
+        TimeProvider? timeProvider = null,
+        TimeSpan? sustainedHealthyUptime = null)
     {
         Options = MihomoServiceTestSupport.CreateOptions(_temporaryDirectory.Path, generationLayout: generationLayout);
         File.WriteAllText(Options.MihomoPath, "test executable placeholder");
@@ -440,7 +442,9 @@ internal sealed class MihomoChildSupervisorTestContext : IAsyncDisposable
             restartBackoffs: restartBackoffs ?? [TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero],
             stopTimeout: TimeSpan.FromSeconds(1),
             readinessTimeout: TimeSpan.FromSeconds(1),
-            serviceVersion: "1.2.3-test");
+            serviceVersion: "1.2.3-test",
+            timeProvider: timeProvider,
+            sustainedHealthyUptime: sustainedHealthyUptime);
         ControllerBroker = new MihomoServiceControllerBroker(
             Supervisor,
             new MihomoNamedPipeControllerTransportFactory(),

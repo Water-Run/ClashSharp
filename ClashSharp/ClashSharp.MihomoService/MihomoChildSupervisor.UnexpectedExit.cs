@@ -63,12 +63,19 @@ internal sealed partial class MihomoChildSupervisor
         long epoch)
     {
         MihomoStagedGeneration staged = effective.Source;
+        DateTimeOffset? runningSince;
         await _commandGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
             if (epoch != _lifecycleEpoch || !ReferenceEquals(_activeProcess, exitedProcess))
             {
                 return;
+            }
+
+            lock (_stateLock)
+            {
+                runningSince = _runningSinceUtc;
+                _runningSinceUtc = null;
             }
 
             int exitCode = exitedProcess.ExitCode ?? -1;
@@ -93,6 +100,13 @@ internal sealed partial class MihomoChildSupervisor
             }
 
             _activeProcess = null;
+            if (runningSince is { } started
+                && _unexpectedRestartCount > 0
+                && _timeProvider.GetUtcNow() - started >= _sustainedHealthyUptime)
+            {
+                _unexpectedRestartCount = 0;
+                _logs.Append("service", "Reset unexpected-exit restart budget after sustained healthy runtime.");
+            }
         }
         finally
         {

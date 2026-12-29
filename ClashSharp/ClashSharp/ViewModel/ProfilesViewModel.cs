@@ -231,9 +231,22 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
     private void SetFailure(string key, Exception exception)
     {
         StatusSeverity = PageStatusSeverity.Error;
+        if (RuntimeFailureDiagnostics.TryExtractCode(exception, out string? diagnosticCode))
+        {
+            _statusTextFactory = () => RuntimeFailureDiagnostics.Format(diagnosticCode, _getString, _getString(key));
+            StatusText = _statusTextFactory();
+            return;
+        }
         string? missing = (exception as ProfileValidationException)?.GetMissingSectionNames();
+        bool hasConfigurationKind = MihomoConfigurationFailure.TryGetKind(
+            exception,
+            out MihomoConfigurationFailureKind configurationFailure);
         _statusTextFactory = () => missing is not null
             ? string.Format(CultureInfo.CurrentCulture, _getString("Profiles.Validation.MissingSections"), missing)
+            : hasConfigurationKind && configurationFailure == MihomoConfigurationFailureKind.ProfileShape
+                ? _getString("Subscription.Error.InvalidProfile")
+            : hasConfigurationKind && configurationFailure == MihomoConfigurationFailureKind.YamlSyntax
+                ? _getString("Subscription.Error.UnsupportedYaml")
             : exception is HttpRequestException { StatusCode: { } status }
                 ? string.Format(CultureInfo.CurrentCulture, _getString("Profiles.Import.HttpFailed.Format"), (int)status)
                 : exception is OperationCanceledException ? _getString("Profiles.Import.TimedOut") : _getString(key);
@@ -497,13 +510,25 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
         SetStatus("Profiles.Activation.Progress", PageStatusSeverity.Informational);
         try
         {
-            bool activated = await _profiles.TrySetActiveProfileAsync(
+            ProfileActivationResult activation = await _profiles.SetActiveProfileAsync(
                 profile.Id,
                 cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            if (!activated)
+            if (!activation.Succeeded)
             {
-                SetStatus("Profiles.Status.ActivateFailed", PageStatusSeverity.Error);
+                if (RuntimeFailureDiagnostics.IsStableCode(activation.DiagnosticCode))
+                {
+                    StatusSeverity = PageStatusSeverity.Error;
+                    _statusTextFactory = () => RuntimeFailureDiagnostics.Format(
+                        activation.DiagnosticCode,
+                        _getString,
+                        _getString("Profiles.Status.ActivateFailed"));
+                    StatusText = _statusTextFactory();
+                }
+                else
+                {
+                    SetStatus("Profiles.Status.ActivateFailed", PageStatusSeverity.Error);
+                }
                 return;
             }
 
@@ -530,7 +555,7 @@ internal sealed partial class ProfilesViewModel : ObservableObject, ILocalizedPr
             && !ExceptionGraphClassifier.IsCallerCancellation(exception, cancellationToken))
         {
             _log.Append("Warning", "Profiles", "Active profile could not be changed.", exception.GetType().Name);
-            SetStatus("Profiles.Status.ActivateFailed", PageStatusSeverity.Error);
+            SetFailure("Profiles.Status.ActivateFailed", exception);
         }
         finally { IsActivating = false; }
     }

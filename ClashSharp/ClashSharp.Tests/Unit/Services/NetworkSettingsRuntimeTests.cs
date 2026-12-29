@@ -541,8 +541,41 @@ public sealed class NetworkSettingsRuntimeTests
         await using DataGenerationTestDirectory directory = new();
         NativePorts ports = new();
         Host.Service.CoreConfigurationService configuration = CreateConfiguration(directory.RootPath);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => ports.Takeover.ApplyNetworkSettingsConfigurationAsync(configuration,
-            new(ClashSharpMode.RuleTakeover, "builtin-direct", true, 18303), CancellationToken.None));
+        InvalidOperationException failure = await Assert.ThrowsAnyAsync<InvalidOperationException>(() =>
+            ports.Takeover.ApplyNetworkSettingsConfigurationAsync(
+                configuration,
+                new(ClashSharpMode.RuleTakeover, "builtin-direct", true, 18303),
+                CancellationToken.None));
+        Assert.Equal("service.provisioning.association_missing", ClashSharp.Diagnostics.RuntimeDiagnosticCode.Extract(failure));
+        Assert.False(Directory.Exists(directory.RootPath));
+        Assert.Equal(0, ports.Writes);
+        Assert.False(ports.CoreRunning);
+    }
+
+    [Fact]
+    public async Task ProtocolIncompatibleTunHost_RejectsWithStableCodeBeforePromotion()
+    {
+        await using DataGenerationTestDirectory directory = new();
+        NativePorts ports = new()
+        {
+            ServiceStatus = new(true, false, "protocol mismatch")
+            {
+                IsScmRunning = true,
+                ProtocolVersion = ClashSharp.ServiceProtocol.MihomoServiceIpcProtocol.CurrentVersion - 1,
+                IpcFailureCode = Host.Model.RuntimeFailureDiagnostics.ServiceProtocolIncompatible,
+            },
+        };
+        Host.Service.CoreConfigurationService configuration = CreateConfiguration(directory.RootPath);
+
+        InvalidOperationException failure = await Assert.ThrowsAnyAsync<InvalidOperationException>(() =>
+            ports.Takeover.ApplyNetworkSettingsConfigurationAsync(
+                configuration,
+                new(ClashSharpMode.RuleTakeover, "builtin-direct", true, 18309),
+                CancellationToken.None));
+
+        Assert.Equal(
+            Host.Model.RuntimeFailureDiagnostics.ServiceProtocolIncompatible,
+            ClashSharp.Diagnostics.RuntimeDiagnosticCode.Extract(failure));
         Assert.False(Directory.Exists(directory.RootPath));
         Assert.Equal(0, ports.Writes);
         Assert.False(ports.CoreRunning);

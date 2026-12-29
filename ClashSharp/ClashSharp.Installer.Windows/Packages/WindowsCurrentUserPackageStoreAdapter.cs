@@ -19,6 +19,9 @@ public sealed class WindowsCurrentUserPackageStoreAdapter : IInstallerPackageSto
     // ERROR_PACKAGE_ALREADY_EXISTS: the same package identity is on the system with different content.
     private const int AlreadyInstalledWithDifferentContent = unchecked((int)0x80073CFB);
 
+    // ERROR_INSTALL_RESOLVE_DEPENDENCY_FAILED: a shared framework vanished during deferred async removal.
+    private const int DependencyResolutionFailed = unchecked((int)0x80073CF3);
+
     /// <summary>Initializes the adapter over the Windows deployment service.</summary>
     public WindowsCurrentUserPackageStoreAdapter()
         : this(new WindowsPackageManagerFacade(), GetCurrentSid, WindowsRegionalDefaults.Initialize)
@@ -135,7 +138,20 @@ public sealed class WindowsCurrentUserPackageStoreAdapter : IInstallerPackageSto
                 // same payload files, so let Windows resolve the dependency from it. A primary-package
                 // conflict fails again here and is reported as a content conflict.
                 _ = await InspectAsync(request, release, cancellationToken).ConfigureAwait(false);
-                await _packageManager.DeployAsync(deployment with { DependencyPackageUris = [] }).ConfigureAwait(false);
+                try
+                {
+                    await _packageManager.DeployAsync(deployment with { DependencyPackageUris = [] }).ConfigureAwait(false);
+                }
+                catch (Exception retryException) when (IsRecoverable(retryException)
+                    && retryException.HResult == DependencyResolutionFailed)
+                {
+                    // Windows's deferred async removal can finish deleting the shared framework
+                    // between the 0x80073CFB refusal and the dependency-free retry. Re-verify
+                    // registration and retry once with the bundled dependencies restored.
+                    await windowsLease.ReverifyAsync(request, cancellationToken).ConfigureAwait(false);
+                    _ = await InspectAsync(request, release, cancellationToken).ConfigureAwait(false);
+                    await _packageManager.DeployAsync(deployment).ConfigureAwait(false);
+                }
             }
 
             if (request.Operation == InstallerOperation.Install)

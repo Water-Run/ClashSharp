@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using ClashSharp.Data;
 using ClashSharp.MihomoService;
 using ClashSharp.Model;
@@ -13,6 +14,8 @@ namespace ClashSharp.Service;
 /// <summary>Route intent from a single profile, independent of the previous owner's group cache.</summary>
 internal sealed class ProfileRoutePolicy
 {
+    private static readonly TimeSpan FilterRegexTimeout = TimeSpan.FromMilliseconds(250);
+
     private readonly Dictionary<string, string> _defaults = new(StringComparer.Ordinal);
     private readonly List<string> _groups = [];
     private readonly HashSet<string> _local = new(StringComparer.Ordinal)
@@ -24,6 +27,9 @@ internal sealed class ProfileRoutePolicy
     private bool _hasProxyRule;
     private bool _hasProxyDefault;
 
+    private readonly record struct ProxyNodeDescriptor(string Name, string Type);
+    private readonly record struct RuleTarget(bool IsSubRule, string Target);
+
     internal static ProfileRoutePolicy Parse(string text) => Parse(text, inspectRoutes: false);
 
     private static ProfileRoutePolicy Parse(string text, bool inspectRoutes)
@@ -31,87 +37,129 @@ internal sealed class ProfileRoutePolicy
         YamlMappingNode root = MihomoYamlSemanticValidator.LoadUniqueRootMappingNode(text, nameof(text));
         MihomoRuntimeConfigurationBuilder.ExpandMergeKeys(root, nameof(text));
         ProfileRoutePolicy policy = new();
-        policy.AddNodes(Items(root, "proxies"));
-        bool standaloneExits = policy._nodes.Count > 0;
+        List<ProxyNodeDescriptor> standaloneNodes = [];
+        policy.AddNodes(Items(root, "proxies"), inspectRoutes ? standaloneNodes : null);
         Dictionary<string, YamlMappingNode> groups = new(StringComparer.Ordinal);
         foreach (YamlMappingNode group in Items(root, "proxy-groups").OfType<YamlMappingNode>())
         {
             if (Scalar(group, "name") is not { Length: > 0 } name) { continue; }
             policy._groups.Add(name);
             if (inspectRoutes) { groups[name] = group; }
-            if (Scalar(group, "type") == "select" && Scalar(group, "default-selected") is { Length: > 0 } selected)
+            if (string.Equals(Scalar(group, "type"), "select", StringComparison.OrdinalIgnoreCase)
+                && Scalar(group, "default-selected") is { Length: > 0 } selected)
             {
                 policy._defaults[name] = selected;
             }
         }
-        HashSet<string> possibleProviders = new(StringComparer.Ordinal);
+        HashSet<string> dynamicProviders = new(StringComparer.Ordinal);
+        Dictionary<string, List<ProxyNodeDescriptor>> inlineProviderNodes = new(StringComparer.Ordinal);
         if (root.Children.TryGetValue("proxy-providers", out YamlNode? providers) && providers is YamlMappingNode map)
         {
-            Dictionary<YamlNode, bool> payloads = new(ReferenceEqualityComparer.Instance);
+            Dictionary<YamlNode, List<ProxyNodeDescriptor>> payloads = new(ReferenceEqualityComparer.Instance);
             foreach ((YamlNode key, YamlNode definition) in map.Children)
             {
                 if (definition is not YamlMappingNode provider) { continue; }
-                bool dynamicSource = Scalar(provider, "type") is "file" or "http";
+                bool dynamicSource = Scalar(provider, "type")?.ToLowerInvariant() is "file" or "http";
                 policy._hasProvider |= dynamicSource;
-                bool hasNodes = false;
-                if (provider.Children.TryGetValue("payload", out var payload) && payload is YamlSequenceNode sequence
-                    && !payloads.TryGetValue(sequence, out hasNodes))
+                List<ProxyNodeDescriptor>? providerNodes = null;
+                if (provider.Children.TryGetValue("payload", out var payload) && payload is YamlSequenceNode sequence)
                 {
-                    int count = policy._nodes.Count;
-                    policy.AddNodes(sequence.Children);
-                    payloads[sequence] = hasNodes = policy._nodes.Count > count;
+                    if (!payloads.TryGetValue(sequence, out providerNodes))
+                    {
+                        providerNodes = [];
+                        policy.AddNodes(sequence.Children, inspectRoutes ? providerNodes : null);
+                        payloads[sequence] = providerNodes;
+                    }
                 }
-                if (inspectRoutes && (dynamicSource || hasNodes) && key is YamlScalarNode { Value: { } providerName })
+                if (inspectRoutes && key is YamlScalarNode { Value: { } providerName })
                 {
-                    possibleProviders.Add(providerName);
+                    if (dynamicSource) { dynamicProviders.Add(providerName); }
+                    else if (providerNodes is { Count: > 0 }) { inlineProviderNodes[providerName] = providerNodes; }
                 }
             }
         }
-        HashSet<string> actions = new(StringComparer.Ordinal);
+        Dictionary<string, List<RuleTarget>> subRules = new(StringComparer.Ordinal);
+        if (inspectRoutes && root.Children.TryGetValue("sub-rules", out YamlNode? subRulesNode)
+            && subRulesNode is YamlMappingNode subRulesMap)
+        {
+            foreach ((YamlNode key, YamlNode value) in subRulesMap.Children)
+            {
+                if (key is not YamlScalarNode { Value: { Length: > 0 } subName } || value is not YamlSequenceNode seq)
+                {
+                    continue;
+                }
+                List<RuleTarget> targets = [];
+                foreach (YamlScalarNode subRule in seq.Children.OfType<YamlScalarNode>())
+                {
+                    if (subRule.Value is not { Length: > 0 } subValue
+                        || !MihomoRuleSyntax.TryParse(subValue, out ParsedMihomoRule parsedSub))
+                    {
+                        continue;
+                    }
+                    bool isSub = parsedSub.Type.Equals("SUB-RULE", StringComparison.OrdinalIgnoreCase);
+                    targets.Add(new RuleTarget(isSub, parsedSub.Action));
+                    if (parsedSub.Type.Equals("MATCH", StringComparison.OrdinalIgnoreCase)) { break; }
+                }
+                subRules[subName] = targets;
+            }
+        }
+        List<RuleTarget> actions = [];
+        RuleTarget? matchTarget = null;
         foreach (YamlScalarNode rule in Items(root, "rules").OfType<YamlScalarNode>())
         {
             if (rule.Value is not { Length: > 0 } value) { continue; }
             policy._hasRules = true;
             if (!MihomoRuleSyntax.TryParse(value, out ParsedMihomoRule parsed)) { continue; }
-            if (inspectRoutes) { actions.Add(parsed.Action); }
+            bool isSubRule = parsed.Type.Equals("SUB-RULE", StringComparison.OrdinalIgnoreCase);
+            RuleTarget target = new(isSubRule, parsed.Action);
+            if (inspectRoutes) { actions.Add(target); }
             if (parsed.Type.Equals("MATCH", StringComparison.OrdinalIgnoreCase))
             {
                 policy._match = parsed.Action;
+                matchTarget = target;
                 break;
             }
         }
         if (inspectRoutes)
         {
-            policy._hasProxyDefault = policy._match is { } fallback
-                && policy.CanReachProxy([fallback], groups, possibleProviders, standaloneExits);
+            policy._hasProxyDefault = matchTarget is { } fallback
+                && policy.CanReachProxy([fallback], groups, subRules, dynamicProviders, inlineProviderNodes, standaloneNodes);
             policy._hasProxyRule = policy._hasProxyDefault
-                || policy.CanReachProxy(actions, groups, possibleProviders, standaloneExits);
+                || policy.CanReachProxy(actions, groups, subRules, dynamicProviders, inlineProviderNodes, standaloneNodes);
         }
         return policy;
     }
 
     // An unrelated rule or unused proxy does not preserve a catch-all route. Inspect potential
     // exits, not the user's live choice. A provider may have real members only after startup.
-    private bool CanReachProxy(IEnumerable<string> actions, Dictionary<string, YamlMappingNode> groups,
-        HashSet<string> providers, bool standaloneExits)
+    private bool CanReachProxy(
+        IEnumerable<RuleTarget> initialTargets,
+        Dictionary<string, YamlMappingNode> groups,
+        Dictionary<string, List<RuleTarget>> subRules,
+        HashSet<string> dynamicProviders,
+        Dictionary<string, List<ProxyNodeDescriptor>> inlineProviderNodes,
+        List<ProxyNodeDescriptor> standaloneNodes)
     {
-        HashSet<string> visited = new(StringComparer.Ordinal);
+        HashSet<string> visitedGroups = new(StringComparer.Ordinal);
+        HashSet<string> visitedSubRules = new(StringComparer.Ordinal);
         HashSet<YamlNode> members = new(ReferenceEqualityComparer.Instance);
-        HashSet<YamlNode> sources = new(ReferenceEqualityComparer.Instance);
-        Stack<string> pending = new(actions);
-        while (pending.TryPop(out string? action))
+        Stack<RuleTarget> pending = new(initialTargets);
+        while (pending.TryPop(out RuleTarget item))
         {
-            if (!visited.Add(action) || _local.Contains(action)) { continue; }
-            if (!groups.TryGetValue(action, out var group)) { return true; }
-            if ((Enabled(group, "include-all") && HasExits)
-                || (Enabled(group, "include-all-proxies") && standaloneExits)
-                || (Enabled(group, "include-all-providers") && providers.Count > 0))
+            if (item.IsSubRule)
             {
-                return true;
+                if (!visitedSubRules.Add(item.Target)) { continue; }
+                if (subRules.TryGetValue(item.Target, out List<RuleTarget>? subTargets))
+                {
+                    foreach (RuleTarget subTarget in subTargets) { pending.Push(subTarget); }
+                }
+                continue;
             }
-            // Aliased lists can be shared by thousands of groups. Visit each at most once per search.
-            if (group.Children.TryGetValue("use", out var use) && use is YamlSequenceNode names && sources.Add(names)
-                && names.Children.OfType<YamlScalarNode>().Any(item => item.Value is { } name && providers.Contains(name)))
+
+            string action = item.Target;
+            if (!visitedGroups.Add(action) || _local.Contains(action)) { continue; }
+            if (!groups.TryGetValue(action, out var group)) { return true; }
+            if (GroupHasDynamicOrFilteredProxy(group, dynamicProviders, inlineProviderNodes, standaloneNodes))
             {
                 return true;
             }
@@ -119,28 +167,135 @@ internal sealed class ProfileRoutePolicy
             {
                 foreach (YamlScalarNode member in list.Children.OfType<YamlScalarNode>())
                 {
-                    if (member.Value is { Length: > 0 } name) { pending.Push(name); }
+                    if (member.Value is { Length: > 0 } name) { pending.Push(new RuleTarget(false, name)); }
                 }
             }
         }
         return false;
-
-        static bool Enabled(YamlMappingNode group, string key) =>
-            Scalar(group, key)?.ToLowerInvariant() is "true" or "yes" or "on" or "1";
     }
 
-    private void AddNodes(IEnumerable<YamlNode> nodes)
+    private bool GroupHasDynamicOrFilteredProxy(
+        YamlMappingNode group,
+        HashSet<string> dynamicProviders,
+        Dictionary<string, List<ProxyNodeDescriptor>> inlineProviderNodes,
+        List<ProxyNodeDescriptor> standaloneNodes)
+    {
+        bool includeAll = Enabled(group, "include-all");
+        bool includeAllProxies = includeAll || Enabled(group, "include-all-proxies");
+        bool includeAllProviders = includeAll || Enabled(group, "include-all-providers");
+        List<string> explicitProviders = [];
+        if (group.Children.TryGetValue("use", out var use) && use is YamlSequenceNode names)
+        {
+            foreach (YamlScalarNode item in names.Children.OfType<YamlScalarNode>())
+            {
+                if (item.Value is { Length: > 0 } providerName) { explicitProviders.Add(providerName); }
+            }
+        }
+
+        // Unresolved dynamic providers (file/http) cannot have their members filtered statically.
+        if ((includeAllProviders && dynamicProviders.Count > 0)
+            || explicitProviders.Any(dynamicProviders.Contains))
+        {
+            return true;
+        }
+
+        List<ProxyNodeDescriptor> candidates = [];
+        if (includeAllProxies) { candidates.AddRange(standaloneNodes); }
+        if (includeAllProviders)
+        {
+            foreach (List<ProxyNodeDescriptor> providerList in inlineProviderNodes.Values)
+            {
+                candidates.AddRange(providerList);
+            }
+        }
+        else
+        {
+            foreach (string providerName in explicitProviders)
+            {
+                if (inlineProviderNodes.TryGetValue(providerName, out List<ProxyNodeDescriptor>? providerList))
+                {
+                    candidates.AddRange(providerList);
+                }
+            }
+        }
+
+        if (candidates.Count == 0) { return false; }
+
+        Regex? includeFilter = TryCompileFilter(Scalar(group, "filter"), out bool includeInvalid);
+        Regex? excludeFilter = TryCompileFilter(Scalar(group, "exclude-filter"), out bool excludeInvalid);
+        HashSet<string>? excludedTypes = ParseExcludedTypes(Scalar(group, "exclude-type"));
+        if (includeInvalid || excludeInvalid) { return true; }
+
+        foreach (ProxyNodeDescriptor candidate in candidates)
+        {
+            if (_local.Contains(candidate.Name)) { continue; }
+            if (excludedTypes is not null && candidate.Type.Length > 0 && excludedTypes.Contains(candidate.Type))
+            {
+                continue;
+            }
+            if (includeFilter is not null && !SafeIsMatch(includeFilter, candidate.Name, fallbackOnTimeout: true))
+            {
+                continue;
+            }
+            if (excludeFilter is not null && SafeIsMatch(excludeFilter, candidate.Name, fallbackOnTimeout: false))
+            {
+                continue;
+            }
+            return true;
+        }
+        return false;
+
+        static bool Enabled(YamlMappingNode mapping, string key) =>
+            Scalar(mapping, key)?.ToLowerInvariant() is "true" or "yes" or "on" or "1";
+    }
+
+    private static Regex? TryCompileFilter(string? pattern, out bool invalid)
+    {
+        invalid = false;
+        if (string.IsNullOrEmpty(pattern)) { return null; }
+        try
+        {
+            // Mihomo uses Go regexp (RE2) which supports (?i) inline flags and defaults to case-sensitive.
+            return new Regex(pattern, RegexOptions.CultureInvariant, FilterRegexTimeout);
+        }
+        catch (ArgumentException)
+        {
+            invalid = true;
+            return null;
+        }
+    }
+
+    private static bool SafeIsMatch(Regex regex, string value, bool fallbackOnTimeout)
+    {
+        try { return regex.IsMatch(value); }
+        catch (RegexMatchTimeoutException) { return fallbackOnTimeout; }
+    }
+
+    private static HashSet<string>? ParseExcludedTypes(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) { return null; }
+        HashSet<string> excluded = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string part in raw.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            excluded.Add(part);
+        }
+        return excluded.Count > 0 ? excluded : null;
+    }
+
+    private void AddNodes(IEnumerable<YamlNode> nodes, List<ProxyNodeDescriptor>? collector = null)
     {
         foreach (YamlMappingNode node in nodes.OfType<YamlMappingNode>())
         {
             if (Scalar(node, "name") is not { Length: > 0 } name) { continue; }
-            if (Scalar(node, "type")?.ToLowerInvariant() is "direct" or "reject" or "dns" or "rematch")
+            string type = Scalar(node, "type") ?? string.Empty;
+            if (type.ToLowerInvariant() is "direct" or "reject" or "dns" or "rematch")
             {
                 _local.Add(name);
             }
             else
             {
                 _nodes.Add(name);
+                collector?.Add(new ProxyNodeDescriptor(name, type));
             }
         }
     }

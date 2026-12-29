@@ -226,6 +226,9 @@ public sealed partial class ProfileAndLinkLifecycleViewModelTests
             new HttpRequestException(HttpRequestError.SecureConnectionError, "private"),
             new InvalidDataException("private", new DecoderFallbackException("private")),
             new SubscriptionProxyUnavailableException(new HttpRequestException("private"), new HttpRequestException("private")),
+            MihomoConfigurationFailure.CreateYamlSyntaxException("private yaml line detail", null),
+            MihomoConfigurationFailure.CreateProfileShapeException("private root detail", null),
+            new StableRuntimeDiagnosticException(RuntimeFailureDiagnostics.TunPolicyUnsupported, "private tun detail"),
             new TaskCanceledException("private"),
         })
         {
@@ -237,5 +240,22 @@ public sealed partial class ProfileAndLinkLifecycleViewModelTests
             Assert.NotEqual(before, text());
             localization.Language = language;
         }
+    }
+
+    [Fact]
+    public void SubscriptionFailureText_MapsYamlSyntaxShapeAndDiagnosticCodesDistinctly()
+    {
+        Assert.Equal(
+            "Subscription.Error.UnsupportedYaml",
+            SubscriptionFailureText.Create(MihomoConfigurationFailure.CreateYamlSyntaxException("bad", null), static key => key, "fallback")());
+        Assert.Equal(
+            "Subscription.Error.InvalidProfile",
+            SubscriptionFailureText.Create(MihomoConfigurationFailure.CreateProfileShapeException("bad", null), static key => key, "fallback")());
+        Assert.Equal(
+            "RuntimeFailure.TunPolicy [configuration.tun_policy_unsupported]",
+            SubscriptionFailureText.Create(
+                new StableRuntimeDiagnosticException(RuntimeFailureDiagnostics.TunPolicyUnsupported, "bad"),
+                static key => key,
+                "fallback")());
     }
 }

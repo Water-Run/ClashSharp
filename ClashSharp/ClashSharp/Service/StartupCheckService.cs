@@ -80,7 +80,10 @@ public sealed class StartupCheckService
         string title,
         string disabledDescription,
         string missingDescription,
-        string unknownDescription)
+        string unknownDescription,
+        string? stoppedDescription = null,
+        string? protocolIncompatibleDescription = null,
+        string? unavailableDescription = null)
     {
         ArgumentNullException.ThrowIfNull(title);
         ArgumentNullException.ThrowIfNull(disabledDescription);
@@ -99,24 +102,65 @@ public sealed class StartupCheckService
         string statusMessage = string.IsNullOrWhiteSpace(status.Message)
             ? unknownDescription
             : status.Message;
-        string description = !status.IsKnown
-            ? statusMessage
-            : status.IsInstalled
-                ? statusMessage
-                : missingDescription;
+        bool isProtocolIncompatible = status.IsKnown && status.IsInstalled && status.IsScmRunning
+            && StringComparer.Ordinal.Equals(status.IpcFailureCode, RuntimeFailureDiagnostics.ServiceProtocolIncompatible);
+        bool isIpcFaulted = status.IsKnown && status.IsInstalled && status.IsScmRunning
+            && status.IpcFailureCode is not null;
+        bool isStopped = status.IsKnown && status.IsInstalled && !status.IsScmRunning;
+        bool isHealthy = status.IsKnown && status.IsInstalled && status.IsScmRunning && status.IpcFailureCode is null;
+
+        string description;
+        LocalizedDisplayText? descriptionSource;
+        if (!status.IsKnown)
+        {
+            description = statusMessage;
+            descriptionSource = string.IsNullOrWhiteSpace(status.Message)
+                ? new("MihomoService.Status.Unknown")
+                : status.MessageResourceKey is string key ? new(key) : null;
+        }
+        else if (!status.IsInstalled)
+        {
+            description = missingDescription;
+            descriptionSource = new("StartupPrompt.Check.TransparentProxy.Missing");
+        }
+        else if (isStopped)
+        {
+            description = !string.IsNullOrWhiteSpace(stoppedDescription) ? stoppedDescription : statusMessage;
+            descriptionSource = !string.IsNullOrWhiteSpace(stoppedDescription)
+                ? new("StartupPrompt.Check.TransparentProxy.Stopped")
+                : status.MessageResourceKey is string key ? new(key) : null;
+        }
+        else if (isProtocolIncompatible)
+        {
+            description = !string.IsNullOrWhiteSpace(protocolIncompatibleDescription) ? protocolIncompatibleDescription : statusMessage;
+            descriptionSource = !string.IsNullOrWhiteSpace(protocolIncompatibleDescription)
+                ? new("StartupPrompt.Check.TransparentProxy.ProtocolIncompatible")
+                : status.MessageResourceKey is string key ? new(key) : null;
+        }
+        else if (isIpcFaulted)
+        {
+            description = !string.IsNullOrWhiteSpace(unavailableDescription) ? unavailableDescription : statusMessage;
+            descriptionSource = !string.IsNullOrWhiteSpace(unavailableDescription)
+                ? new("StartupPrompt.Check.TransparentProxy.Unavailable")
+                : status.MessageResourceKey is string key ? new(key) : null;
+        }
+        else
+        {
+            description = statusMessage;
+            descriptionSource = string.IsNullOrWhiteSpace(status.Message)
+                ? new("MihomoService.Status.Unknown")
+                : status.MessageResourceKey is string key ? new(key) : null;
+        }
+
         return new StartupCheckItem(
-            status.IsKnown && status.IsInstalled,
+            isHealthy,
             title,
             description)
         {
             Kind = StartupCheckKind.TransparentProxy,
             IsUnavailable = !status.IsKnown,
             TitleSource = new("StartupPrompt.Check.TransparentProxy.Title"),
-            DescriptionSource = status.IsKnown && !status.IsInstalled
-                ? new("StartupPrompt.Check.TransparentProxy.Missing")
-                : string.IsNullOrWhiteSpace(status.Message)
-                    ? new("MihomoService.Status.Unknown")
-                    : status.MessageResourceKey is string key ? new(key) : null,
+            DescriptionSource = descriptionSource,
         };
     }
 
@@ -193,7 +237,10 @@ public sealed class StartupCheckService
                     text.TransparentProxyTitle,
                     text.TransparentProxyDisabled,
                     text.TransparentProxyMissing,
-                    text.MihomoStatusUnknown),
+                    text.MihomoStatusUnknown,
+                    text.TransparentProxyStopped,
+                    text.TransparentProxyProtocolIncompatible,
+                    text.TransparentProxyUnavailable),
                 operationName);
         }
         catch (Exception exception) when (CanContain(exception, cancellationToken))
@@ -304,6 +351,9 @@ public sealed class StartupCheckService
             _getString("StartupPrompt.Check.TransparentProxy.Title"),
             _getString("StartupPrompt.Check.TransparentProxy.Disabled"),
             _getString("StartupPrompt.Check.TransparentProxy.Missing"),
+            _getString("StartupPrompt.Check.TransparentProxy.Stopped"),
+            _getString("StartupPrompt.Check.TransparentProxy.ProtocolIncompatible"),
+            _getString("StartupPrompt.Check.TransparentProxy.Unavailable"),
             _getString("MihomoService.Status.Unknown"),
             _getString("StartupPrompt.Check.Fallback.Title"),
             _getString("StartupPrompt.Check.Fallback.Registered"),
@@ -344,6 +394,9 @@ public sealed class StartupCheckService
         string TransparentProxyTitle,
         string TransparentProxyDisabled,
         string TransparentProxyMissing,
+        string TransparentProxyStopped,
+        string TransparentProxyProtocolIncompatible,
+        string TransparentProxyUnavailable,
         string MihomoStatusUnknown,
         string FallbackTitle,
         string FallbackRegistered,

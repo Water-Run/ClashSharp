@@ -10,7 +10,7 @@
 > 2026-08-31 状态更新：迁移期 Rust/Slint 双轨已删除，C# / WPF Installer 为唯一实现；下文提到的 Rust 文件和差分向量只保留为历史背景。后续实现不得重新引入 Cargo、Rust 或 Slint。当前生产入口仍保持 fail closed，不能把“唯一源码实现”误报为“已通过发布验收”。
 
 更新时间：2026-08-31（Asia/Shanghai）
-当前工作区：`D:\Coding\ClashSharp`
+当前工作区：仓库根目录（Windows x64 本地检出）
 结论：**C# / WPF 已成为唯一 Installer 源码；production runtime、parent/helper 与 machine operations 已接入源码并通过安全定向测试，但默认编译门仍关闭，真实提权 mutation 和签名 VM 矩阵尚未闭环。**
 
 ## 1. 接盘时先守住的边界

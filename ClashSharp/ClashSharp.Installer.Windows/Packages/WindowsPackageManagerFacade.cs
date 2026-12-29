@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
 using ClashSharp.Distribution;
 using Windows.ApplicationModel;
 using Windows.Management.Deployment;
@@ -5,10 +7,25 @@ using Windows.System;
 
 namespace ClashSharp.Installer.Windows.Packages;
 
+/// <summary>Preserves sanitized AppX deployment diagnostics without retaining local paths.</summary>
+internal sealed class WindowsPackageDeploymentException : COMException
+{
+    internal WindowsPackageDeploymentException(int hresult, Guid activityId, Exception? innerException = null)
+        : base(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"Windows package deployment failed (HResult=0x{unchecked((uint)hresult):X8}, ActivityId={activityId:D})."),
+            innerException)
+    {
+        HResult = hresult;
+        ActivityId = activityId;
+    }
+
+    internal Guid ActivityId { get; }
+}
+
 internal sealed class WindowsPackageManagerFacade : IWindowsPackageManagerFacade
 {
-    private readonly PackageManager _packageManager = new();
-
     public IReadOnlyList<StoreProduct> StoreIdentities
     {
         get
@@ -26,10 +43,11 @@ internal sealed class WindowsPackageManagerFacade : IWindowsPackageManagerFacade
         }
     }
 
+    // Create a fresh PackageManager per operation so a restarted AppXSvc cannot leave a stale RPC proxy.
     public IReadOnlyList<WindowsPackageRegistration> FindPackagesForUser(
         string userSecurityId,
         string packageFamilyName) =>
-        _packageManager
+        new PackageManager()
             .FindPackagesForUser(userSecurityId, packageFamilyName)
             .Select(MapRegistration)
             .ToArray();
@@ -37,16 +55,26 @@ internal sealed class WindowsPackageManagerFacade : IWindowsPackageManagerFacade
     public async Task DeployAsync(WindowsPackageDeploymentRequest request)
     {
         AddPackageOptions options = CreateOptions(request);
-        _ = await WindowsPackageOperationLifetime
-            .AwaitAsync(_packageManager.AddPackageByUriAsync(request.PrimaryPackageUri, options))
+        DeploymentResult result = await WindowsPackageOperationLifetime
+            .AwaitAsync(new PackageManager().AddPackageByUriAsync(request.PrimaryPackageUri, options))
             .ConfigureAwait(false);
+        EnsureSucceeded(result);
     }
 
     public async Task RemoveAsync(string packageFullName)
     {
-        _ = await WindowsPackageOperationLifetime
-            .AwaitAsync(_packageManager.RemovePackageAsync(packageFullName))
+        DeploymentResult result = await WindowsPackageOperationLifetime
+            .AwaitAsync(new PackageManager().RemovePackageAsync(packageFullName))
             .ConfigureAwait(false);
+        EnsureSucceeded(result);
+    }
+
+    private static void EnsureSucceeded(DeploymentResult? result)
+    {
+        if (result?.ExtendedErrorCode is { } extended && extended.HResult != 0)
+        {
+            throw new WindowsPackageDeploymentException(extended.HResult, result.ActivityId, extended);
+        }
     }
 
     internal static AddPackageOptions CreateOptions(WindowsPackageDeploymentRequest request)

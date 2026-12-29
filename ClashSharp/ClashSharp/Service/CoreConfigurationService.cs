@@ -81,9 +81,13 @@ public sealed partial class CoreConfigurationService
     private readonly Guid? _dataGenerationId;
     private readonly SubscriptionHttpTransport? _providerTransport;
     private TunProviderSchedule? _tunProviderSchedule;
+    private string? _tunProviderHydratedHash;
 
-    internal TunProviderRefresh? GetDueTunProviderRefresh(DateTimeOffset now) =>
-        Volatile.Read(ref _tunProviderSchedule)?.GetDue(now);
+    internal TunProviderRefresh? GetDueTunProviderRefresh(DateTimeOffset now)
+    {
+        TunProviderSchedule? schedule = Volatile.Read(ref _tunProviderSchedule) ?? TryHydrateProviderSchedule();
+        return schedule?.GetDue(now);
+    }
 
     private readonly ICoreConfigurationSettings _settings;
     private readonly IControllerCredentialProvider _controllerCredentials;

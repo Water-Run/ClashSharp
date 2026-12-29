@@ -66,6 +66,7 @@ internal sealed class StableRuntimeDiagnosticException : InvalidOperationExcepti
 internal static class RuntimeFailureDiagnostics
 {
     internal const string ServiceUnavailable = "service.unavailable";
+    internal const string ServiceProtocolIncompatible = "service.ipc.protocol_incompatible";
     internal const string TunConflict = "tun.conflict.active_interface";
     internal const string ConfigurationRejected = "configuration.rejected";
     internal const string ProviderUpdateFailed = "provider.update_failed";
@@ -91,6 +92,8 @@ internal static class RuntimeFailureDiagnostics
             area,
             code == "service.ipc.endpoint_occupied"
                 ? "RuntimeFailure.EndpointOccupied"
+                : code == ServiceProtocolIncompatible
+                    ? "RuntimeFailure.ServiceProtocolIncompatible"
                 : code == TunPolicyUnsupported
                     ? "RuntimeFailure.TunPolicy"
                 : code == TunDnsListenerUnsupported

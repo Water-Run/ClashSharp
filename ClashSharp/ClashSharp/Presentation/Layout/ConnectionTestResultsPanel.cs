@@ -51,6 +51,7 @@ internal static class ConnectionTestResultsPanel
         AlignUrl(table, url);
         TextBlock status = AddConnectionTestText(table, rowIndex, 1, settings.ConnectionTestStatusColumnText, "ClashSecondaryCaptionTextBlockStyle");
         TextBlock latency = AddConnectionTestText(table, rowIndex, 2, settings.ConnectionTestLatencyColumnText, "ClashSecondaryCaptionTextBlockStyle");
+        latency.TextAlignment = TextAlignment.Right;
         status.TextWrapping = TextWrapping.WrapWholeWords;
         status.SetBinding(TextBlock.TextProperty, new Binding
         {
@@ -102,8 +103,7 @@ internal static class ConnectionTestResultsPanel
         table.Children.Add(statusPanel);
 
         TextBlock latency = AddConnectionTestText(table, rowIndex, 2, result.LatencyText, "BodyTextBlockStyle");
-        latency.FlowDirection = FlowDirection.LeftToRight;
-        latency.TextAlignment = TextAlignment.Right;
+        AlignTrailingValue(table, latency);
         latency.SetBinding(TextBlock.TextProperty, new Binding { Source = result, Path = new PropertyPath(nameof(ConnectionTestTargetDisplay.LatencyText)) });
     }
 
@@ -114,6 +114,16 @@ internal static class ConnectionTestResultsPanel
         url.FlowDirection = FlowDirection.LeftToRight;
         void Refresh() => url.TextAlignment = table.FlowDirection == FlowDirection.RightToLeft
             ? TextAlignment.Right : TextAlignment.Left;
+        Refresh();
+        table.RegisterPropertyChangedCallback(FrameworkElement.FlowDirectionProperty, (_, _) => Refresh());
+    }
+
+    private static void AlignTrailingValue(Grid table, TextBlock value)
+    {
+        // Keep numeric latency text LTR while matching the trailing edge of the table's direction.
+        value.FlowDirection = FlowDirection.LeftToRight;
+        void Refresh() => value.TextAlignment = table.FlowDirection == FlowDirection.RightToLeft
+            ? TextAlignment.Left : TextAlignment.Right;
         Refresh();
         table.RegisterPropertyChangedCallback(FrameworkElement.FlowDirectionProperty, (_, _) => Refresh());
     }

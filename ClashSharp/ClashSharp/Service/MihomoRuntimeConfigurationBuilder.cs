@@ -341,7 +341,7 @@ internal static class MihomoRuntimeConfigurationBuilder
                     {
                         MihomoServiceConfigurationTrustValidator.SetProviderField(provider, name, new YamlScalarNode(type.ToLowerInvariant()));
                     }
-                    else if (name is "path" or "url" or "format" or "payload" or "header" or "proxy" or "size-limit" or "age-secret-key"
+                    else if (name is "path" or "url" or "format" or "payload" or "header" or "proxy" or "size-limit" or "age-secret-key" or "interval"
                         && !provider.Children.ContainsKey(name))
                     {
                         MihomoServiceConfigurationTrustValidator.SetProviderField(provider, name, value);

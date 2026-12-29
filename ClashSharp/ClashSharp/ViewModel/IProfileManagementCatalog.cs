@@ -27,6 +27,11 @@ internal interface IProfileManagementCatalog
         string profileId,
         CancellationToken cancellationToken);
 
+    async Task<ProfileActivationResult> SetActiveProfileAsync(
+        string profileId,
+        CancellationToken cancellationToken) =>
+        new(await TrySetActiveProfileAsync(profileId, cancellationToken).ConfigureAwait(false));
+
     Task<bool> TryRenameProfileAsync(
         string profileId,
         string name,

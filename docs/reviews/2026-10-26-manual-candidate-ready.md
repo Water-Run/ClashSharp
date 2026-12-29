@@ -9,7 +9,7 @@ Agent侧对冻结源码92ec65a的检查和必要服务器更新完成。**可以
 - 源码：`92ec65abdb2d6e4202bdcb19038db851c7268ceb`；准确完整CI40261746609，四原始报告 **7,337／0／0**及四artifact核验。
 - 候选身份：`6f9be689f0067c2f05e586e7e974a4e7e0166985434ef46b885ad7b9d916ea6a`。
 - 原ZIP：424,896,897字节，SHA256 `479353bbc70dd63ce9856086b8d5e649101963478e6bca0211889e31ccfdf7b3`。
-- 本机交付目录：`D:\Coding\ClashSharp\artifacts\handoff\ClashSharp-1.0.0-preview-92ec65a`，包含同字节ZIP、候选身份、校验和与README-手验.md。没有把说明重新塞入ZIP或改写候选摘要。
+- 本机交付目录：`artifacts/handoff/ClashSharp-1.0.0-preview-92ec65a`，包含同字节ZIP、候选身份、校验和与README-手验.md。没有把说明重新塞入ZIP或改写候选摘要。
 - 服务器已正常安装本版，可从开始菜单直接打开Clash#手验；原47文件、MCP关闭／范围1及原代理已恢复。跨机器安装仍需内部测试信任准备；当前以已授权Server2025一套验收为准，不再要求另验Win11。
 
 ## 已完成的候选检查

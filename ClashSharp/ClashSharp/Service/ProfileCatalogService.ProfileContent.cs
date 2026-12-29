@@ -326,19 +326,28 @@ public sealed partial class ProfileCatalogService
     /// <summary>Applies and readiness-verifies a profile before committing the legacy active pointer.</summary>
     public async Task<bool> TryApplyActiveProfileAsync(
         string profileId,
+        CancellationToken cancellationToken) =>
+        (await ApplyActiveProfileAsync(profileId, cancellationToken).ConfigureAwait(false)).Succeeded;
+
+    /// <summary>Applies and readiness-verifies a profile, retaining any stable failure code on rejection.</summary>
+    /// <param name="profileId">Profile identifier to activate.</param>
+    /// <param name="cancellationToken">Cancels the profile activation transaction.</param>
+    /// <returns>The verified activation outcome and any stable failure code.</returns>
+    public async Task<ProfileActivationResult> ApplyActiveProfileAsync(
+        string profileId,
         CancellationToken cancellationToken)
     {
         using IDisposable operation = _operations.Enter();
         return await _mutationCoordinator.ExecuteAsync(
             Guid.NewGuid(),
-            (admissionLease, token) => TryApplyActiveProfileCoordinatedAsync(
+            (admissionLease, token) => ApplyActiveProfileCoordinatedAsync(
                 profileId,
                 admissionLease,
                 token),
             cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<bool> TryApplyActiveProfileCoordinatedAsync(
+    private async Task<ProfileActivationResult> ApplyActiveProfileCoordinatedAsync(
         string profileId,
         MutationAdmissionLease? admissionLease,
         CancellationToken cancellationToken)
@@ -352,21 +361,21 @@ public sealed partial class ProfileCatalogService
             {
                 if (!TryFindProfile(LoadDocument(), profileId, out _))
                 {
-                    return false;
+                    return new ProfileActivationResult(false);
                 }
 
             }
 
-            bool applied = await _runtime.ApplyProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
-            if (!applied)
+            ProfileActivationResult applied = await _runtime.ApplyProfileDetailedAsync(profileId, cancellationToken).ConfigureAwait(false);
+            if (!applied.Succeeded)
             {
-                return false;
+                return applied;
             }
 
             try
             {
                 await SetActiveProfilePointerAsync(admissionLease, profileId).ConfigureAwait(false);
-                return true;
+                return new ProfileActivationResult(true);
             }
             catch (Exception settingFailure) when (!ExceptionGraphClassifier.IsProcessFatal(settingFailure))
             {

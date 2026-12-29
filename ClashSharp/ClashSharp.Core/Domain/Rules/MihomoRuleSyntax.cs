@@ -43,7 +43,7 @@ public static class MihomoRuleSyntax
         if (expected.Count != 0 || commas.Count == 0) { return false; }
         int last = commas.Count - 1;
         int endIndex = text.Length;
-        while (last > 0 && text[(commas[last] + 1)..endIndex].Trim() is "no-resolve" or "src")
+        while (last > 0 && IsRuleOption(text[(commas[last] + 1)..endIndex].Trim()))
         {
             endIndex = commas[last--];
         }
@@ -53,6 +53,10 @@ public static class MihomoRuleSyntax
         if (last == 0 && !type.Equals("MATCH", StringComparison.OrdinalIgnoreCase)) { return false; }
         rule = new(type, payload, action);
         return true;
+
+        static bool IsRuleOption(string option) =>
+            option.Equals("no-resolve", StringComparison.OrdinalIgnoreCase)
+            || option.Equals("src", StringComparison.OrdinalIgnoreCase);
     }
 }
 
